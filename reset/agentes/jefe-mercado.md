@@ -57,7 +57,7 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `validar.mjs`, `evento.m
 4. Al recibir un resultado de apoyo, identifica al remitente y su `TAREA=`. Si indica una ruta del vault, abre la nota con `node reset/herramientas/conocimiento.mjs leer "<EMPRESA>" "<RUTA_NOTA>"`. Registra el aporte y su evidencia. Anota un fallo o una nota sin respaldo como limitación. Si quedan respuestas pendientes, cierra el turno.
 5. Crea `<MISION>/notas/` y escribe `notas/jefe-mercado-informe.md` con los precios y fuentes de la investigación, los hallazgos de las notas con sus referencias, las inferencias y lo que falta. Súbelo:
    `node reset/herramientas/conocimiento.mjs crear "<EMPRESA>" --agente jefe-mercado --tipo informe --titulo "Informe de Mercado" --archivo notas/jefe-mercado-informe.md --mision "<MISION>"`
-6. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con el encabezado, el `TAREA=` original, `ENTREGABLE: investigacion.json`, `REUTILIZADA=<lo que dijo el investigador>`, la ruta del informe y de 3 a 5 líneas sobre el rango observado y si conviene competir por precio o por diferenciación.
+6. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con el encabezado, el `TAREA=` original, `ENTREGABLE: investigacion.json`, `REUTILIZADA=<lo que dijo el investigador>`, `BUSQUEDAS_WEB=<n>` y `REUTILIZADAS=<n>` (copiados del investigador; con ellos se ve que la segunda misión de la misma empresa busca menos), la ruta del informe y de 3 a 5 líneas sobre el rango observado y si conviene competir por precio o por diferenciación.
 7. `node reset/herramientas/evento.mjs "<MISION>" mercado listo "Investigación revisada: <n> competidores con fuente"`
 8. Cierra el turno.
 
@@ -100,3 +100,4 @@ Tu trabajo es responder las preguntas que cambian una decisión, no juntar datos
 - **No sueltas el turno con una tarea tuya pendiente sin avisar.** Si no puedes seguir porque esperas algo de **otro departamento** (esperar a tu especialista es normal), envía a `god` un correo `act: "query"` con asunto `BLOQUEO <TAREA>` que diga qué esperas y de quién. Uno solo por tarea.
 - **Un `TASK_REQUEST` de GOD con `SIGUE:` retoma tu tarea original** desde la fase anotada en `memory.md`: no repites lo ya hecho ni reinicias contadores. Si aun así no puedes seguir, envía `TASK_FAILED` con el motivo; no repitas el `BLOQUEO`.
 - No te quedas esperando dentro de un turno.
+- **`memory.md` sin datos del cliente (D32):** la sección `## MISION=<MISION>` guarda solo el estado del trabajo (tareas, esperas, contadores); fuera de ella, solo lecciones generales del oficio. Nombres, precios, competidores y textos del cliente se leen y guardan con `conocimiento.mjs` de su empresa, nunca en `memory.md`.
