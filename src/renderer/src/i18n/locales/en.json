@@ -1444,7 +1444,11 @@
     "terminalWillLand": "The terminal will land here once he's seated.",
     "noAgentSelected": "NO AGENT SELECTED",
     "spawnFromStrip": "Spawn an agent from the strip below.",
-    "terminalAndBarLandHere": "The terminal and command bar will land here."
+    "terminalAndBarLandHere": "The terminal and command bar will land here.",
+    "autoModeOn": "auto mode on",
+    "autoModeOff": "auto mode off",
+    "clockingInTitle": "CLOCKING IN",
+    "clockingInBody": "{{name}} is settling into the corner office and getting the floor ready. Hang tight…"
   },
   "org": {
     "title": "Organization",
@@ -1477,6 +1481,40 @@
     "openOfficeOf": "Open the office of {{name}}",
     "officeOf": "Office of {{name}}",
     "backToOrg": "Organization",
-    "agentCount": "Agents: {{count}}"
+    "agentCount": "Agents: {{count}}",
+    "starter": {
+      "marketIntelligence": {
+        "name": "Market Intelligence",
+        "mission": "Research national and international competitors, trends and opportunities."
+      },
+      "finance": {
+        "name": "Finance",
+        "mission": "Prices, margins, budgets and cash flow: keep the business profitable."
+      },
+      "marketingGrowth": {
+        "name": "Marketing & Growth",
+        "mission": "Campaigns, ads, social media, SEO and experiments."
+      },
+      "creativeProduction": {
+        "name": "Creative Production",
+        "mission": "Branding, graphics, 3D renders (Blender) and video ads."
+      },
+      "technology": {
+        "name": "Technology",
+        "mission": "Build and run web pages, stores, internal tools and automations."
+      },
+      "operationsLogistics": {
+        "name": "Operations & Logistics",
+        "mission": "Suppliers, inventory, purchasing and distribution."
+      },
+      "salesService": {
+        "name": "Sales & Customer Service",
+        "mission": "Leads, WhatsApp, CRM and after-sales."
+      },
+      "auditRisk": {
+        "name": "Audit & Risk",
+        "mission": "Check every decision, source and number before it ships."
+      }
+    }
   }
 }

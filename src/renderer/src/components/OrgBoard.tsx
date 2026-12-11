@@ -64,16 +64,18 @@ export function useDepartmentMembership(): void {
   }, [setMembership]);
 }
 
-/** Starter organization (the Deskathon plan): departments only, no agents spawned. */
-export const STARTER_DEPARTMENTS: Array<{ name: string; mission: string; color: string }> = [
-  { name: 'Market Intelligence', mission: 'Research national and international competitors, trends and opportunities.', color: '#3b82f6' },
-  { name: 'Finance', mission: 'Prices, margins, budgets and cash flow: keep the business profitable.', color: '#16a34a' },
-  { name: 'Marketing & Growth', mission: 'Campaigns, ads, social media, SEO and experiments.', color: '#ea580c' },
-  { name: 'Creative Production', mission: 'Branding, graphics, 3D renders (Blender) and video ads.', color: '#db2777' },
-  { name: 'Technology', mission: 'Build and run web pages, stores, internal tools and automations.', color: '#7c3aed' },
-  { name: 'Operations & Logistics', mission: 'Suppliers, inventory, purchasing and distribution.', color: '#0891b2' },
-  { name: 'Sales & Customer Service', mission: 'Leads, WhatsApp, CRM and after-sales.', color: '#ca8a04' },
-  { name: 'Audit & Risk', mission: 'Check every decision, source and number before it ships.', color: '#dc2626' }
+/** Starter organization (the Deskathon plan): departments only, no agents spawned.
+ *  Names and missions come from the locale (`org.starter.<key>`), so they are
+ *  created in the language the board is shown in. */
+export const STARTER_DEPARTMENTS: Array<{ key: string; color: string }> = [
+  { key: 'marketIntelligence', color: '#3b82f6' },
+  { key: 'finance', color: '#16a34a' },
+  { key: 'marketingGrowth', color: '#ea580c' },
+  { key: 'creativeProduction', color: '#db2777' },
+  { key: 'technology', color: '#7c3aed' },
+  { key: 'operationsLogistics', color: '#0891b2' },
+  { key: 'salesService', color: '#ca8a04' },
+  { key: 'auditRisk', color: '#dc2626' }
 ];
 
 type Member = {
@@ -145,8 +147,11 @@ export function OrgBoard(): JSX.Element {
 
   const seedStarter = async () => {
     const existing = new Set(departments.map((d) => d.name.toLowerCase()));
-    for (const d of STARTER_DEPARTMENTS) {
-      if (!existing.has(d.name.toLowerCase())) await run(window.cth.hiveSaveDepartment(d));
+    for (const { key, color } of STARTER_DEPARTMENTS) {
+      const name = t(`org.starter.${key}.name`);
+      if (!existing.has(name.toLowerCase())) {
+        await run(window.cth.hiveSaveDepartment({ name, mission: t(`org.starter.${key}.mission`), color }));
+      }
     }
   };
 

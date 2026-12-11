@@ -1437,6 +1437,40 @@
     "openOfficeOf": "打开 {{name}} 的办公室",
     "officeOf": "{{name}} 的办公室",
     "backToOrg": "组织",
-    "agentCount": "代理：{{count}}"
+    "agentCount": "代理：{{count}}",
+    "starter": {
+      "marketIntelligence": {
+        "name": "市场情报",
+        "mission": "研究国内外竞争对手、趋势和机会。"
+      },
+      "finance": {
+        "name": "财务",
+        "mission": "价格、利润率、预算和现金流：保持业务盈利。"
+      },
+      "marketingGrowth": {
+        "name": "营销与增长",
+        "mission": "活动、广告、社交媒体、SEO 和实验。"
+      },
+      "creativeProduction": {
+        "name": "创意制作",
+        "mission": "品牌、图形、3D 渲染（Blender）和视频广告。"
+      },
+      "technology": {
+        "name": "技术",
+        "mission": "构建和运行网页、商店、内部工具和自动化。"
+      },
+      "operationsLogistics": {
+        "name": "运营与物流",
+        "mission": "供应商、库存、采购和分销。"
+      },
+      "salesService": {
+        "name": "销售与客户服务",
+        "mission": "潜在客户、WhatsApp、CRM 和售后。"
+      },
+      "auditRisk": {
+        "name": "审计与风险",
+        "mission": "在发布前检查每个决策、来源和数字。"
+      }
+    }
   }
 }
