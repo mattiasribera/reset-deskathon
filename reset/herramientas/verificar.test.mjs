@@ -478,3 +478,48 @@ test('un enlace exige ZIP y plan registrado; la revisión conserva las devolucio
   assert.equal(revisar(dir).intento, 3);
   assert.equal(revisar(dir).intento, 3);
 });
+
+// ── landing_completa: la página no quedó a medio armar ──
+test('landing_completa: la landing real que genera landing.mjs pasa', async (t) => {
+  const dir = misionDePrueba(t);
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'landing.mjs'), dir], { encoding: 'utf8', env: { ...process.env, RESET_MISIONES: '' } });
+  assert.equal(r.status, 0, r.stderr);
+  const c = comprobacion(revisar(dir), 'landing_completa');
+  assert.equal(c.ok, true, c.detalle);
+});
+
+test('landing_completa: rechaza marcas de plantilla sin llenar y texto de relleno visible', (t) => {
+  const dir = misionDePrueba(t);
+  escribirLanding(dir, `${VIEWPORT}<h1>{{producto}}</h1><p class="precio">Bs 149</p><p>placeholder image</p><p>Lorem ipsum dolor</p>`);
+  const c = comprobacion(revisar(dir), 'landing_completa');
+  assert.equal(c.ok, false);
+  assert.match(c.detalle, /Quedó sin llenar en landing\/index\.html: \{\{producto\}\}/);
+  assert.match(c.detalle, /Texto de relleno visible en landing\/index\.html: «placeholder image»/);
+  assert.match(c.detalle, /«Lorem ipsum dolor»/);
+});
+
+test('landing_completa: cada imagen, estilo y fuente que usa la página existe y es lo que dice ser', (t) => {
+  const dir = misionDePrueba(t);
+  const l = path.join(dir, 'landing');
+  fs.mkdirSync(path.join(l, 'img'));
+  fs.writeFileSync(path.join(l, 'img', 'foto.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]));
+  fs.writeFileSync(path.join(l, 'img', 'falsa.jpg'), '%PDF-1.4');
+  fs.writeFileSync(path.join(l, 'img', 'relleno.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><text>placeholder image</text></svg>');
+  fs.writeFileSync(path.join(l, 'estilos.css'), '@font-face { src: url("fuentes/letra.woff2") format("woff2"); }');
+  escribirLanding(dir, `${VIEWPORT}<link rel="stylesheet" href="estilos.css"><link rel="stylesheet" href="otro.css"><p class="precio">Bs 149</p>
+    <img src="img/foto.jpg" alt="a"><img src="img/falta.jpg" alt="b"><img src="img/falsa.jpg" alt="c"><img src="img/relleno.svg" alt="d"><img src="../brief.json" alt="e">`);
+  const c = comprobacion(revisar(dir), 'landing_completa');
+  assert.equal(c.ok, false);
+  for (const falta of ['img/falta.jpg no existe', 'otro.css no existe', 'fuentes/letra.woff2 no existe', 'img/falsa.jpg no es una imagen jpg, png, webp o svg',
+    'img/relleno.svg es una imagen de relleno', '../brief.json apunta fuera de landing/']) {
+    assert.ok(c.detalle.includes(falta), `falta «${falta}» en:\n${c.detalle}`);
+  }
+  assert.ok(!c.detalle.includes('img/foto.jpg'), 'la foto real no es un error');
+});
+
+test('landing_completa: los enlaces externos y los datos en línea no se buscan en el disco', (t) => {
+  const dir = misionDePrueba(t);
+  escribirLanding(dir, `${VIEWPORT}<p class="precio">Bs 149</p><a href="https://wa.me/591700">WhatsApp</a><img src="data:image/png;base64,iVBO" alt="x"><a href="#oferta">Ver</a>`);
+  assert.equal(comprobacion(revisar(dir), 'landing_completa').ok, true);
+});

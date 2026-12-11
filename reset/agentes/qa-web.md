@@ -23,7 +23,7 @@ En los eventos, tu `agente` es `tecnologia`. Herramientas para esta tarea: `cono
 
 ## Tarea
 1. Copia `landing/` y `brief.json` en una carpeta temporal independiente dentro de `<MISION>`, sin enlaces al original. Ejecuta `node reset/herramientas/verificar.mjs "<COPIA>"` solo en esa copia. Allí se escriben `revision.json` y `eventos.jsonl`.
-2. De la revisión temporal, registra el resultado y el detalle de `landing_html`, `precio_landing_igual_brief`, `landing_meta_viewport` y `landing_sin_script`. Usa esas comprobaciones para el veredicto web, aunque el verificador rechace globalmente por faltar otros artefactos. Si falta la revisión temporal, reporta el error.
+2. De la revisión temporal, registra el resultado y el detalle de `landing_html`, `precio_landing_igual_brief`, `landing_meta_viewport`, `landing_sin_script` y `landing_completa` (marcas `{{…}}` sin llenar, texto de relleno, e imágenes, estilos o fuentes que faltan o son relleno). Usa esas comprobaciones para el veredicto web, aunque el verificador rechace globalmente por faltar otros artefactos. Si falta la revisión temporal, reporta el error.
 3. Coteja precio y moneda con `finanzas.json`. Comprueba que los enlaces sean HTTPS públicos y que el CTA coincida con el destino aprobado. Verifica que existan los recursos empaquetados. Registra el peso de las imágenes en bytes y cualquier incumplimiento de la especificación, con evidencia.
 4. Retira solo la copia temporal que creaste, incluso si la prueba falla. Indica al jefe si la landing pasa o qué debe corregirse antes de la verificación global.
 5. Crea `<MISION>/notas/` si falta. Escribe `notas/qa-web-<TAREA>.md` y guárdala en el vault con el comando siguiente.

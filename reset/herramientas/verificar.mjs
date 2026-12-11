@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { esUrlHttps, validarFinanzasForma, validarRevision } from '../contratos/esquemas.mjs';
 import { calcularFinanzas, opcionesFinanzasGuardadas } from './finanzas.mjs';
-import { agregarEvento, escribirJson, fallar, leerJson, resolverMision, rutaEnMision } from './mision.mjs';
+import { agregarEvento, escribirJson, esImagenDeRelleno, fallar, leerJson, resolverMision, rutaEnMision } from './mision.mjs';
 import { validarArchivo } from './validar.mjs';
 
 const CIFRAS = String.raw`\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*`;
@@ -41,6 +41,7 @@ function inspeccionarLanding(html) {
   let texto = '';
   let script = false;
   let viewport = false;
+  const referencias = [];
 
   function cerrar(indice) {
     for (const nodo of pila.splice(indice)) {
@@ -70,6 +71,8 @@ function inspeccionarLanding(html) {
     }
     const oculto = padre?.oculto || valores.has('hidden') || nombre === 'template' || TEXTO_LITERAL.has(nombre);
     if (nombre === 'script') script = true;
+    if (nombre === 'img' && valores.get('src')) referencias.push({ ruta: valores.get('src'), imagen: true });
+    if (nombre === 'link' && valores.get('href') && /\bstylesheet\b/i.test(valores.get('rel') ?? '')) referencias.push({ ruta: valores.get('href'), estilo: true });
     if (nombre === 'meta' && !padre?.oculto && valores.get('name')?.trim().toLowerCase() === 'viewport') viewport = true;
     if (!oculto && BLOQUES.has(nombre)) texto += '\n';
     if (!ETIQUETAS_VACIAS.has(nombre)) {
@@ -78,7 +81,46 @@ function inspeccionarLanding(html) {
     }
   }
   cerrar(0);
-  return { texto, precios, script, viewport };
+  return { texto, precios, script, viewport, referencias };
+}
+
+const EXTERNA = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
+
+/** jpg, png, webp o svg por sus primeros bytes. */
+function esImagenReal(ruta) {
+  const b = fs.readFileSync(ruta);
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return true;
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return true;
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return true;
+  return /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(b.subarray(0, 2048).toString('utf8'));
+}
+
+/**
+ * La landing no quedó a medio armar: sin marcas de plantilla ni texto de relleno,
+ * y cada imagen, hoja de estilos y fuente que usa existe dentro de landing/.
+ */
+function verificarLandingCompleta(dir, html, landing) {
+  const raiz = path.dirname(rutaEnMision(dir, 'landing/index.html'));
+  const errores = [];
+  const marcas = [...new Set(html.match(/\{\{[^{}]{0,60}\}\}/g) ?? [])];
+  if (marcas.length) errores.push(`Quedó sin llenar en landing/index.html: ${marcas.join(', ')}.`);
+  const relleno = [...new Set((landing.texto.match(/\b(?:placeholder\b|lorem ipsum)[^\n.,;]{0,20}/gi) ?? []).map((x) => x.trim()))];
+  if (relleno.length) errores.push(`Texto de relleno visible en landing/index.html: ${relleno.map((x) => `«${x}»`).join(', ')}.`);
+
+  const revisar = (ref, base, { imagen = false, estilo = false } = {}) => {
+    if (EXTERNA.test(ref)) return;
+    const limpia = decodeURIComponent(ref.split(/[?#]/)[0]);
+    const ruta = path.resolve(base, limpia);
+    if (ruta !== raiz && !ruta.startsWith(raiz + path.sep)) return errores.push(`${ref} apunta fuera de landing/.`);
+    if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return errores.push(`${ref} no existe en landing/.`);
+    if (imagen && !esImagenReal(ruta)) return errores.push(`${ref} no es una imagen jpg, png, webp o svg.`);
+    if (imagen && esImagenDeRelleno(ruta)) return errores.push(`${ref} es una imagen de relleno ("placeholder").`);
+    if (estilo) {
+      for (const [, , url] of fs.readFileSync(ruta, 'utf8').matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)) revisar(url.trim(), path.dirname(ruta));
+    }
+  };
+  for (const r of landing.referencias) revisar(r.ruta, raiz, r);
+  return errores.join('\n');
 }
 
 function valorMonto(texto, maxDecimales = 2) {
@@ -361,10 +403,12 @@ export function verificarMision(dir, {
   }));
 
   let landing;
+  let htmlLanding = '';
   comprobar('landing_html', () => {
     const ruta = rutaEnMision(dir, 'landing/index.html');
     if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return 'Falta el archivo landing/index.html.';
-    landing = inspeccionarLanding(fs.readFileSync(ruta, 'utf8'));
+    htmlLanding = fs.readFileSync(ruta, 'utf8');
+    landing = inspeccionarLanding(htmlLanding);
     return '';
   });
   const faltaLanding = 'No se pudo leer landing/index.html.';
@@ -372,6 +416,7 @@ export function verificarMision(dir, {
     ? comprobarPrecio('landing/index.html', (moneda) => preciosLanding(landing, moneda)) : faltaLanding);
   comprobar('landing_sin_script', () => !landing ? faltaLanding : landing.script ? 'landing/index.html contiene una etiqueta <script>.' : '');
   comprobar('landing_meta_viewport', () => !landing ? faltaLanding : landing.viewport ? '' : 'Falta meta viewport en landing/index.html.');
+  comprobar('landing_completa', () => !landing ? faltaLanding : verificarLandingCompleta(dir, htmlLanding, landing), 'Tecnología');
   comprobar('anuncio_ffprobe', () => {
     const ruta = rutaEnMision(dir, 'anuncio.mp4');
     if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return 'Falta el archivo anuncio.mp4.';
