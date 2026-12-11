@@ -4,9 +4,9 @@
 
 const API_BASE = window.RESET_API_BASE || '';
 const RECURSOS_DEMO = [
-  { id: 'demo-perfume-1', nombre: 'Perfume 1', url: 'recursos/demo-perfume-1.svg' },
-  { id: 'demo-perfume-2', nombre: 'Perfume 2', url: 'recursos/demo-perfume-2.svg' },
-  { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.svg' }
+  { id: 'demo-perfume-1', nombre: 'Perfume 1', url: 'recursos/demo-perfume-1.jpg' },
+  { id: 'demo-perfume-2', nombre: 'Perfume 2', url: 'recursos/demo-perfume-2.jpg' },
+  { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.jpg' }
 ];
 
 // 9 identidades v2 (arquitectura §9)
