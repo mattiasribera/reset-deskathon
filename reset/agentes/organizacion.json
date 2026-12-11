@@ -19,7 +19,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/god.md"
+      "instrucciones": "reset/agentes/god.md",
+      "rol_hive": "GOD. Antes de cada turno lee y sigue reset/agentes/god.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "jefe-mercado",
@@ -35,7 +36,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/jefe-mercado.md"
+      "instrucciones": "reset/agentes/jefe-mercado.md",
+      "rol_hive": "Jefe de Mercado. Antes de cada turno lee y sigue reset/agentes/jefe-mercado.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "investigador-mercado",
@@ -53,7 +55,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/investigador-mercado.md"
+      "instrucciones": "reset/agentes/investigador-mercado.md",
+      "rol_hive": "Investigador de Mercado. Antes de cada turno lee y sigue reset/agentes/investigador-mercado.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "jefe-finanzas",
@@ -69,7 +72,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/jefe-finanzas.md"
+      "instrucciones": "reset/agentes/jefe-finanzas.md",
+      "rol_hive": "Jefe de Finanzas. Antes de cada turno lee y sigue reset/agentes/jefe-finanzas.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "especialista-precios",
@@ -86,7 +90,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/especialista-precios.md"
+      "instrucciones": "reset/agentes/especialista-precios.md",
+      "rol_hive": "Especialista en Precios. Antes de cada turno lee y sigue reset/agentes/especialista-precios.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "jefe-creatividad",
@@ -102,7 +107,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/jefe-creatividad.md"
+      "instrucciones": "reset/agentes/jefe-creatividad.md",
+      "rol_hive": "Jefe de Creatividad. Antes de cada turno lee y sigue reset/agentes/jefe-creatividad.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "productor-audiovisual",
@@ -119,7 +125,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/productor-audiovisual.md"
+      "instrucciones": "reset/agentes/productor-audiovisual.md",
+      "rol_hive": "Productor Audiovisual. Antes de cada turno lee y sigue reset/agentes/productor-audiovisual.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "jefe-tecnologia",
@@ -135,7 +142,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/jefe-tecnologia.md"
+      "instrucciones": "reset/agentes/jefe-tecnologia.md",
+      "rol_hive": "Jefe de Tecnología. Antes de cada turno lee y sigue reset/agentes/jefe-tecnologia.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "generador-landing",
@@ -152,7 +160,8 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
-      "instrucciones": "reset/agentes/generador-landing.md"
+      "instrucciones": "reset/agentes/generador-landing.md",
+      "rol_hive": "Generador de Landing. Antes de cada turno lee y sigue reset/agentes/generador-landing.md del repo (tu carpeta de trabajo)."
     }
   ]
 }
