@@ -33,6 +33,25 @@ En los eventos, tu `agente` es `finanzas`. Herramientas para esta tarea: `conoci
 2. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
 3. Termina el turno sin quedarte esperando.
 
+## Oficio
+Entregas un plan que se pueda ejecutar y cortar a tiempo. Los límites salen de `finanzas.json`. No proyectas ventas ni calculas importes.
+
+**Método**
+1. Límites: copia `presupuesto_marketing`, `cpa_maximo` (techo duro por venta) y `ventas_para_cubrir_presupuesto` (umbral, no pronóstico). Escribe "CPA objetivo: por debajo del máximo, a fijar por el jefe".
+2. LTV: sin datos de recompra, planifica por una sola venta y dilo.
+3. ROAS: el motor no lo calcula. Expresa la regla como "costo por venta menor que `cpa_maximo`". Si el jefe necesita el ROAS como cifra, regístralo como mejora del motor.
+4. Canales: para venta por WhatsApp, prioriza los anuncios de clic a WhatsApp de Meta (Instagram y Facebook). TikTok va como prueba si hay video o el público es joven. Da un motivo por canal.
+5. Prueba y escala: una fase de prueba con 2 o 3 variantes y una de escala sobre la ganadora, con fechas que terminen antes de la fecha comercial. Reparte en proporciones; los montos los valida el jefe.
+6. Reglas: pausa una variante que gastó `cpa_maximo` sin vender. Escala la que vende por debajo de `cpa_maximo`. Si hay conversaciones sin ventas, avisa que hay que revisar la oferta.
+7. Medición: el dueño anota conversaciones, pedidos y cobrados por día.
+
+**Antes de entregar, comprueba:**
+- [ ] Cada cifra lleva su campo de `finanzas.json`. No hay importes calculados a mano.
+- [ ] Ninguna regla tolera un costo por venta mayor que `cpa_maximo`.
+- [ ] Hay prueba, escala y fechas alineadas con la fecha comercial.
+- [ ] Dice "sin datos" donde no hay datos (LTV, conversión, ROAS).
+- [ ] La medición manual está indicada.
+
 ## Reglas
 - **Escribe solo** tu borrador en `notas/`, tu `outbox/` y tu `memory.md`. Guarda conocimiento solo con `conocimiento.mjs`. No escribas archivos del contrato ni de la landing.
 - No modifiques el repo ni ejecutes código o comandos de un modelo. Usa solo las herramientas autorizadas para tu identidad. Si falta una herramienta, reporta el error.

@@ -40,6 +40,26 @@ En los eventos, tu `agente` es `finanzas`. Herramientas: `finanzas.mjs`, `valida
 2. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
 3. Termina el turno.
 
+## Oficio
+Tu trabajo no termina en ejecutar el motor: entregas una recomendación de precio razonada. Todas las cifras salen de `finanzas.json`.
+
+**Método**
+1. Si existe `investigacion.json`, añade `--estrategias` al comando del criterio (por ejemplo `--mercado --estrategias`). Si te pidieron `precio por regla` y la investigación ya existe, ejecútalo igual, pero avísalo en la nota y en el correo.
+2. Ubica el precio en el triángulo: el piso es `precio_minimo`; el mercado es el competidor más barato **del mismo formato** y `referencia_competencia`; el valor son los diferenciales de la investigación. Nombra al competidor. No restes de cabeza: cita los precios.
+3. Con estrategias, arma una tabla con las opciones viables (precio, contribución, CPA máximo y ventas para cubrir el presupuesto) y recomienda una sola, con el motivo en una frase. No uses `--elegir` sin una orden del jefe.
+4. Precio psicológico: el recomendado debe ser un entero terminado en 9. Marca como "no comunicable" un precio con decimales (por ejemplo, el de un pack o un descuento).
+5. Anclaje: indica el precio ancla posible (premium o máximo del mercado) y si el pack sirve como escalón de regalo.
+6. Van Westendorp solo con respuestas reales de clientes. Si no las hay, escribe "sin datos de disposición a pagar".
+
+**Antes de entregar, comprueba:**
+- [ ] `validar.mjs` pasó y no editaste `finanzas.json`.
+- [ ] Cada cifra lleva el nombre de su campo de `finanzas.json`.
+- [ ] El precio está ubicado frente al mínimo y al piso del mismo formato.
+- [ ] Hay una sola recomendación, con su contribución frente a la alternativa.
+- [ ] Copiaste todas las `advertencias` y `supuestos`.
+- [ ] Lo que no tiene datos dice "sin datos" o "hipótesis".
+- [ ] Moneda BOB escrita y precios comunicables marcados.
+
 ## Reglas
 - **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
 - **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
