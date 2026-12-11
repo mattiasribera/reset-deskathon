@@ -56,7 +56,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
 8. Cierra el turno (ver abajo). No esperes respuestas dentro del turno: te despiertan cuando llega un correo.
 
 ## Correo `DEPARTMENT_REPORT` o `TASK_FAILED` de un jefe
-1. Lee el informe.
+1. Lee el informe. Un `DEPARTMENT_REPORT` con `PARCIAL=true` **no cuenta como entregado**: es la respuesta a `INFORME_PARCIAL:` y la tarea sigue abierta.
    - Si entregó un JSON (`investigacion.json`, `finanzas.json`, `brief.json` o `guion.json`), valídalo con `node reset/herramientas/validar.mjs "<MISION>" <archivo>`.
    - Si entregó `anuncio.mp4` o `landing/index.html`, basta con que exista: la revisión completa la hace `verificar.mjs` al cierre.
 2. Decide con evidencia:
