@@ -161,7 +161,9 @@ export function sandboxSpawn(
   args: string[],
   cwd: string,
   env: NodeJS.ProcessEnv = process.env,
-  exists: (path: string) => boolean = existsSync
+  exists: (path: string) => boolean = existsSync,
+  /** D26: the hive. Without it the hive is left as is. */
+  hive?: { root: string; isGod: boolean }
 ): { command: string; args: string[] } {
   const raw = env.RESET_AGENTES_SOLO_LECTURA?.trim();
   if (!raw || !Object.hasOwn(CONTRACT_IDENTITIES, id)) return { command, args };
@@ -175,12 +177,23 @@ export function sandboxSpawn(
   if (!exists(bwrap)) {
     throw new Error(`RESET_AGENTES_SOLO_LECTURA is set but bwrap was not found at ${bwrap}; the agent ${id} is not started unprotected`);
   }
+  // D26: Pi has no per-folder permissions. Except for GOD, the hive is
+  // read-only and only the agent's own folder (inbox, outbox, memory) is
+  // writable, so no identity can write another's mailbox or spawn-requests/.
+  const hiveBinds: string[] = [];
+  if (hive && !hive.isGod) {
+    const root = hive.root.replace(/\/+$/, '');
+    if (!isAbsolute(root) || root === '') throw new Error(`the hive root must be an absolute folder (got "${hive.root}")`);
+    const own = `${root}/agents/${id}`;
+    hiveBinds.push('--ro-bind', root, root, '--bind', own, own);
+  }
   const [exe, ...extra] = command.trim().split(/\s+/);
   return {
     command: bwrap,
     args: [
       '--dev-bind', '/', '/',
       ...folders.flatMap((f) => ['--ro-bind', f, f]),
+      ...hiveBinds,
       '--die-with-parent', '--chdir', cwd,
       '--', exe, ...extra, ...args
     ]

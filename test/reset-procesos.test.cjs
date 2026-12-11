@@ -488,3 +488,34 @@ test('identityEngine: an unknown engine or identity is refused', () => {
     assert.throws(() => identityEngine('god', 'opencode', { RESET_AGENTES_MOTOR: v }), /RESET_AGENTES_MOTOR/, v);
   }
 });
+
+// D26 (wiki/mejoras): Pi has no per-folder permissions, so any identity could
+// write another agent's mailbox or spawn-requests/ and act as GOD. Inside the
+// sandbox the hive is read-only except the agent's own folder; GOD keeps it all.
+test('D26 sandboxSpawn: a non-GOD identity gets the hive read-only except its own folder', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos' };
+  const r = sandboxSpawn('jefe-mercado', 'pi', ['-ns'], '/home/u/Proyectos/repo', env, () => true, { root: '/h/hive/', isGod: false });
+  assert.deepEqual(r.args, [
+    '--dev-bind', '/', '/',
+    '--ro-bind', '/home/u/Proyectos', '/home/u/Proyectos',
+    '--ro-bind', '/h/hive', '/h/hive',
+    '--bind', '/h/hive/agents/jefe-mercado', '/h/hive/agents/jefe-mercado',
+    '--die-with-parent', '--chdir', '/home/u/Proyectos/repo',
+    '--', 'pi', '-ns'
+  ]);
+});
+
+test('D26 sandboxSpawn: GOD keeps the whole hive writable', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos' };
+  const r = sandboxSpawn('god', 'pi', [], '/x', env, () => true, { root: '/h/hive', isGod: true });
+  assert.equal(r.args.includes('/h/hive'), false);
+});
+
+test('D26 sandboxSpawn: no hive given, or sandbox off, keeps the previous behavior', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/a' };
+  const sin = sandboxSpawn('jefe-mercado', 'pi', [], '/x', env, () => true);
+  assert.equal(sin.args.some((a) => a.includes('hive')), false);
+  const off = sandboxSpawn('jefe-mercado', 'pi', [], '/x', {}, () => true, { root: '/h/hive', isGod: false });
+  assert.deepEqual(off, { command: 'pi', args: [] });
+  assert.throws(() => sandboxSpawn('jefe-mercado', 'pi', [], '/x', env, () => true, { root: 'relativo', isGod: false }), /hive/);
+});
