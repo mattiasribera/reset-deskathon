@@ -92,6 +92,7 @@ test('genera anuncio.mp4 vertical, H.264, de 10 a 15 s, y registra el evento', {
   assert.equal(s.codec, 'h264');
   assert.equal(s.ancho, 720);
   assert.equal(s.alto, 1280);
+  assert.equal(s.audio, 'aac', 'falta la pista de audio');
   assert.ok(Math.abs(s.duracion - 12) < 0.05, `duración ${s.duracion}`);
   const lineas = fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const ev = lineas.at(-1);
@@ -163,4 +164,27 @@ test('texto con %{n} se dibuja sin romper ffmpeg', { skip: !HAY_FFMPEG }, () => 
   assert.equal(r.status, 0, r.stderr);
   const otra = correr(dir, env);
   assert.equal(otra.status, 0, 'regenerar en la misma misión debe reemplazar anuncio.mp4: ' + otra.stderr);
+});
+
+test('rechaza recursos que no son imagen', () => {
+  const g = guion();
+  g.escenas[0].recurso = 'recursos/lista.m3u8';
+  const b = brief();
+  b.recursos = ['recursos/lista.m3u8'];
+  const { dir, env } = mision({ b, g, foto: 'falsa' });
+  fs.writeFileSync(path.join(dir, 'recursos', 'lista.m3u8'), '#EXTM3U');
+  const r = correr(dir, env);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /debe ser una imagen/);
+});
+
+test('el fundido no pasa de un tercio de una escena corta', () => {
+  const plan = {
+    escenas: [{ texto: 'a', segundos: 0.3, imagen: null }, { texto: 'b', segundos: 4.7, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+    cierre: { texto: 'c', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: 'Pide' }, color: '#112233', secundario: '#445566', total: 10
+  };
+  const { args } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  const f = args[args.indexOf('-filter_complex') + 1];
+  assert.match(f, /fade=t=in:st=0:d=0\.1,/);
+  assert.ok(args.includes('-nostdin'));
 });
