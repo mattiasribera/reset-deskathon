@@ -2,7 +2,7 @@ import './electronStub';
 
 import { pathToFileURL } from 'node:url';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
@@ -592,6 +592,39 @@ function buildHandlers(): Map<string, Handler> {
     if (!p.msg || typeof p.msg !== 'object') throw httpErr('ERR-W03', 'hive.send needs {msg}', 400);
     const from = typeof p.from === 'string' ? p.from : 'system';
     return core.hive.send(p.msg as Record<string, never>, from);
+  });
+  // Registers (or refreshes) an agent WITHOUT opening its terminal: the process
+  // manager starts it when mail arrives. Used to load the organization roster.
+  // memoryFirstLine is pinned once at the top of memory.md (the hive never
+  // rewrites memory.md, so instructions placed there survive restarts).
+  h.set('hive.register', async (p, core, broadcast) => {
+    if (!core.hive.enabled()) throw httpErr('ERR-W03', 'hive off (HARNESS_HOME unset)', 400);
+    const a = (p.agent ?? {}) as Record<string, unknown>;
+    const id = needStr(a.id);
+    const name = needStr(a.name);
+    const cwd = needStr(a.cwd);
+    if (!id || !/^[A-Za-z0-9._-]{1,48}$/.test(id) || id === '.' || id === '..') {
+      throw httpErr('ERR-W03', 'hive.register needs agent.id ([A-Za-z0-9._-], up to 48)', 400);
+    }
+    if (!name || !cwd) throw httpErr('ERR-W03', 'hive.register needs agent.name and agent.cwd', 400);
+    if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw httpErr('ERR-W03', `cwd is not a directory: ${cwd}`, 400);
+    await core.hive.ensureAgent({
+      id,
+      name,
+      cwd,
+      provider: needStr(a.provider) ?? 'opencode',
+      role: needStr(a.role) ?? undefined,
+      isGod: a.isGod === true
+    } as never);
+    const line = needStr(p.memoryFirstLine);
+    const dir = agentDirOf(core, id);
+    if (line && dir) {
+      const memory = join(dir, 'memory.md');
+      const current = existsSync(memory) ? readFileSync(memory, 'utf8') : '';
+      if (!current.startsWith(line)) writeFileSync(memory, `${line}\n\n${current}`, 'utf8');
+    }
+    broadcast?.('hive:agentSpawned', { id });
+    return core.hive.registry().agents[id];
   });
   h.set('hive.spawn', async (p, core, broadcast) => {
     if (!core.ptyAvailable || !core.pty) throw httpErr('ERR-W07', 'node-pty unavailable', 503);

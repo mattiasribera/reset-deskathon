@@ -81,6 +81,16 @@ Everything else (`/`, `/cth/v1`, `pty.*`) still needs the token.
 | `RESET_MISIONES` | `$HARNESS_HOME/misiones` | Where missions are created. |
 | `RESET_HOST_PUBLICO` | unset | Public hostname, e.g. `reset.stupdsscz.com`. Requests for it get only the routes above: `/` redirects to `/app/` and anything else is 404, so the admin console never answers there. |
 
+### Load the organization into the hive
+
+`reset/agentes/organizacion.json` lists the 9 identities (GOD, 4 jefes, 4 especialistas). Load them into a running web server, without starting any agent:
+
+```bash
+node tools/cargar-organizacion.mjs --url ws://127.0.0.1:8890/cth/v1 --token-file ~/.reset-deska/web-token --cwd <repo root>
+```
+
+It creates the 4 departments, registers each identity (jefes as directors), sets its role and pins `Mis instrucciones: reset/agentes/<id>.md…` at the top of its `memory.md`. `--cwd` is the agents' working folder: the repo root, because the instructions and `node reset/herramientas/…` are relative to it. Running it again changes nothing. `--reemplazar` also archives agents that are not in the roster and deletes departments it does not use. The agents start when they get mail.
+
 ## Tests
 
 ```bash
