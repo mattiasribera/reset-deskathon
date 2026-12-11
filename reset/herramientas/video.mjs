@@ -249,13 +249,19 @@ export function argumentosFfmpeg(plan, p, salida) {
   // la llamada a la acción tampoco repite el precio (la misión trb_9mydaat0gz salió con "149 Bs" dos veces)
   const cta = quitarPrecio(c.cta, c.precio_texto);
   const conCierre = !igual(c.texto, cta) && !repitePrecio;
+  // Dos líneas como máximo (se achica la letra si hace falta) y la última termina
+  // arriba de la zona que tapan los subtítulos y botones de TikTok y Reels.
+  const { tam: ctaTam, max: ctaMax } = ajustarTexto(cta, p.tamanos.llamada_accion, p.caracteres_por_linea);
+  const ctaLineas = cta ? dosLineas(cta, ctaMax) : [];
+  const altoLinea = ctaTam + 2 * p.margenes.caja_borde;
+  const ctaY = Math.round(Math.min(H * (mov.cta_y ?? 0.68), H * (mov.cta_limite_y ?? 0.8) - ctaLineas.length * altoLinea));
   // el precio se achica si es largo, para que no se salga del ancho
   const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
   filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},`
     + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18', 0.1)},`
     + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32', 0.3)},` : '')
     + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40', 0.5)},`
-    + (cta ? `${lineas('cta', cta, p.caracteres_por_linea, p.tamanos.llamada_accion, `h*${mov.cta_y ?? 0.68}`, 0.8)},` : '')
+    + (cta ? `${lineas('cta', ctaLineas, ctaMax, ctaTam, String(ctaY), 0.8)},` : '')
     // el anuncio no corta en seco: los últimos 0,4 s (o un tercio del cierre) se funden a negro
     + `fade=t=out:st=${fmt(durC - Math.min(0.4, durC / 3))}:d=${fmt(Math.min(0.4, durC / 3))}[v${k}]`);
 
