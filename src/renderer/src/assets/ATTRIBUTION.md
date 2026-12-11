@@ -3,7 +3,7 @@
 The office tilesets and Tiled maps in this directory are vendored from
 [`shahar061/the-office`](https://github.com/shahar061/the-office) (project code: ISC).
 
-## Pixel art from LimeZu (licensed)
+## Pixel art from LimeZu (licensed) — **Credit required**
 
 The tilesets (`tilesets/*.png`) are from **Modern Interiors - RPG Tileset [16X16]** by
 [LimeZu](https://limezu.itch.io/moderninteriors), used under the **Complete Version licence**
@@ -15,9 +15,20 @@ purchased on 2026-08-20 (see `tilesets/LIMEZUASSETS-LICENSE.txt`):
   link must stay in the README acknowledgements, in the app's about/credits surface, and on the
   website. Removing it breaks the licence.
 
+**Credit (must appear in app credits/about):**
+> Tilesets by [LimeZu](https://limezu.itch.io/) — Modern Interiors RPG Tileset [16x16]
+
 The three bundled tilesets are `interiors.png`, `office-tileset.png` and
 `a5-office-floors-walls.png`. Each one is imported by `scene/office/themeRegistry.ts` and actually
 drawn on the office floor. Nothing else in this directory is LimeZu art.
+
+## Munder Difflin (MIT) — Credit required
+
+This project is built on **Munder Difflin** (MIT License), an open-source multi-agent coding
+environment by [Mattias Ribera](https://github.com/mattiasribera).
+
+**Credit (must appear in app credits/about):**
+> Built on [Munder Difflin](https://github.com/mattiasribera/munder-difflin) (MIT) — Multi-agent coding environment
 
 ## The Office cast is *not* LimeZu art
 

@@ -21,13 +21,13 @@ favicon.href = brandLogo;
 document.head.appendChild(favicon);
 
 const splashMark = document.querySelector('#cth-splash .mk');
-if (splashMark) {
-  const img = document.createElement('img');
-  img.src = brandLogo;
-  img.alt = 'Munder Difflin';
-  img.style.cssText = 'height:56px;width:auto;display:block';
-  splashMark.replaceWith(img);
-}
+  if (splashMark) {
+    const img = document.createElement('img');
+    img.src = brandLogo;
+    img.alt = 'Reset Enterprise';
+    img.style.cssText = 'height:56px;width:auto;display:block';
+    splashMark.replaceWith(img);
+  }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No root element');
@@ -56,8 +56,8 @@ function TokenGate({ onSaved }: { onSaved: () => void }) {
   };
   return (
     <div style={{ padding: 32, fontFamily: 'system-ui, sans-serif', maxWidth: 420 }}>
-      <h1 style={{ fontSize: 18 }}>Munder Difflin — tailnet</h1>
-      <p>Pega el WEB_TOKEN del servidor para entrar a la oficina.</p>
+      <h1 style={{ fontSize: 18 }}>Reset Enterprise</h1>
+      <p>Pega el WEB_TOKEN del servidor para entrar.</p>
       <input
         type="password"
         value={value}
