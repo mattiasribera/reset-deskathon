@@ -16,7 +16,8 @@ Proyecto del equipo Reset para Deskathon 2026, «Agentes para todos».
 
 - **Investigación de competencia** con precios públicos cuando están disponibles, enlaces a las fuentes y fechas de consulta.
 - **Propuesta de precio** con el mínimo para alcanzar el margen objetivo, la contribución por venta y el costo máximo de publicidad por venta. Si el objetivo resulta inviable, recibes el cálculo y la explicación.
-- **Anuncio vertical en MP4** de 10 a 15 segundos y **landing page** con la misma oferta. La página incluye un botón de WhatsApp si indicaste un número.
+- **Anuncio vertical en MP4** de 10 a 15 segundos y **landing page** con la misma oferta y la misma identidad: la foto en una vitrina con forma de arco, el precio en una etiqueta colgante con el color de la marca y una tipografía incluida en el proyecto. La página incluye un botón de WhatsApp si indicaste un número y nunca muestra imágenes de relleno.
+- **«Tu plan de acción» (`informe.md`)**, un informe que el dueño del negocio entiende sin saber de finanzas: qué precio usar, por qué y qué hacer mañana.
 - **Informe de revisión** y **`conocimiento.zip`**, un archivo descargable con la memoria y los entregables de la misión. Descomprímelo y abre la carpeta como bóveda en Obsidian para consultar el historial.
 
 ## Cómo funciona
@@ -33,9 +34,11 @@ flowchart TD
     V --> R["Campaña y memoria en Obsidian"]
 ```
 
-GOD registra el plan y delega por correo interno a los jefes. Cada jefe coordina a sus especialistas y devuelve a GOD el resultado de su departamento. Mercado reúne fuentes, Finanzas calcula el precio y aprueba una oferta común, Producción Creativa genera el video con FFmpeg y Tecnología arma la página a partir de una plantilla.
+GOD registra el plan y delega por correo interno a los jefes. Cada jefe coordina a sus especialistas y devuelve a GOD el resultado de su departamento. Mercado reúne fuentes, Finanzas calcula el precio, puede elegir una estrategia de precio con argumentos y aprueba una oferta común, Producción Creativa genera el video con FFmpeg y Tecnología arma la página a partir de una plantilla.
 
-La organización de la demo tiene nueve identidades y, por defecto, ocho lugares para procesos simultáneos en todo el servidor. Cada agente activo corre en su propio proceso de línea de comandos (OpenCode o Pi). Si se ocupan los ocho lugares, las activaciones pendientes esperan turno.
+El plan crece a medida que hay información: GOD agrega tareas cuando aparecen y cambia el plan solo con una razón que el dueño entiende, que queda registrada como una versión nueva. Antes de pasar a Producción Creativa y Tecnología, una **puerta comercial** revisa que la investigación, el precio y el brief se sostengan entre sí; si algo falla, vuelve al departamento responsable. GOD y los agentes de Mercado, Finanzas y Producción Creativa siguen en sus instrucciones el oficio de un profesional de su área, y el brief tiene reglas de texto para que la landing y el video no repitan el precio ni la oferta.
+
+El contrato registra 23 identidades: GOD, cuatro jefes y 18 especialistas. Por defecto hay ocho lugares para procesos simultáneos en todo el servidor. Cada agente activo corre en su propio proceso de línea de comandos (OpenCode o Pi). Si se ocupan los ocho lugares, las activaciones pendientes esperan turno.
 
 Antes de publicar, `verificar.mjs` comprueba los archivos, recalcula las finanzas, coteja el precio entre el brief, el guion y la landing, y revisa el formato del video. GOD puede devolver un entregable para que el departamento lo corrija. Cada empresa tiene una bóveda de Obsidian donde se guardan las decisiones, los planes y los resultados. [Verificador](reset/herramientas/verificar.mjs) · [Gestor de conocimiento](reset/herramientas/conocimiento.mjs)
 
@@ -64,7 +67,7 @@ La copia de `revision.json` de Pi enumera 16 comprobaciones aprobadas en el segu
 
 ## Instalación local
 
-1. En Linux, prepara Node.js 22, la cadena de compilación (Python 3, `make` y compilador C++), `ffmpeg` y `ffprobe` con una fuente como DejaVu Sans, y el CLI del motor que elijas. Desde la raíz del repo, instala las dependencias del servidor web.
+1. En Linux, prepara Node.js 22, la cadena de compilación (Python 3, `make` y compilador C++), `ffmpeg` y `ffprobe`, y el CLI del motor que elijas. La tipografía del video y de la landing viene en el repo (licencia SIL OFL); `RESET_FUENTE` permite usar otro archivo `.ttf` en el video. Desde la raíz del repo, instala las dependencias del servidor web.
 
    ```bash
    npm ci --ignore-scripts
@@ -105,14 +108,16 @@ Más sobre el arranque de Pi limpio, la API, el entorno y las pruebas. [Guía t�
 
 ## Instalar en Deska
 
-- **DES-001 · Panel de campañas (`reset-enterprise`).** [FALTA] Empaquetar el panel conectado a la demo y probar el envío, el avance y la apertura del resultado en Deska. Cuando esté disponible, se carga la carpeta con `panel.json` desde **Build a panel → Load a folder**.
-- **DES-002 · Panel de acciones (`reset-enterprise-acciones`).** [FALTA] Incorporar el paquete a esta rama y probar una llamada desde una tarea conectada. En la rama de DES-002, `node panel-acciones/empaquetar.mjs` genera `dist/reset-enterprise-acciones/`. Carga esa carpeta por **Build a panel → Load a folder** y usa **Connect to a task**. El agente conectado descubre el panel con `panels_connected` e invoca `calcular_precio`, `punto_de_equilibrio` o `validar_campana` con `panel_action`. Las acciones se calculan en el panel y funcionan sin conexión. [Implementación e instrucciones de DES-002](https://github.com/mattiasribera/reset-deskathon/pull/43)
+- **DES-001 · Panel de campañas (`reset-enterprise`).** Desde la raíz del repo, `node panel/empaquetar.mjs` genera `panel/web/` a partir de la web de la demo. Carga la carpeta `panel/`, que contiene `panel.json`, desde **Build a panel → Load a folder**. El panel envía el pedido a la demo pública, muestra el avance y abre el resultado. [Instrucciones y prueba](panel/README.md)
+- **DES-002 · Panel de acciones (`reset-enterprise-acciones`).** `node panel-acciones/empaquetar.mjs` genera `dist/reset-enterprise-acciones/`. Carga esa carpeta por **Build a panel → Load a folder** y usa **Connect to a task**. El agente conectado descubre el panel con `panels_connected` e invoca `calcular_precio`, `punto_de_equilibrio` o `validar_campana` con `panel_action`. Las acciones se calculan en el panel y funcionan sin conexión. [Instrucciones](panel-acciones/README.md)
+
+Los dos paneles están en el repo. La prueba completa dentro de Deska, con capturas, está pendiente.
 
 ## Qué funciona hoy y qué sigue
 
 **Demostrado.** El formulario activa la jerarquía de cuatro departamentos. Los agentes procesaron dos pedidos de campaña de punta a punta, corrigieron un fallo detectado por el verificador y publicaron los entregables con la memoria de cada empresa.
 
-**Siguiente paso.** Validar los paneles en Deska, demostrar una replanificación con cambio de versión en una misión completa y probar la cola de espera con 23 identidades registradas. En las dos misiones medidas se ocuparon hasta cinco lugares. También queda por comparar visualmente la calidad del video y de la página entre ambas ejecuciones.
+**Siguiente paso.** Probar los dos paneles dentro de Deska y guardar las capturas. Correr una misión de control con la puerta comercial, la planificación progresiva y las plantillas nuevas de landing y video, y medirla contra las dos misiones de la tabla. Probar la cola de espera con las 23 identidades: en las dos misiones medidas se ocuparon hasta cinco lugares.
 
 ## Créditos
 
