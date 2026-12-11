@@ -17,6 +17,8 @@ import { resolverMision, rutaEnMision, leerJson, agregarEvento, fallar } from '.
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLANTILLA = path.join(AQUI, '..', 'plantillas', 'video', 'predeterminada.json');
 const RE_COLOR = /^#[0-9a-fA-F]{6}$/;
+const RE_IMAGEN = /\.(jpe?g|png|webp)$/i;
+const LIMITE_MS = 120000; // ffmpeg colgado no debe retener un slot
 const FUENTES_SISTEMA = [
   'C:/Windows/Fonts/arial.ttf',
   '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -89,6 +91,7 @@ export function prepararEscenas(dir, brief, guion) {
     let imagen = null;
     if (e.recurso) {
       imagen = rutaEnMision(dir, e.recurso);
+      if (!RE_IMAGEN.test(e.recurso)) throw new Error(`escenas[${i}].recurso debe ser una imagen .jpg, .png o .webp: ${e.recurso}`);
       if (!fs.existsSync(imagen) || !fs.statSync(imagen).isFile()) throw new Error(`escenas[${i}].recurso no existe en la misión: ${e.recurso}`);
     }
     return { texto: e.texto, segundos: e.segundos, imagen };
@@ -105,11 +108,12 @@ export function prepararEscenas(dir, brief, guion) {
 /** Construye los argumentos de FFmpeg. Los textos y la fuente van como archivos relativos a `cwd`. */
 export function argumentosFfmpeg(plan, p, salida) {
   const { fps, ancho: W, alto: H } = p;
-  const fun = p.fundido_segundos;
+  // el fundido nunca dura más de un tercio de la escena
+  const fundido = (dur) => fmt(Math.min(p.fundido_segundos, dur / 3));
   const caja = `box=1:boxcolor=${p.colores.caja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
   // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
   const dt = (archivo, tam, y) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}:line_spacing=${p.margenes.interlineado}:${caja}:x=(w-text_w)/2:y=${y}`;
-  const args = ['-y', '-hide_banner', '-loglevel', 'error'];
+  const args = ['-nostdin', '-y', '-hide_banner', '-loglevel', 'error'];
   const filtros = [];
   const textos = {};
 
@@ -124,7 +128,7 @@ export function argumentosFfmpeg(plan, p, salida) {
     textos[`t${i}.txt`] = envolver(e.texto, p.caracteres_por_linea);
     let base;
     if (e.imagen) {
-      args.push('-i', e.imagen);
+      args.push('-f', 'image2', '-i', e.imagen);
       base = `[${i}:v]scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},`
         + `zoompan=z='min(1+${fmt(p.zoom_maximo - 1)}*on/${frames},${p.zoom_maximo})':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${W}x${H}:fps=${fps}`;
     } else {
@@ -133,7 +137,7 @@ export function argumentosFfmpeg(plan, p, salida) {
     }
     filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,`
       + `${dt(`t${i}.txt`, p.tamanos.escena, `h*${p.margenes.texto_escena_y}`)},`
-      + `fade=t=in:st=0:d=${fun},fade=t=out:st=${fmt(Math.max(0, dur - fun))}:d=${fun}[v${i}]`);
+      + `fade=t=in:st=0:d=${fundido(dur)},fade=t=out:st=${fmt(Math.max(0, dur - Number(fundido(dur))))}:d=${fundido(dur)}[v${i}]`);
   });
 
   const k = plan.escenas.length;
@@ -152,7 +156,7 @@ export function argumentosFfmpeg(plan, p, salida) {
     + `${dt('cierre.txt', p.tamanos.cierre_texto, 'h*0.32')},`
     + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40')},`
     + `${dt('cta.txt', p.tamanos.llamada_accion, 'h*0.72')},`
-    + `fade=t=in:st=0:d=${fun}[v${k}]`);
+    + `fade=t=in:st=0:d=${fundido(durC)}[v${k}]`);
 
   const total = (cuadros.reduce((a, b) => a + b, 0) + cuadrosCierre) / fps;
   args.push('-f', 'lavfi', '-t', fmt(total), '-i', 'anullsrc=r=44100:cl=stereo');
@@ -166,11 +170,12 @@ export function argumentosFfmpeg(plan, p, salida) {
 
 /** Lee códec, tamaño y duración con ffprobe. */
 export function sondear(ffprobe, archivo) {
-  const r = spawnSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height:format=duration', '-of', 'json', archivo], { encoding: 'utf8' });
+  const r = spawnSync(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height:format=duration', '-of', 'json', archivo], { encoding: 'utf8', timeout: LIMITE_MS });
   if (r.error || r.status !== 0) throw new Error(`ffprobe falló: ${(r.stderr || r.error?.message || '').trim()}`);
   const j = JSON.parse(r.stdout);
-  const s = j.streams?.[0] ?? {};
-  return { codec: s.codec_name, ancho: s.width, alto: s.height, duracion: Number(j.format?.duration) };
+  const s = j.streams?.find((x) => x.codec_type === 'video') ?? {};
+  const a = j.streams?.find((x) => x.codec_type === 'audio');
+  return { codec: s.codec_name, ancho: s.width, alto: s.height, audio: a?.codec_name ?? null, duracion: Number(j.format?.duration) };
 }
 
 export function comprobarSondeo(s) {
@@ -201,7 +206,8 @@ export function generarVideo(mision, { entorno = process.env, ahora = new Date()
     fs.copyFileSync(fuente, path.join(trabajo, 'fuente.ttf'));
     const { args, textos } = argumentosFfmpeg(plan, plantilla, temporal);
     for (const [nombre, contenido] of Object.entries(textos)) fs.writeFileSync(path.join(trabajo, nombre), contenido, 'utf8');
-    const r = spawnSync(ffmpeg, args, { cwd: trabajo, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const r = spawnSync(ffmpeg, args, { cwd: trabajo, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: LIMITE_MS, killSignal: 'SIGKILL' });
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`ffmpeg tardó más de ${LIMITE_MS / 1000} s y se detuvo`);
     if (r.error || r.status !== 0) throw new Error(`ffmpeg falló: ${(r.stderr || r.error?.message || '').trim().slice(-800)}`);
     const sondeo = sondear(ffprobe, temporal);
     const fallas = comprobarSondeo(sondeo);
