@@ -81,6 +81,7 @@ Everything else (`/`, `/cth/v1`, `pty.*`) still needs the token.
 |---|---|---|
 | `RESET_MISIONES` | `$HARNESS_HOME/misiones` | Where missions are created. |
 | `RESET_TIEMPO_MAX_MIN` | `30` | Minutes a mission may run before the gate closes it with `TIEMPO_AGOTADO`. A whole number from 5 to 180; anything else stops the server at start. |
+| `RESET_AGENTES_SOLO_LECTURA` | unset | `:`-separated absolute folders the 9 contract identities can read but never write, at least the repo they run in. They then run under bubblewrap (`/usr/bin/bwrap`, or `RESET_BWRAP`) with those folders mounted read-only, so no tool (edit, bash, `sed -i`) can change them. The mission and hive folders stay writable. A bad value stops the server at start, and a missing bwrap refuses the agent instead of running it unprotected. Linux only. |
 | `RESET_MISIONES_ACTIVAS` | `2` | Missions that may run at once (1 to 4); one more gets `429 DEMASIADOS_TRABAJOS`. Anything else stops the server at start. The 9 identities are shared by every mission, so the demo uses 1. |
 | `RESET_HOST_PUBLICO` | unset | Public hostname, e.g. `reset.stupdsscz.com`. Requests for it get only the routes above: `/` redirects to `/app/` and anything else is 404, so the admin console never answers there. |
 

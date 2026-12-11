@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, identityCwd, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, identityCwd, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -288,11 +288,20 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
     { semanticMemory: core.memory.active(), theme: 'dark' }
   );
   const ptyId = `pty-${id}`;
+  // D19: the ProcessManager (re)launches identities here, not through pty.spawn,
+  // so the read-only sandbox must wrap this path too. A bad setting or a missing
+  // bwrap refuses the launch instead of starting the agent unprotected.
+  let launch: { command: string; args: string[] };
+  try {
+    launch = sandboxSpawn(id, bin, [...extraArgs, ...inj.args], identityCwd(id, agent.cwd));
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
   // An open terminal for this id was latched by the "process exited" of its last
   // sleep; this re-arms it for the new process.
   broadcast(`pty:relaunch:${ptyId}`, undefined);
   const res = core.pty.spawn(
-    { id: ptyId, cwd: agent.cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
+    { id: ptyId, cwd: agent.cwd, command: launch.command, args: launch.args, env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
     null
   );
   if (!res.ok) return { ok: false, error: res.error ?? 'spawn failed' };
@@ -534,6 +543,19 @@ function buildHandlers(): Map<string, Handler> {
       full.command = split.command;
       full.args = split.args;
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
+    }
+    if (meta && typeof meta === 'object') {
+      // D19: contract identities get RESET_AGENTES_SOLO_LECTURA read-only (bwrap).
+      // A bad setting throws here, so the agent is refused, never started unprotected.
+      let wrapped: { command: string; args: string[] };
+      try {
+        wrapped = sandboxSpawn(agentId, full.command as string, (full.args as string[] | undefined) ?? [], full.cwd as string);
+      } catch (e) {
+        if (tookSlot) slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
+        throw httpErr('ERR-W07', (e as Error).message, 500);
+      }
+      full.command = wrapped.command;
+      full.args = wrapped.args;
     }
     const res = core.pty.spawn(full as never, null);
     if (!res.ok && tookSlot) slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
@@ -1158,6 +1180,12 @@ export async function startWebServer(opts?: {
     }
   };
 
+  // D19: check the read-only setting once at boot, so a typo stops the server
+  // instead of every agent spawn failing later.
+  sandboxSpawn('god', 'true', [], '/');
+  if (process.env.RESET_AGENTES_SOLO_LECTURA?.trim()) {
+    console.log(`[reset] contract agents run with read-only: ${process.env.RESET_AGENTES_SOLO_LECTURA.trim()}`);
+  }
   const core = createCore(broadcast);
   startCore(core);
   const slots = startSlots(core, broadcast, slotOptions);

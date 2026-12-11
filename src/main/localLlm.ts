@@ -120,7 +120,14 @@ export function opencodeLocalEnv(
   if (Object.keys(permission).length) config.permission = permission;
   const env: Record<string, string> = {
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
-    XDG_CONFIG_HOME: opts.configHome
+    XDG_CONFIG_HOME: opts.configHome,
+    // D21: nothing from the host user's own setup reaches an agent. Without these,
+    // OpenCode reads ~/.claude (global CLAUDE.md and every skill there) and
+    // ~/.agents skills: 58.5K prompt tokens for GOD before its first mail, 20.6K
+    // with them off. The agent keeps its identity and the repo's AGENTS.md.
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
+    OPENCODE_DISABLE_DEFAULT_PLUGINS: '1'
   };
   if (llm.apiKey) env.LOCAL_LLM_API_KEY = llm.apiKey;
   return env;
