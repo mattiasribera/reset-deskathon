@@ -109,11 +109,26 @@ function validarPaso2() {
   return valido;
 }
 
+// Builds the request as the contract expects it (reset/contratos/esquemas.mjs,
+// validarPedido): business fields under `negocio`, money fields under
+// `finanzas`, and the two percentages as fractions (40% -> 0.40).
+const CAMPOS_PORCENTAJE = ['tasa_comision', 'margen_objetivo'];
+
 function recopilarDatos() {
   const paso1 = ['nombre', 'sector', 'pais', 'mercado', 'moneda', 'producto', 'descripcion', 'whatsapp'];
   const paso2 = ['costo_unitario', 'otros_costos_unitarios', 'tasa_comision', 'presupuesto_marketing', 'margen_objetivo'];
-  paso1.forEach(k => { const v = $(k).value.trim(); if (v) datosFormulario[k] = v; });
-  paso2.forEach(k => { const v = $(k).value; if (v !== '') datosFormulario[k] = parseFloat(v); });
+  const negocio = {};
+  const finanzas = {};
+  paso1.forEach(k => { const v = $(k).value.trim(); if (v) negocio[k] = v; });
+  paso2.forEach(k => {
+    const v = $(k).value;
+    if (v === '') return;
+    const n = parseFloat(v);
+    finanzas[k] = CAMPOS_PORCENTAJE.includes(k) ? Math.round(n * 100) / 10000 : n;
+  });
+  for (const k of Object.keys(datosFormulario)) delete datosFormulario[k];
+  datosFormulario.negocio = negocio;
+  datosFormulario.finanzas = finanzas;
   const recursos = JSON.parse($('recursos-seleccionados').value || '[]');
   datosFormulario.recursos = recursos.map(r => ({ id: r }));
   datosFormulario.pedido = 'Prepara una campaña comercial para mi negocio';
@@ -167,7 +182,8 @@ function enviarFormulario() {
     body: JSON.stringify(datosFormulario)
   })
   .then(r => {
-    if (r.status === 400) return r.json().then(e => { throw { status: 400, ...e }; });
+    // The gate answers {error: {codigo, mensaje, campo}}; campo is a contract path (finanzas.margen_objetivo).
+    if (r.status === 400) return r.json().then(b => { throw { status: 400, ...(b.error || b) }; });
     if (r.status === 429) throw { status: 429 };
     if (!r.ok) throw { status: r.status };
     return r.json();
@@ -181,8 +197,9 @@ function enviarFormulario() {
     btn.disabled = false;
     btn.textContent = 'Preparar mi campaña';
     if (e.status === 400 && e.campo) {
-      const campoEl = $(e.campo.replace('.', '-'));
-      const errEl = $(`err-${e.campo.replace('.', '-')}`);
+      const id = e.campo.replace(/^(negocio|finanzas)\./, '');
+      const campoEl = $(id);
+      const errEl = $(`err-${id}`);
       if (campoEl) campoEl.classList.add('error');
       if (errEl) errEl.textContent = e.mensaje || 'Valor inválido';
       errDiv.textContent = `Error en ${e.campo}: ${e.mensaje}`;
