@@ -9,7 +9,7 @@
   "colores": {
     "texto": "white",
     "caja": "black",
-    "caja_opacidad": 0.45,
+    "caja_opacidad": 0.6,
     "fondo_cierre": "principal"
   },
   "tamanos": {
@@ -20,8 +20,18 @@
     "llamada_accion": 48
   },
   "margenes": {
-    "texto_escena_y": 0.70,
+    "texto_escena_y": 0.64,
     "caja_borde": 24,
     "interlineado": 12
+  },
+  "movimiento": {
+    "transicion_segundos": 0.4,
+    "entrada_segundos": 0.35,
+    "deslizamiento": 24,
+    "barra_alto": 96,
+    "marca_tamano": 36,
+    "velocidad_degradado": 0.01,
+    "barra_y": 0.14,
+    "cta_y": 0.68
   }
 }
