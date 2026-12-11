@@ -1472,6 +1472,11 @@
       "working": "trabajando",
       "blocked": "bloqueado",
       "done": "listo"
-    }
+    },
+    "openOffice": "Abrir la oficina de este departamento",
+    "openOfficeOf": "Abrir la oficina de {{name}}",
+    "officeOf": "Oficina de {{name}}",
+    "backToOrg": "Organización",
+    "agentCount": "Agentes: {{count}}"
   }
 }

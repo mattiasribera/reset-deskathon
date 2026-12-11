@@ -1472,6 +1472,11 @@
       "working": "working",
       "blocked": "blocked",
       "done": "done"
-    }
+    },
+    "openOffice": "Open this department's office",
+    "openOfficeOf": "Open the office of {{name}}",
+    "officeOf": "Office of {{name}}",
+    "backToOrg": "Organization",
+    "agentCount": "Agents: {{count}}"
   }
 }

@@ -1432,6 +1432,11 @@
       "working": "يعمل",
       "blocked": "متوقف",
       "done": "منتهٍ"
-    }
+    },
+    "openOffice": "فتح مكتب هذا القسم",
+    "openOfficeOf": "فتح مكتب {{name}}",
+    "officeOf": "مكتب {{name}}",
+    "backToOrg": "المؤسسة",
+    "agentCount": "الوكلاء: {{count}}"
   }
 }

@@ -1432,6 +1432,11 @@
       "working": "工作中",
       "blocked": "受阻",
       "done": "完成"
-    }
+    },
+    "openOffice": "打开该部门的办公室",
+    "openOfficeOf": "打开 {{name}} 的办公室",
+    "officeOf": "{{name}} 的办公室",
+    "backToOrg": "组织",
+    "agentCount": "代理：{{count}}"
   }
 }

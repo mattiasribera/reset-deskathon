@@ -6,15 +6,63 @@ import { useStore } from '@/store/store';
 import { PixelButton } from '@/components/PixelButton';
 import { Icon } from '@/components/Icon';
 
-/** Department preset for the next "Add agent" spawn (read by AddAgentModal). */
+export type MainView = 'org' | 'floor';
+export type FloorDepartment = { id: string; name: string; color?: string };
+
 interface OrgUiState {
+  /** Department preset for the next "Add agent" spawn (read by AddAgentModal). */
   addPreset: { departmentId: string; isDirector: boolean } | null;
   setAddPreset: (preset: OrgUiState['addPreset']) => void;
+  /** Main area: the Organization board or the office floor. */
+  mainView: MainView;
+  setMainView: (view: MainView) => void;
+  /** Department whose office the floor shows; null shows the whole company. */
+  floorDepartment: FloorDepartment | null;
+  openDepartmentFloor: (dept: FloorDepartment | null) => void;
+  /** agentId → departmentId, kept in sync with the hive registry. */
+  membership: Record<string, string>;
+  setMembership: (membership: Record<string, string>) => void;
 }
+
+const VIEW_KEY = 'rd.mainView';
+const initialView = (): MainView => {
+  try { return localStorage.getItem(VIEW_KEY) === 'floor' ? 'floor' : 'org'; } catch { return 'org'; }
+};
+const persistView = (view: MainView): void => {
+  try { localStorage.setItem(VIEW_KEY, view); } catch { /* private mode */ }
+};
+
 export const useOrgUi = create<OrgUiState>((set) => ({
   addPreset: null,
-  setAddPreset: (addPreset) => set({ addPreset })
+  setAddPreset: (addPreset) => set({ addPreset }),
+  mainView: initialView(),
+  setMainView: (mainView) => { persistView(mainView); set({ mainView, floorDepartment: null }); },
+  floorDepartment: null,
+  openDepartmentFloor: (floorDepartment) => { persistView('floor'); set({ mainView: 'floor', floorDepartment }); },
+  membership: {},
+  setMembership: (membership) => set({ membership })
 }));
+
+/** Keeps useOrgUi.membership in sync with the hive registry (mounted once by App). */
+export function useDepartmentMembership(): void {
+  const setMembership = useOrgUi((s) => s.setMembership);
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      const reg = await window.cth.hiveRegistry();
+      if (!alive) return;
+      const next: Record<string, string> = {};
+      for (const [id, meta] of Object.entries(reg?.agents ?? {})) {
+        if (meta?.departmentId) next[id] = meta.departmentId;
+      }
+      setMembership(next);
+    };
+    void refresh();
+    const offDeps = window.cth.onHiveDepartments(() => { void refresh(); });
+    const offSpawn = window.cth.onHiveAgentSpawned(() => { void refresh(); });
+    return () => { alive = false; offDeps(); offSpawn(); };
+  }, [setMembership]);
+}
 
 /** Starter organization (the Deskathon plan): departments only, no agents spawned. */
 export const STARTER_DEPARTMENTS: Array<{ name: string; mission: string; color: string }> = [
@@ -46,6 +94,7 @@ export function OrgBoard(): JSX.Element {
   const selectedId = useStore((s) => s.selectedId);
   const setAddAgentOpen = useStore((s) => s.setAddAgentOpen);
   const setAddPreset = useOrgUi((s) => s.setAddPreset);
+  const openDepartmentFloor = useOrgUi((s) => s.openDepartmentFloor);
 
   const [departments, setDepartments] = useState<HiveDepartment[]>([]);
   const [registry, setRegistry] = useState<HiveRegistry['agents']>({});
@@ -185,7 +234,22 @@ export function OrgBoard(): JSX.Element {
                 />
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <strong style={{ fontSize: 13, flex: 1 }}>{dept?.name ?? t('org.unassigned')}</strong>
+                  {dept ? (
+                    <button
+                      type="button"
+                      onClick={() => openDepartmentFloor({ id: dept.id, name: dept.name, color: dept.color })}
+                      title={t('org.openOffice')}
+                      aria-label={t('org.openOfficeOf', { name: dept.name })}
+                      style={{
+                        flex: 1, minWidth: 0, textAlign: 'left', padding: 0, border: 'none', background: 'none',
+                        cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--cth-ink-900)'
+                      }}
+                    >
+                      {dept.name} <span aria-hidden style={{ fontWeight: 400, color: 'var(--cth-ink-500)' }}>→</span>
+                    </button>
+                  ) : (
+                    <strong style={{ fontSize: 13, flex: 1 }}>{t('org.unassigned')}</strong>
+                  )}
                   <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>{list.length}</span>
                   {dept && (
                     <>

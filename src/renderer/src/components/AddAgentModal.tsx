@@ -148,7 +148,11 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const rtl = useRtl();
   const addAgent = useStore(s => s.addAgent);
   // Set when opened from a department column on the Organization board.
-  const deptPreset = useOrgUi(s => s.addPreset);
+  const explicitPreset = useOrgUi(s => s.addPreset);
+  // Adding from a department's office floor puts the agent in that department.
+  const floorDepartment = useOrgUi(s => (s.mainView === 'floor' ? s.floorDepartment : null));
+  const deptPreset = explicitPreset
+    ?? (floorDepartment ? { departmentId: floorDepartment.id, isDirector: false } : null);
   const setDeptPreset = useOrgUi(s => s.setAddPreset);
   useEffect(() => () => setDeptPreset(null), [setDeptPreset]);
   // Deep links and file batches share one FIFO. The head alone seeds the form;
