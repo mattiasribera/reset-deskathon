@@ -9,7 +9,7 @@ const RECURSOS_DEMO = [
   { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.svg' }
 ];
 
-// 9 identidades v2 (arquitectura §9)
+// Nueve identidades visibles en esta demo; el contrato v2 registra 23.
 const IDENTIDADES = [
   { key: 'god', nombre: 'GOD', depto: 'Dirección', rol: 'god', agente: 'ceo', icono: 'G', orden: 1 },
   { key: 'jefe-mercado', nombre: 'Jefe Mercado', depto: 'Mercado', rol: 'jefe', agente: 'mercado', icono: 'JM', orden: 2 },
@@ -175,6 +175,13 @@ function abrirEnlace(url) {
   else window.open(url, '_blank', 'noopener');
 }
 
+function abrirEnlaceMarkdown(evento) {
+  const enlace = evento.target.closest?.('.md-cuerpo a[href]');
+  if (!enlace || !window.deska?.openUrl) return;
+  evento.preventDefault();
+  abrirEnlace(enlace.href);
+}
+
 function renderGaleria() {
   const cont = $('galeria-recursos');
   cont.innerHTML = '';
@@ -194,7 +201,19 @@ function toggleRecurso(id, el) {
   const actuales = JSON.parse($('recursos-seleccionados').value || '[]');
   const idx = actuales.indexOf(id);
   if (idx >= 0) actuales.splice(idx, 1);
-  else actuales.push(id);
+  else {
+    const limite = window.ValidarArchivos?.MAX_RECURSOS;
+    if (!Number.isInteger(limite)) {
+      anunciar('No se cargó el límite de recursos; recarga la página e intenta de nuevo');
+      return;
+    }
+    const pendientes = archivosSubidos.filter(a => a.seleccionado && !a.id && !a.error).length;
+    if (actuales.length + pendientes + archivosReservados >= limite) {
+      anunciar(`Máximo ${limite} recursos por campaña, contando la galería de ejemplo`);
+      return;
+    }
+    actuales.push(id);
+  }
   const seleccionado = idx < 0;
   el.classList.toggle('seleccionado', seleccionado);
   el.setAttribute('aria-pressed', String(seleccionado));
@@ -206,6 +225,7 @@ function toggleRecurso(id, el) {
 // pruebas de Node). El servidor vuelve a validar todo: aquí solo se filtra
 // lo evidente y se muestran las vistas previas locales.
 const archivosSubidos = [];
+let archivosReservados = 0;
 let contadorClave = 0;
 let focoAnteriorVisor = null;
 
@@ -320,15 +340,32 @@ async function subirEntrada(entrada) {
   renderMaterial();
 }
 
+function hayArchivosPendientes() {
+  return archivosReservados > 0
+    || archivosSubidos.some((a) => a.estado === 'subiendo' || a.estado === 'validando');
+}
+
 async function agregarArchivos(lista) {
   const V = window.ValidarArchivos;
   if (!V) { anunciar('No se cargó el validador de archivos; recarga la página e intenta de nuevo'); return; }
+  if (!Number.isInteger(V.MAX_RECURSOS)) {
+    anunciar('No se cargó el límite de recursos; recarga la página e intenta de nuevo');
+    return;
+  }
   const archivos = Array.from(lista || []);
   if (!archivos.length) return;
   const aceptados = [];
+  const recursosActuales = JSON.parse($('recursos-seleccionados').value || '[]').length
+    + archivosSubidos.filter(a => a.seleccionado && !a.id && !a.error).length
+    + archivosReservados;
+  const archivosActuales = archivosSubidos.length + archivosReservados;
   for (const file of archivos) {
-    if (archivosSubidos.length + aceptados.length >= V.MAX_ARCHIVOS) {
+    if (archivosActuales + aceptados.length >= V.MAX_ARCHIVOS) {
       anunciar(`Máximo ${V.MAX_ARCHIVOS} archivos por campaña; ${file.name} no se agregó`);
+      continue;
+    }
+    if (recursosActuales + aceptados.length >= V.MAX_RECURSOS) {
+      anunciar(`Máximo ${V.MAX_RECURSOS} recursos por campaña, contando la galería de ejemplo; ${file.name} no se agregó`);
       continue;
     }
     const nombre = V.sanearNombre(file.name);
@@ -337,9 +374,15 @@ async function agregarArchivos(lista) {
       continue;
     }
     aceptados.push(file);
+    archivosReservados++;
   }
   for (const file of aceptados) {
-    const entrada = await crearEntrada(file);
+    let entrada;
+    try {
+      entrada = await crearEntrada(file);
+    } finally {
+      archivosReservados--;
+    }
     archivosSubidos.push(entrada);
     renderMaterial();
     if (entrada.error) {
@@ -351,6 +394,10 @@ async function agregarArchivos(lista) {
 }
 
 function quitarArchivo(entrada) {
+  if (entrada.estado === 'subiendo' || entrada.estado === 'validando') {
+    anunciar('Espera a que termine la subida antes de quitar este archivo');
+    return;
+  }
   if (entrada.id) quitarIdSeleccionado(entrada.id);
   if (entrada.objectUrl) URL.revokeObjectURL(entrada.objectUrl);
   const i = archivosSubidos.indexOf(entrada);
@@ -360,6 +407,10 @@ function quitarArchivo(entrada) {
 }
 
 function quitarTodos() {
+  if (hayArchivosPendientes()) {
+    anunciar('Espera a que terminen de revisarse y subirse tus archivos antes de quitarlos');
+    return;
+  }
   for (const entrada of archivosSubidos) {
     if (entrada.id) quitarIdSeleccionado(entrada.id);
     if (entrada.objectUrl) URL.revokeObjectURL(entrada.objectUrl);
@@ -417,7 +468,8 @@ function renderGaleriaSubidas() {
       acciones.push(`<button type="button" class="enlace-accion" data-accion="ver" data-clave="${entrada.clave}">Ver</button>`);
       acciones.push(`<button type="button" class="enlace-accion" aria-pressed="${entrada.seleccionado}" data-accion="alternar" data-clave="${entrada.clave}">${entrada.seleccionado ? 'Quitar de la campaña' : 'Incluir en la campaña'}</button>`);
     }
-    acciones.push(`<button type="button" class="enlace-accion" data-accion="quitar" data-clave="${entrada.clave}">Quitar</button>`);
+    const quitarDeshabilitado = entrada.estado === 'subiendo' || entrada.estado === 'validando' ? ' disabled' : '';
+    acciones.push(`<button type="button" class="enlace-accion" data-accion="quitar" data-clave="${entrada.clave}"${quitarDeshabilitado}>Quitar</button>`);
     return `<figure class="item-subida${entrada.seleccionado && !entrada.error ? ' seleccionado' : ''}" data-clave="${entrada.clave}">
       ${vista}
       <figcaption>
@@ -459,7 +511,7 @@ function renderListaDocumentos() {
         ${vistaPrevias}
       </div>
       <div class="doc-acciones">
-        <button type="button" class="enlace-accion" data-accion="quitar" data-clave="${entrada.clave}">Quitar</button>
+        <button type="button" class="enlace-accion" data-accion="quitar" data-clave="${entrada.clave}"${entrada.estado === 'subiendo' || entrada.estado === 'validando' ? ' disabled' : ''}>Quitar</button>
       </div>
     </div>`;
   }).join('');
@@ -478,11 +530,14 @@ function renderMaterial() {
   renderListaDocumentos();
   $('docs-vacio').hidden = archivosSubidos.some((a) => a.clase === 'documento');
   $('acciones-archivos').hidden = archivosSubidos.length === 0;
+  const btnQuitarTodos = $('btn-quitar-todos');
+  if (btnQuitarTodos) btnQuitarTodos.disabled = hayArchivosPendientes();
 }
 
 function inicializarMaterial() {
   const zona = $('zona-soltar');
   const entradaArchivos = $('entrada-archivos');
+  $('lista-documentos').addEventListener('click', abrirEnlaceMarkdown);
   $('btn-elegir').addEventListener('click', () => entradaArchivos.click());
   zona.addEventListener('click', (e) => { if (e.target === zona || e.target.classList.contains('dropzone-titulo') || e.target.classList.contains('dropzone-ayuda')) entradaArchivos.click(); });
   entradaArchivos.addEventListener('change', () => {
@@ -505,7 +560,23 @@ function inicializarMaterial() {
   window.addEventListener('drop', (e) => e.preventDefault());
   $('visor-cerrar').addEventListener('click', cerrarVisor);
   $('visor-material').addEventListener('click', (e) => { if (e.target === $('visor-material')) cerrarVisor(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarVisor(); });
+  document.addEventListener('keydown', (e) => {
+    const visor = $('visor-material');
+    if (!visor || visor.hidden) return;
+    if (e.key === 'Escape') { cerrarVisor(); return; }
+    if (e.key !== 'Tab') return;
+    const focos = Array.from(visor.querySelectorAll('button:not([disabled]), iframe, [href], [tabindex]:not([tabindex="-1"])'));
+    if (!focos.length) { e.preventDefault(); return; }
+    const primero = focos[0];
+    const ultimo = focos[focos.length - 1];
+    if (e.shiftKey && document.activeElement === primero) {
+      e.preventDefault();
+      ultimo.focus();
+    } else if (!e.shiftKey && document.activeElement === ultimo) {
+      e.preventDefault();
+      primero.focus();
+    }
+  });
   $('btn-quitar-todos').addEventListener('click', quitarTodos);
 }
 
@@ -599,7 +670,7 @@ function mostrarErrorEnvio(error) {
 }
 
 async function enviarFormulario() {
-  if (archivosSubidos.some((a) => a.estado === 'subiendo' || a.estado === 'validando')) {
+  if (hayArchivosPendientes()) {
     anunciar('Espera a que terminen de subirse tus archivos antes de enviar');
     return;
   }
@@ -759,7 +830,7 @@ function renderSlotsBar() {
   }
   const info = document.createElement('div');
   info.className = 'slots-info';
-  info.textContent = `${IDENTIDADES.length} identidades registradas · ${slotsData.usados} de ${maximo} slots en uso`;
+  info.textContent = `${IDENTIDADES.length} identidades visibles · ${slotsData.usados} de ${maximo} slots en uso`;
   cont.appendChild(info);
 }
 

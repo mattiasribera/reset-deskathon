@@ -12,6 +12,7 @@
   const LIMITE_PDF = 5 * 1024 * 1024;
   const LIMITE_MARKDOWN = 256 * 1024;
   const MAX_ARCHIVOS = 5;
+  const MAX_RECURSOS = 6; // Debe coincidir con MAX_RECURSOS del contrato.
   const EXT_ACEPTADAS = ['.jpg', '.jpeg', '.png', '.webp', '.md', '.pdf'];
 
   function bytesDe(entrada) {
@@ -183,7 +184,7 @@
   }
 
   const api = {
-    LIMITE_IMAGEN, LIMITE_PDF, LIMITE_MARKDOWN, MAX_ARCHIVOS, EXT_ACEPTADAS,
+    LIMITE_IMAGEN, LIMITE_PDF, LIMITE_MARKDOWN, MAX_ARCHIVOS, MAX_RECURSOS, EXT_ACEPTADAS,
     bytesDe, detectarTipo, limiteDe, sanearNombre, validarArchivo,
     formatearBytes, escaparHtml, renderMarkdownSeguro
   };

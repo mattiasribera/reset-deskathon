@@ -179,7 +179,7 @@
         <form id="form-paso-3">
           <div id="zona-soltar" class="dropzone" role="group" aria-labelledby="dropzone-titulo" aria-describedby="dropzone-ayuda">
             <p class="dropzone-titulo" id="dropzone-titulo">Arrastra tus archivos aquí</p>
-            <p class="dropzone-ayuda" id="dropzone-ayuda">JPG, PNG, WebP, Markdown (.md) o PDF · hasta 5 archivos · imagen 3 MB, pdf 5 MB, md 256 KB</p>
+            <p class="dropzone-ayuda" id="dropzone-ayuda">JPG, PNG, WebP, Markdown (.md) o PDF · hasta 5 archivos y 6 recursos en total, contando la galería · imagen 3 MB, PDF 5 MB, MD 256 KB</p>
             <button type="button" class="btn btn-secondary" id="btn-elegir" data-efecto="spark">Elegir archivos</button>
             <input type="file" id="entrada-archivos" class="visually-hidden" accept=".jpg,.jpeg,.png,.webp,.md,.pdf" multiple>
           </div>
@@ -251,13 +251,25 @@
       </section>
     </main>
 
+    <div id="visor-material" class="visor" role="dialog" aria-modal="true" aria-labelledby="visor-titulo" hidden>
+      <div class="visor-dialogo">
+        <header class="visor-cabecera">
+          <h2 id="visor-titulo" class="visor-titulo"></h2>
+          <button type="button" class="visor-cerrar" id="visor-cerrar" aria-label="Cerrar vista previa">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </header>
+        <div id="visor-cuerpo" class="visor-cuerpo"></div>
+      </div>
+    </div>
+
     <footer class="footer">
       <p>Reset Enterprise — Trabajo real, presentado con claridad.</p>
     </footer>
   </div>
 
-  <script src="validacion-archivos.js?v=1"></script>
-  <script src="app.js?v=15"></script>
+  <script src="validacion-archivos.js?v=2"></script>
+  <script src="app.js?v=16"></script>
   <script src="efectos.js" defer></script>
 </body>
 </html>
