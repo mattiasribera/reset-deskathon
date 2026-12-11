@@ -6,7 +6,7 @@
 // Dueño: Cris. Contrato: wiki/arquitectura.md §5, §6.
 
 import { fileURLToPath } from 'node:url';
-import { resolverMision, leerJson, escribirArchivo, leerArchivo, agregarEvento, fallar } from './mision.mjs';
+import { resolverMision, rutaEnMision, leerJson, escribirArchivo, leerArchivo, agregarEvento, fallar } from './mision.mjs';
 import { validarBrief } from '../contratos/esquemas.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +40,10 @@ function copiarImagenes(brief, dirMision, dirLandingImg) {
   for (const r of recursos) {
     if (typeof r !== 'string') continue;
     if (!r.startsWith('recursos/') || r.includes('..')) continue;
-    const origen = path.join(dirMision, r);
+    // rutaEnMision also follows symlinks: a resource that links outside the
+    // mission is skipped, not copied into the public landing.
+    let origen;
+    try { origen = rutaEnMision(dirMision, r); } catch { continue; }
     const nombre = path.basename(r);
     const destino = path.join(dirLandingImg, nombre);
     if (fs.existsSync(origen)) {

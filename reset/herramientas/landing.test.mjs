@@ -100,9 +100,10 @@ test('landing: rechaza URL javascript: en CTA', () => {
   const brief = JSON.parse(fs.readFileSync(briefPath, 'utf8'));
   brief.llamada_accion.url = 'javascript:alert(1)';
   fs.writeFileSync(briefPath, JSON.stringify(brief));
-  landingCmd(mision);
-  const html = leerHtml(mision);
-  assert.ok(html.includes('disabled') || !html.includes('href="javascript:'));
+  const r = landingCmd(mision);
+  assert.notEqual(r.status, 0, 'the contract rejects a non-https CTA');
+  assert.match(r.stderr, /llamada_accion\.url/);
+  assert.equal(fs.existsSync(path.join(mision, 'landing', 'index.html')), false);
 });
 
 test('landing: rechaza imagen con ../ (path traversal)', () => {
@@ -112,10 +113,9 @@ test('landing: rechaza imagen con ../ (path traversal)', () => {
   brief.recursos = ['recursos/../etc/passwd'];
   fs.writeFileSync(briefPath, JSON.stringify(brief));
   const r = landingCmd(mision);
-  assert.equal(r.status, 0);
-  const imgDir = path.join(mision, 'landing', 'img');
-  const archivos = fs.existsSync(imgDir) ? fs.readdirSync(imgDir) : [];
-  assert.equal(archivos.includes('passwd'), false);
+  assert.notEqual(r.status, 0, 'the contract rejects a path outside recursos/');
+  assert.match(r.stderr, /recursos\[0\]/);
+  assert.equal(fs.existsSync(path.join(mision, 'landing', 'img', 'passwd')), false);
 });
 
 test('landing: CSS usa variables de color del brief', () => {
@@ -140,15 +140,29 @@ test('landing: CSS es responsive (media query)', () => {
   assert.ok(css.includes('@media (min-width: 768px)'));
 });
 
-test('landing: colores inválidos usan fallback', () => {
+test('landing: colores que no son #RRGGBB se rechazan', () => {
   const { raiz, mision } = entorno();
   const briefPath = path.join(mision, 'brief.json');
   const brief = JSON.parse(fs.readFileSync(briefPath, 'utf8'));
   brief.identidad_visual.color_principal = 'rojo';
   brief.identidad_visual.color_secundario = 'azul';
   fs.writeFileSync(briefPath, JSON.stringify(brief));
-  landingCmd(mision);
-  const css = leerCss(mision);
-  assert.ok(css.includes('--color-principal: #1f2937'));
-  assert.ok(css.includes('--color-secundario: #f59e0b'));
+  const r = landingCmd(mision);
+  assert.notEqual(r.status, 0, 'the contract rejects a color that is not #RRGGBB');
+  assert.match(r.stderr, /identidad_visual\.color_principal/);
+});
+
+test('landing: un recurso que enlaza fuera de la misión no se copia', () => {
+  const { mision } = entorno();
+  const afuera = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-afuera-'));
+  fs.writeFileSync(path.join(afuera, 'secreto.svg'), '<svg/>');
+  fs.symlinkSync(path.join(afuera, 'secreto.svg'), path.join(mision, 'recursos', 'secreto.svg'));
+  const briefPath = path.join(mision, 'brief.json');
+  const brief = JSON.parse(fs.readFileSync(briefPath, 'utf8'));
+  brief.recursos = ['recursos/secreto.svg'];
+  fs.writeFileSync(briefPath, JSON.stringify(brief));
+  const r = landingCmd(mision);
+  assert.equal(r.status, 0);
+  assert.equal(fs.existsSync(path.join(mision, 'landing', 'img', 'secreto.svg')), false);
+  fs.rmSync(afuera, { recursive: true, force: true });
 });

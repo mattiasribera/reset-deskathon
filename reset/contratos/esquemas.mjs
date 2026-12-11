@@ -413,20 +413,17 @@ export function validarBrief(b, finanzas) {
     const iv = b.identidad_visual;
     soloCampos(iv, 'identidad_visual', ['color_principal', 'color_secundario', 'tono'], err);
     for (const k of ['color_principal', 'color_secundario']) {
-      if (typeof iv[k] !== 'string') err(`identidad_visual.${k}`, 'debe ser texto');
+      if (typeof iv[k] !== 'string' || !RE_COLOR.test(iv[k])) err(`identidad_visual.${k}`, 'color #RRGGBB');
     }
     texto(iv.tono, 'identidad_visual.tono', err, { max: 40 });
   }
   if (!Array.isArray(b.recursos)) err('recursos', 'debe ser una lista (puede estar vacía)');
-  else b.recursos.forEach((r, i) => {
-    if (typeof r !== 'string') err(`recursos[${i}]`, 'debe ser texto');
-  });
+  else b.recursos.forEach((r, i) => rutaDeRecurso(r, `recursos[${i}]`, err));
   if (!esObjeto(b.llamada_accion)) err('llamada_accion', 'es obligatoria');
   else {
     texto(b.llamada_accion.texto, 'llamada_accion.texto', err, { max: 40 });
-    if (b.llamada_accion.url !== null && b.llamada_accion.url !== undefined && typeof b.llamada_accion.url !== 'string') {
-      err('llamada_accion.url', 'debe ser texto o null');
-    }
+    const u = b.llamada_accion.url;
+    if (u !== null && u !== undefined && !esUrlHttps(u)) err('llamada_accion.url', 'debe ser https:// o null');
   }
   if (finanzas !== undefined) {
     if (!esObjeto(finanzas)) err('finanzas.json', 'no existe o no es válido');
