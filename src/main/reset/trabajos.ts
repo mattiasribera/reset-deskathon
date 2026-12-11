@@ -1,4 +1,4 @@
-// Public job gate (BE-003): POST/GET /api/trabajos, /resultados/{id}/… and /app/*.
+// Public job gate: /api/trabajos, /api/ejemplo, /resultados/{id}/… and /app/*.
 // Contract: wiki/arquitectura.md §2 (HTTP gate), §3 (mission folder), §4 (event),
 // §10 (slots) and §11 (empresa_id). These routes never ask for WEB_TOKEN; the
 // server mounts this handler before its token check.
@@ -58,13 +58,14 @@ export interface OpcionesTrabajos {
 type Estado = 'pendiente' | 'trabajando' | 'revision' | 'listo' | 'error' | 'cancelado';
 
 const RE_TRABAJO = /^trb_[a-z0-9]{10}$/;
+const RE_PLAN_VERSION = /^plan-v(\d+)\.json$/;
 const ALFABETO = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const MAX_CUERPO = 64 * 1024;
 const HORA_MS = 60 * 60 * 1000;
 const TERMINALES: Estado[] = ['listo', 'error', 'cancelado'];
 const EXT_RECURSO = ['.jpg', '.png', '.webp', '.svg'];
-/** Mission files served one by one (§2, §11). Folders: landing/ and recursos/. */
-const ARCHIVOS_PUBLICOS = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'revision.json', 'conocimiento.zip'];
+/** Public files at the mission root (§2, §9, §11). */
+const ARCHIVOS_PUBLICOS = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'revision.json', 'conocimiento.zip', 'plan.json'];
 const ENTREGABLES: { archivo: string; tipo: string; agente: string; url?: string }[] = [
   { archivo: 'investigacion.json', tipo: 'investigacion', agente: 'mercado' },
   { archivo: 'finanzas.json', tipo: 'finanzas', agente: 'finanzas' },
@@ -110,10 +111,10 @@ function enviarJson(res: ServerResponse, status: number, cuerpo: unknown): void 
   res.end(JSON.stringify(cuerpo));
 }
 
-function enviarError(res: ServerResponse, e: ErrorHttp): void {
+function enviarError(res: ServerResponse, e: ErrorHttp, datos?: { en_curso_desde: string | null; ejemplo: string | null }): void {
   const error: Record<string, string> = { codigo: e.codigo, mensaje: e.message };
   if (e.campo !== undefined) error.campo = e.campo;
-  enviarJson(res, e.status, { error });
+  enviarJson(res, e.status, { error, ...datos });
 }
 
 const noEncontrado = (): ErrorHttp => new ErrorHttp(404, 'NO_ENCONTRADO', 'No existe');
@@ -282,12 +283,20 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
   const tiempoMax = o.tiempoMaxMs ?? 30 * 60 * 1000;
   const latidoMs = o.latidoMs ?? 15_000;
   const sondeoMs = o.sondeoMs ?? 1_000;
+  const idEjemplo = process.env.RESET_MISION_EJEMPLO?.trim() ?? '';
   const pedidosPorIp = new Map<string, number[]>();
 
   const dirMision = (id: string): string | null => {
     if (!RE_TRABAJO.test(id)) return null;
     const d = dentroDe(o.raizMisiones, [id]);
     return d && existsSync(join(d, 'pedido.json')) ? d : null;
+  };
+
+  const misionEjemplo = () => {
+    const dir = dirMision(idEjemplo);
+    // Solo se publica una misión que ya cerró como lista. Su resultado persistente no tiene caducidad.
+    if (!dir || leerJson(join(dir, 'resultado.json'))?.estado !== 'listo') return null;
+    return { id: idEjemplo, url: `/resultados/${idEjemplo}/` };
   };
 
   /** Derives the job state from its folder (§2). Writes the timeout result once. */
@@ -332,7 +341,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     let planVersion: number | null = null;
     try {
       for (const f of readdirSync(join(dir, 'planes'))) {
-        const m = /^plan-v(\d+)\.json$/.exec(f);
+        const m = RE_PLAN_VERSION.exec(f);
         if (m && (planVersion === null || Number(m[1]) > planVersion)) planVersion = Number(m[1]);
       }
     } catch { /* no versioned plan yet */ }
@@ -351,18 +360,23 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       plan_version: planVersion
     };
     if (o.slots) cuerpo.slots = o.slots();
-    return { cuerpo, estado, eventos };
+    return { cuerpo, estado, eventos, creado };
   };
 
-  const activos = (): number => {
-    let n = 0;
+  const activos = () => {
+    let cantidad = 0;
+    let desde: number | null = null;
     let ids: string[];
-    try { ids = readdirSync(o.raizMisiones); } catch { return 0; }
+    try { ids = readdirSync(o.raizMisiones); } catch { return { cantidad, desde }; }
     for (const id of ids) {
       const dir = dirMision(id);
-      if (dir && !TERMINALES.includes(vista(id, dir).estado)) n++;
+      if (!dir) continue;
+      const { estado, creado } = vista(id, dir);
+      if (TERMINALES.includes(estado)) continue;
+      cantidad++;
+      if (desde === null || creado < desde) desde = creado;
     }
-    return n;
+    return { cantidad, desde };
   };
 
   const crear = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -399,8 +413,14 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
         throw new ErrorHttp(503, 'MODELO_NO_DISPONIBLE', 'El modelo de los agentes no responde; prueba en unos minutos');
       }
     }
-    if (activos() >= maxActivos) {
-      throw new ErrorHttp(429, 'DEMASIADOS_TRABAJOS', `${maxActivos === 1 ? 'Ya hay una campaña' : `Ya hay ${maxActivos} campañas`} en preparación; prueba en unos minutos`);
+    const { cantidad, desde } = activos();
+    if (cantidad >= maxActivos) {
+      const mensaje = `${maxActivos === 1 ? 'Ya hay una campaña' : `Ya hay ${maxActivos} campañas`} en preparación; prueba en unos minutos`;
+      enviarError(res, new ErrorHttp(429, 'DEMASIADOS_TRABAJOS', mensaje), {
+        en_curso_desde: desde === null ? null : new Date(desde).toISOString(),
+        ejemplo: misionEjemplo()?.url ?? null
+      });
+      return;
     }
 
     mkdirSync(o.raizMisiones, { recursive: true });
@@ -505,7 +525,9 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     }
     const cabeza = rel[0];
     const esCarpeta = cabeza === 'landing' || cabeza === 'recursos';
-    if (!esCarpeta && !(rel.length === 1 && ARCHIVOS_PUBLICOS.includes(cabeza))) throw noEncontrado();
+    const esArchivoPublico = rel.length === 1 && ARCHIVOS_PUBLICOS.includes(cabeza);
+    const esPlanVersionado = rel.length === 2 && cabeza === 'planes' && RE_PLAN_VERSION.test(rel[1]);
+    if (!esCarpeta && !esArchivoPublico && !esPlanVersionado) throw noEncontrado();
     if (esCarpeta && rel.length === 1) {
       res.writeHead(301, { location: `/resultados/${id}/${cabeza}/`, ...CORS });
       res.end();
@@ -513,12 +535,12 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     }
     const pedidoRel = rel[rel.length - 1] === '' ? [...rel.slice(0, -1), 'index.html'] : rel;
     const archivo = dentroDe(dir, pedidoRel);
-    // The real path must stay inside the mission and inside the same public folder.
+    // La ruta real debe quedar en la misma carpeta pública o coincidir con el archivo autorizado.
     if (!archivo || !statSync(archivo).isFile()) throw noEncontrado();
     const dirReal = realpathSync(dir);
     const enCarpeta = relative(join(dirReal, cabeza), archivo);
     if (esCarpeta && (enCarpeta.startsWith('..') || isAbsolute(enCarpeta))) throw noEncontrado();
-    if (!esCarpeta && archivo !== join(dirReal, cabeza)) throw noEncontrado();
+    if (!esCarpeta && archivo !== join(dirReal, ...rel)) throw noEncontrado();
     servirArchivo(req, res, archivo);
   };
 
@@ -561,6 +583,12 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       if (metodo === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
       throw new ErrorHttp(405, 'METODO_NO_PERMITIDO', 'Solo lectura');
     }
+    if (ruta === '/api/ejemplo') {
+      const ejemplo = misionEjemplo();
+      if (!ejemplo) throw noEncontrado();
+      enviarJson(res, 200, ejemplo);
+      return;
+    }
     if (ruta.startsWith('/resultados/')) {
       const segs = segmentos(ruta.slice('/resultados/'.length));
       if (!segs) throw noEncontrado();
@@ -576,7 +604,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
 
   return (req, res) => {
     const crudo = (req.url ?? '/').split('?')[0];
-    const nuestra = crudo === '/api/trabajos' || crudo.startsWith('/api/trabajos/') ||
+    const nuestra = crudo === '/api/ejemplo' || crudo === '/api/trabajos' || crudo.startsWith('/api/trabajos/') ||
       crudo.startsWith('/resultados/') || crudo === '/app' || crudo.startsWith('/app/');
     if (!nuestra) {
       if (!esHostPublico(req)) return false;
