@@ -2,31 +2,33 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{negocio}} - {{producto}}</title>
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
   <header class="hero" id="inicio">
-    <div class="hero-inner">
-      <div class="hero-copy">
+    {{#if imagen_principal}}
+    <div class="hero-media">
+      <img src="{{imagen_principal}}" alt="{{producto}}">
+    </div>
+    {{/if}}
+    <div class="hero-overlay">
+      <div class="hero-content">
         <p class="hero-product">{{producto}}</p>
         <h1>{{negocio}}</h1>
         <p class="hero-tagline">{{mensaje_principal}}</p>
         <div class="hero-price">{{precio}}</div>
-        {{#if cta_url}}
-        <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
-        {{else}}
-        <button class="cta" disabled>{{cta_texto}}</button>
-        {{/if}}
+        <p class="hero-oferta">{{oferta}}</p>
       </div>
-      {{#if imagen_principal}}
-      <div class="hero-media">
-        <img src="{{imagen_principal}}" alt="{{producto}}">
-      </div>
-      {{/if}}
     </div>
   </header>
+
+  {{#if cta_url}}
+  <a href="{{cta_url}}" class="cta-sticky" target="_blank" rel="noopener">{{cta_texto}}</a>
+  {{else}}
+  <button class="cta-sticky" disabled>{{cta_texto}}</button>
+  {{/if}}
 
   <main>
     <section class="beneficios" id="beneficios">

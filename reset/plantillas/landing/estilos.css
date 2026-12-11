@@ -1,10 +1,10 @@
 /* ============================================================
-   Reset Enterprise — Plantilla de landing (UI-005)
+   Reset Enterprise — Plantilla de landing UI-015 (Profesional)
    Identidad: Editorial Minimalista Ejecutivo
-   Paleta: crema #F9F7F2, verde bosque #0D2318, dorado mate #C5A059
-   Tipografía: Georgia (títulos) + system-ui (cuerpo)
+   Paleta base: crema #F9F7F2, verde bosque #0D2318, dorado #C5A059
+   Colores de marca: {{color_principal}} (principal), {{color_secundario}} (acento)
+   Tipografía: system-ui (cuerpo), Georgia (títulos) — pesos y tamaños cuidados
    Sin dependencias externas: solo CSS3.
-   Contrato: landing.mjs sustituye {{color_principal}} y {{color_secundario}}.
    ============================================================ */
 
 :root {
@@ -19,14 +19,17 @@
   --texto: #111827;
   --texto-suave: #4B5563;
   --texto-sobre-verde: #F9F7F2;
+  --texto-sobre-foto: #FFFFFF;
   --blanco: #FFFFFF;
   --borde-claro: #E5E0D5;
   --sombra-suave: 0 10px 30px rgba(13, 35, 24, 0.06);
+  --sombra-fuerte: 0 20px 50px rgba(13, 35, 24, 0.15);
 
   --fuente-titulo: Georgia, 'Times New Roman', serif;
   --fuente-cuerpo: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --radio: 6px;
-  --ancho-max: 1100px;
+  --radio: 8px;
+  --ancho-max: 720px;
+  --cta-altura: 56px;
 }
 
 * {
@@ -45,236 +48,245 @@ html {
 body {
   font-family: var(--fuente-cuerpo);
   color: var(--texto);
-  line-height: 1.7;
+  line-height: 1.6;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
+  padding-bottom: calc(var(--cta-altura) + env(safe-area-inset-bottom) + 1rem);
 }
 
 ::selection {
-  background: var(--dorado);
+  background: var(--color-secundario);
   color: var(--verde-bosque);
 }
 
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--dorado);
+  outline: 2px solid var(--color-secundario);
   outline-offset: 3px;
 }
 
-/* --- Hero: asimétrico, dos columnas en escritorio ---------------- */
+/* --- Hero: foto full-screen en móvil, overlay con contenido ------- */
 
 .hero {
-  padding: 0;
-  background: var(--crema);
-}
-
-.hero-inner {
-  display: grid;
-  grid-template-columns: 1fr;
-  max-width: var(--ancho-max);
-  margin: 0 auto;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 @media (min-width: 768px) {
-  .hero-inner {
-    grid-template-columns: 1.1fr 0.9fr;
-    align-items: stretch;
-    min-height: 70vh;
+  .hero {
+    min-height: 80vh;
   }
 }
 
-.hero-copy {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: clamp(2.5rem, 6vw, 4rem) clamp(1.5rem, 4vw, 3rem);
-  background: var(--verde-bosque);
-  position: relative;
+.hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Overlay degradado para legibilidad del texto sobre la foto */
+.hero-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(13, 35, 24, 0.35) 0%,
+    rgba(13, 35, 24, 0.15) 40%,
+    rgba(13, 35, 24, 0.55) 100%
+  );
   z-index: 1;
 }
 
-/* Líneas geométricas doradas en las esquinas del bloque verde */
-.hero-copy::before,
-.hero-copy::after {
-  content: "";
-  position: absolute;
-  width: 60px;
-  height: 60px;
-  border: 2px solid var(--dorado);
-  pointer-events: none;
-}
-
-.hero-copy::before {
-  top: 0;
-  left: 0;
-  border-right: none;
-  border-bottom: none;
-}
-
-.hero-copy::after {
-  bottom: 0;
-  right: 0;
-  border-left: none;
-  border-top: none;
+.hero-overlay {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: clamp(2rem, 5vw, 3rem) clamp(1.25rem, 4vw, 2rem) clamp(3rem, 8vw, 5rem);
+  min-height: 100vh;
 }
 
 @media (min-width: 768px) {
-  .hero-copy {
-    border-radius: 0;
+  .hero-overlay {
+    justify-content: center;
+    max-width: var(--ancho-max);
+    margin: 0 auto;
+    width: 100%;
+    padding: clamp(3rem, 6vw, 5rem) clamp(2rem, 5vw, 3rem);
   }
-  .hero-copy::before,
-  .hero-copy::after {
-    width: 80px;
-    height: 80px;
-  }
+}
+
+.hero-content {
+  width: 100%;
 }
 
 .hero-product {
   font-family: var(--fuente-cuerpo);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: var(--dorado);
+  color: var(--color-secundario);
   margin-bottom: 0.75rem;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
-.hero-copy h1 {
+.hero-content h1 {
   font-family: var(--fuente-titulo);
-  font-size: clamp(2.2rem, 5vw, 3.5rem);
+  font-size: clamp(2rem, 6vw, 3.2rem);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
-  color: var(--texto-sobre-verde);
-  margin-bottom: 1rem;
+  color: var(--texto-sobre-foto);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  margin-bottom: 0.75rem;
 }
 
 .hero-tagline {
-  font-size: clamp(1rem, 2.2vw, 1.2rem);
-  line-height: 1.7;
-  color: rgba(249, 247, 242, 0.8);
-  margin-bottom: 1.5rem;
+  font-size: clamp(1rem, 2.5vw, 1.25rem);
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  margin-bottom: 1.25rem;
   max-width: 90%;
 }
 
 .hero-price {
   font-family: var(--fuente-titulo);
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--dorado);
-  margin-bottom: 1.5rem;
+  color: var(--color-secundario);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  margin-bottom: 0.75rem;
 }
 
-.cta {
-  display: inline-flex;
+.hero-oferta {
+  font-size: clamp(0.9rem, 2vw, 1rem);
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  max-width: 90%;
+}
+
+/* --- CTA fijo abajo en móvil --------------------------------------- */
+
+.cta-sticky {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  width: fit-content;
-  padding: 0.9rem 2rem;
+  height: var(--cta-altura);
+  margin: 0 clamp(1rem, 3vw, 1.5rem) env(safe-area-inset-bottom);
+  padding: 0 1.5rem;
   font-family: var(--fuente-cuerpo);
   font-size: 1rem;
   font-weight: 700;
   color: var(--texto-sobre-verde);
   text-decoration: none;
-  background: var(--verde-bosque);
+  background: var(--color-principal);
   border: none;
-  border-bottom: 3px solid var(--dorado);
+  border-bottom: 3px solid var(--color-secundario);
   border-radius: var(--radio);
   cursor: pointer;
-  transition: all 0.25s ease;
-}
-
-.cta:hover:not(:disabled) {
-  background: var(--verde-hover);
-  transform: translateY(-1px);
-}
-
-.cta:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
-}
-
-.cta:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* --- Media: imagen del producto ----------------------------------- */
-
-.hero-media {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--blanco);
-  padding: clamp(1.5rem, 4vw, 3rem);
+  box-shadow: var(--sombra-fuerte);
+  transition: all 0.2s ease;
 }
 
 @media (min-width: 768px) {
-  .hero-media {
-    border-radius: 0;
+  .cta-sticky {
+    position: static;
+    width: fit-content;
+    margin: 0;
+    box-shadow: none;
   }
 }
 
-.hero-media img {
-  width: 100%;
-  max-width: 420px;
-  height: auto;
-  object-fit: contain;
+.cta-sticky:hover:not(:disabled) {
+  background: var(--color-secundario);
+  border-bottom-color: var(--color-principal);
+  transform: translateY(-1px);
+}
+
+.cta-sticky:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.cta-sticky:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* --- Secciones de contenido ---------------------------------------- */
 
 main {
   display: grid;
-  gap: clamp(1.5rem, 3vw, 2rem);
+  gap: clamp(1.25rem, 2.5vw, 1.75rem);
   max-width: var(--ancho-max);
   margin: 0 auto;
-  padding: clamp(2.5rem, 5vw, 4rem) clamp(1.5rem, 4vw, 3rem);
+  padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 3vw, 2rem);
 }
 
 section {
   background: var(--blanco);
   border: 1px solid var(--borde-claro);
   border-radius: 12px;
-  padding: clamp(1.5rem, 3.5vw, 2.5rem);
+  padding: clamp(1.5rem, 3vw, 2rem);
   box-shadow: var(--sombra-suave);
 }
 
 section h2 {
   font-family: var(--fuente-titulo);
-  font-size: clamp(1.4rem, 2.8vw, 1.8rem);
+  font-size: clamp(1.3rem, 2.5vw, 1.6rem);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--texto);
-  margin-bottom: 1.25rem;
+  margin-bottom: 1rem;
   padding-bottom: 0.75rem;
   position: relative;
 }
 
-/* Línea acento dorada corta (40px × 2px) bajo cada h2 */
+/* Línea acento con color principal de la marca */
 section h2::after {
   content: "";
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 40px;
-  height: 2px;
-  background: var(--dorado);
-  border-radius: 1px;
+  width: 48px;
+  height: 3px;
+  background: var(--color-principal);
+  border-radius: 2px;
 }
 
 .beneficios ul {
   list-style: none;
   display: grid;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .beneficios li {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-  padding: 0.85rem 1rem;
+  padding: 0.875rem 1rem;
   font-size: 0.95rem;
   color: var(--texto-suave);
   background: var(--crema);
@@ -283,29 +295,29 @@ section h2::after {
   line-height: 1.6;
 }
 
-/* Viñeta minimalista: pequeño círculo dorado */
+/* Viñeta: círculo con color secundario de la marca */
 .beneficios li::before {
   content: "";
   flex: none;
-  margin-top: 0.45rem;
-  width: 6px;
-  height: 6px;
+  margin-top: 0.4rem;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--dorado);
+  background: var(--color-secundario);
 }
 
 .oferta p,
 .publico p {
   color: var(--texto-suave);
   font-size: 1rem;
-  line-height: 1.8;
+  line-height: 1.75;
 }
 
 /* --- Pie de página --------------------------------------------------- */
 
 footer {
   margin-top: clamp(1.5rem, 3vw, 2rem);
-  padding: 2.5rem 1.5rem 3rem;
+  padding: 2rem 1.5rem 2.5rem;
   text-align: center;
   color: var(--texto-suave);
   font-size: 0.875rem;
@@ -316,30 +328,30 @@ footer {
 /* --- Responsive móvil ------------------------------------------------ */
 
 @media (max-width: 768px) {
-  .hero-copy {
-    padding: 2rem 1.25rem;
-  }
-
-  .hero-copy::before,
-  .hero-copy::after {
-    width: 48px;
-    height: 48px;
+  .hero-content h1 {
+    font-size: clamp(1.75rem, 5.5vw, 2.5rem);
   }
 
   .hero-tagline {
     max-width: 100%;
+    font-size: 1rem;
   }
 
-  .cta {
-    width: 100%;
+  .hero-price {
+    font-size: clamp(1.5rem, 3.5vw, 2rem);
   }
 
-  main {
-    padding: 1.5rem 1rem 2.5rem;
+  .hero-oferta {
+    max-width: 100%;
   }
 
   section {
     padding: 1.25rem;
+  }
+
+  .beneficios li {
+    padding: 0.75rem 0.875rem;
+    font-size: 0.9rem;
   }
 }
 
@@ -350,7 +362,7 @@ footer {
     scroll-behavior: auto;
   }
 
-  .cta {
+  .cta-sticky {
     transition: none;
   }
 }
