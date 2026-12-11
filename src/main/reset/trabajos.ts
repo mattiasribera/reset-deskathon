@@ -461,7 +461,15 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       const desde = Number(url.searchParams.get('desde') ?? 0) || 0;
       const v = vista(id, dir);
       const ultimo = v.eventos.length ? v.eventos[v.eventos.length - 1].seq : 0;
-      enviarJson(res, 200, { eventos: v.eventos.filter((e) => e.seq > desde), ultimo_seq: Math.max(ultimo, desde), estado: v.estado });
+      // The web reads slots and plan_version from this answer (app.js), the same as GET /api/trabajos/{id}.
+      const cuerpo: Record<string, unknown> = {
+        eventos: v.eventos.filter((e) => e.seq > desde),
+        ultimo_seq: Math.max(ultimo, desde),
+        estado: v.estado,
+        plan_version: v.cuerpo.plan_version
+      };
+      if ('slots' in v.cuerpo) cuerpo.slots = v.cuerpo.slots;
+      enviarJson(res, 200, cuerpo);
       return;
     }
     let ultimo = Number(req.headers['last-event-id'] ?? url.searchParams.get('desde') ?? 0) || 0;
@@ -490,7 +498,9 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
         ultimo = e.seq;
       }
       if (TERMINALES.includes(v.estado)) {
-        res.write(`event: fin\ndata: ${JSON.stringify({ estado: v.estado })}\n\n`);
+        const fin: Record<string, unknown> = { estado: v.estado, plan_version: v.cuerpo.plan_version };
+        if ('slots' in v.cuerpo) fin.slots = v.cuerpo.slots;
+        res.write(`event: fin\ndata: ${JSON.stringify(fin)}\n\n`);
         cerrar();
       }
     };
