@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { VALIDADORES, validarPedido, validarEvento, revisarTextosBrief } from '../contratos/esquemas.mjs';
+import { VALIDADORES, validarPedido, validarEvento, revisarTextosBrief, revisarTextosGuion } from '../contratos/esquemas.mjs';
 import { calcularFinanzas } from './finanzas.mjs';
 import { leerVersiones, tareasAnteriores } from './plan.mjs';
 import { resolverMision, rutaEnMision, leerJson, fallar } from './mision.mjs';
@@ -48,7 +48,14 @@ export function validarArchivo(dir, archivo) {
     r.ok = r.errores.length === 0;
     return r;
   }
-  if (archivo === 'guion.json') return validador(datos, leerJson(dir, 'brief.json', { opcional: true }));
+  if (archivo === 'guion.json') {
+    // además del contrato, cada texto tiene que entrar en el video (2 líneas, sin emojis ni precio)
+    const brief = leerJson(dir, 'brief.json', { opcional: true });
+    const r = validador(datos, brief);
+    r.errores.push(...revisarTextosGuion(datos, brief).errores);
+    r.ok = r.errores.length === 0;
+    return r;
+  }
   if (archivo === 'plan.json') {
     // v2: plan.json es la copia de la última versión de planes/; las dependencias pueden
     // apuntar a tareas de versiones anteriores.

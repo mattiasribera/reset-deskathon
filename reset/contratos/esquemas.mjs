@@ -618,6 +618,14 @@ export const MAX_PRODUCTO = 40;
 
 const sinTildes = (t) => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
 
+/** ¿`t` nombra el precio exacto? «149», «149,00» o «149.90» sí; «1490» o «14,9» no. */
+function mencionaPrecio(t, precio) {
+  if (typeof t !== 'string' || typeof precio !== 'number' || !(precio > 0)) return false;
+  const [entero, dec] = precio.toFixed(2).split('.');
+  const numero = dec === '00' ? `${entero}(?:[.,]00?)?` : `${entero}[.,]${dec.replace(/0$/, '')}0?`;
+  return new RegExp(`(?<![\\d.,])${numero}(?![\\d]|[.,]\\d)`).test(t);
+}
+
 /**
  * Textos del brief que se ven bien en la landing y el video. No es parte de
  * validarBrief: las herramientas que dibujan siguen aceptando briefs viejos; esto
@@ -630,12 +638,8 @@ export function revisarTextosBrief(b) {
     err('producto', `máximo ${MAX_PRODUCTO} caracteres (tiene ${b.producto.trim().length}); deja el detalle para los beneficios`);
   }
   // El precio va en la etiqueta de la landing y en el cierre del video: no en el mensaje.
-  if (typeof b.mensaje_principal === 'string' && typeof b.precio_aprobado === 'number' && b.precio_aprobado > 0) {
-    const [entero, dec] = b.precio_aprobado.toFixed(2).split('.');
-    const numero = dec === '00' ? `${entero}(?:[.,]00?)?` : `${entero}[.,]${dec.replace(/0$/, '')}0?`;
-    if (new RegExp(`(?<![\\d.,])${numero}(?![\\d]|[.,]\\d)`).test(b.mensaje_principal)) {
-      err('mensaje_principal', `no repitas el precio (${b.precio_aprobado}): la etiqueta de la landing y el cierre del video ya lo muestran`);
-    }
+  if (mencionaPrecio(b.mensaje_principal, b.precio_aprobado)) {
+    err('mensaje_principal', `no repitas el precio (${b.precio_aprobado}): la etiqueta de la landing y el cierre del video ya lo muestran`);
   }
   // La sección «Nuestra oferta» va debajo de los beneficios: si los repite, sobra.
   if (typeof b.oferta === 'string' && Array.isArray(b.beneficios)) {
@@ -645,5 +649,37 @@ export function revisarTextosBrief(b) {
       err('oferta', `repite los beneficios (${repetidos.map((x) => `«${x}»`).join(', ')}); di qué se ofrece: precio, plazo, regalo o condición`);
     }
   }
+  return fin();
+}
+
+
+export const MAX_TEXTO_ESCENA = 40;
+const RE_EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{20E3}]/u;
+
+/**
+ * Textos del guion que entran en el video. Igual que revisarTextosBrief, no es
+ * parte de validarGuion: video.mjs sigue aceptando guiones viejos (los achica o
+ * los corta con "…"); esto lo revisa validar.mjs, que corre quien escribe el guion.
+ * - Escena: 2 líneas de unos 20 caracteres con la letra condensada → 40 caracteres.
+ * - Sin emojis: la fuente no los tiene y video.mjs los borra.
+ * - Sin el precio: el cierre ya lo muestra en la etiqueta.
+ */
+export function revisarTextosGuion(g, brief) {
+  const { err, fin } = nuevo();
+  if (!esObjeto(g)) return fin();
+  const precio = esObjeto(brief) ? brief.precio_aprobado : undefined;
+  const revisar = (t, campo, { max } = {}) => {
+    if (typeof t !== 'string') return;
+    const largo = [...t.trim()].length;
+    if (max && largo > max) err(campo, `máximo ${max} caracteres (tiene ${largo}): en el video entran 2 líneas de unos 20`);
+    if (RE_EMOJI.test(t)) err(campo, 'sin emojis: la fuente del video no los tiene y se borran');
+    if (mencionaPrecio(t, precio)) err(campo, `no repitas el precio (${precio}): el cierre ya lo muestra en la etiqueta`);
+  };
+  if (Array.isArray(g.escenas)) {
+    g.escenas.forEach((e, i) => {
+      if (esObjeto(e)) revisar(e.texto, `escenas[${i}].texto`, { max: MAX_TEXTO_ESCENA });
+    });
+  }
+  if (esObjeto(g.cierre)) revisar(g.cierre.texto, 'cierre.texto');
   return fin();
 }
