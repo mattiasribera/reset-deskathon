@@ -6,6 +6,11 @@
 - **Contrato congelado:** `wiki/arquitectura.md` del vault del equipo. Cuando trabajas por un brief, `delegar` te deja una copia en `.entregas/contexto/arquitectura.md`. **No lo cambies**: los cambios los decide Samuel.
 - **Contrato ejecutable:** `reset/contratos/esquemas.mjs` (validadores) y `reset/herramientas/validar.mjs`.
 
+## Departamentos (como los arma el código, PR #1)
+- Un departamento del hive tiene un `id` que sale de su nombre (`saveDepartment`: minúsculas, sin acentos, con guiones). Su director ★ (`isDirector`, uno por departamento) es el **jefe** de la constitución, y el correo a `dept:<id>` le llega a él (o a GOD si no hay director).
+- Los 4 departamentos del MVP, sembrados con los nombres en español: `inteligencia-de-mercado`, `finanzas`, `produccion-creativa` y `tecnologia`. Los otros 4 del sembrado (`marketing-y-crecimiento`, `operaciones-y-logistica`, `ventas-y-atencion-al-cliente`, `auditoria-y-riesgo`) existen, pero no tienen agentes en el MVP.
+- En `reset/contratos/esquemas.mjs`, cada identidad tiene `depto` (la carpeta del vault) y `dept_hive` (el id del hive).
+
 ## Quién escribe qué
 | Ruta | Dueño |
 |---|---|
@@ -17,7 +22,7 @@
 Edita solo lo que diga tu brief (o tu carpeta si trabajas a mano). Para pedir un cambio en un archivo ajeno, escríbelo en tu entrega.
 
 ## Reglas
-- Cada tarea vive en su rama `<persona>/<id>`; `delegar` hace el commit y el push. **Nunca push directo a `main`:** fusiona Samuel.
+- **La rama de integración es `develop`** (decisión del 11-dic). Cada tarea sale de `origin/develop`, vive en su rama `<persona>/<id>` y entra por un PR **contra `develop`**; `delegar` hace el commit y el push. Nunca se sube directo a `develop` ni a `main`. `main` solo recibe `develop` ya probado, para la entrega; integra Samuel.
 - Nunca subas `.env`, claves, tokens ni el token de `WEB_TOKEN`. El repo es público.
 - Las herramientas de `reset/herramientas/` usan **solo módulos de Node ≥ 22, sin dependencias de npm**. Para trabajar en `reset/` no hace falta `npm ci`.
 - Pruebas de `reset/`: `node --test "reset/**/*.test.mjs"`. Las del núcleo: `npm run test:web` (necesita `npm ci` y `npm rebuild better-sqlite3 node-pty esbuild`).

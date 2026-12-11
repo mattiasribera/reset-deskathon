@@ -249,3 +249,18 @@ test('CLI: brief sin finanzas.json no valida', () => {
   const dir = misionTemporal({ 'brief.json': briefDemo() });
   assert.equal(correr('validar.mjs', [dir, 'brief.json']).status, 1);
 });
+
+test('identidades: dept_hive coincide con los ids que genera el hive para el sembrado en español', async () => {
+  const { IDENTIDADES } = await import('./esquemas.mjs');
+  // misma regla que saveDepartment en src/main/hive.ts
+  const slugHive = (n) => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const es = JSON.parse(fs.readFileSync(path.join(RAIZ, 'src/renderer/src/i18n/locales/es.json'), 'utf8'));
+  const sembrado = Object.values(es.org.starter).map((d) => slugHive(d.name));
+  for (const [id, i] of Object.entries(IDENTIDADES)) {
+    if (i.rol === 'god') assert.equal(i.dept_hive, null);
+    else assert.ok(sembrado.includes(i.dept_hive), `${id}: ${i.dept_hive} no está en el sembrado`);
+  }
+  // un jefe por departamento
+  const jefes = Object.values(IDENTIDADES).filter((i) => i.rol === 'jefe').map((i) => i.dept_hive);
+  assert.equal(new Set(jefes).size, jefes.length);
+});

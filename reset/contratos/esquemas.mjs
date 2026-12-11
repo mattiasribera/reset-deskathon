@@ -24,19 +24,20 @@ export const REGISTRO = Object.freeze({
 /**
  * v2 (constitución, 2026-12-11): las 9 identidades del MVP. `agente` es la clave de
  * departamento que usan los eventos de la API (compatibilidad con v1); `depto` es la
- * carpeta del vault corporativo.
+ * carpeta del vault corporativo; `dept_hive` es el id del departamento en el hive (PR #1:
+ * sale del nombre en español del sembrado; su director ★ es el jefe y recibe `dept:<id>`).
  */
 const H = ['validar.mjs', 'evento.mjs', 'conocimiento.mjs'];
 export const IDENTIDADES = Object.freeze({
-  god: { rol: 'god', agente: 'ceo', depto: 'direccion', herramientas: ['plan.mjs', 'verificar.mjs', ...H] },
-  'jefe-mercado': { rol: 'jefe', agente: 'mercado', depto: 'mercado', herramientas: [...H] },
-  'investigador-mercado': { rol: 'especialista', agente: 'mercado', depto: 'mercado', herramientas: ['websearch', 'webfetch', ...H] },
-  'jefe-finanzas': { rol: 'jefe', agente: 'finanzas', depto: 'finanzas', herramientas: [...H] },
-  'especialista-precios': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', herramientas: ['finanzas.mjs', ...H] },
-  'jefe-creatividad': { rol: 'jefe', agente: 'creativo', depto: 'creatividad', herramientas: [...H] },
-  'productor-audiovisual': { rol: 'especialista', agente: 'creativo', depto: 'creatividad', herramientas: ['video.mjs', ...H] },
-  'jefe-tecnologia': { rol: 'jefe', agente: 'tecnologia', depto: 'tecnologia', herramientas: [...H] },
-  'generador-landing': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', herramientas: ['landing.mjs', ...H] }
+  god: { rol: 'god', agente: 'ceo', depto: 'direccion', dept_hive: null, herramientas: ['plan.mjs', 'verificar.mjs', ...H] },
+  'jefe-mercado': { rol: 'jefe', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: [...H] },
+  'investigador-mercado': { rol: 'especialista', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: ['websearch', 'webfetch', ...H] },
+  'jefe-finanzas': { rol: 'jefe', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: [...H] },
+  'especialista-precios': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: ['finanzas.mjs', ...H] },
+  'jefe-creatividad': { rol: 'jefe', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: [...H] },
+  'productor-audiovisual': { rol: 'especialista', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: ['video.mjs', ...H] },
+  'jefe-tecnologia': { rol: 'jefe', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: [...H] },
+  'generador-landing': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['landing.mjs', ...H] }
 });
 export const ROLES = ['god', 'jefe', 'especialista', 'sistema'];
 export const ACCIONES_GOD = ['DELEGATE', 'DELEGATE_PARALLEL', 'REQUEST_INFORMATION', 'REQUEST_DEPARTMENT_REPORT', 'REVIEW', 'REPLAN', 'CHANGE_PRIORITY', 'CANCEL_TASK', 'REQUEST_APPROVAL', 'WAIT', 'COMPLETE', 'FAIL'];
