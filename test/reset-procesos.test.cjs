@@ -322,3 +322,59 @@ test('an agent that signaled done sleeps and only newer mail wakes it again', as
   await w.pm.tick();
   assert.deepEqual(w.launches, ['jefe-mercado', 'jefe-mercado'], 'new mail does');
 });
+
+test('mail that arrived during an activation is not stranded when the agent signals done', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-mercado', w.now - 1000); // delivered before launch: seen at boot
+  await w.pm.tick();
+  w.now += 10_000;
+  w.mail.set('jefe-mercado', w.now); // a new message while it works
+  w.now += 46_000;
+  w.done.set('jefe-mercado', w.now);
+  w.now += 1;
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['jefe-mercado', 'jefe-mercado'], 'woken again for the mail it never saw');
+});
+
+test('god reservation is not held for mail god already handled', async () => {
+  const w = fakeWorld(nine, { max: 2 });
+  w.mail.set('god', w.now - 1000);
+  await w.pm.tick();
+  w.now += 46_000;
+  w.done.set('god', w.now);
+  w.now += 1;
+  await w.pm.tick(); // god sleeps; its old mail stays unread
+  assert.equal(w.pm.state().used, 0);
+  assert.equal(w.pm.acquireSlot('jefe-mercado', 'jefe'), 1);
+  assert.equal(w.pm.acquireSlot('jefe-finanzas', 'jefe'), 2, 'no slot kept for god');
+});
+
+test('a terminal that exits on its own is not relaunched in a loop', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-tecnologia', w.now - 1000);
+  await w.pm.tick();
+  w.procs.delete('jefe-tecnologia'); // crashed at boot, mail still unread
+  await w.pm.tick();
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['jefe-tecnologia']);
+});
+
+test('a slot released while its launch is in flight kills the late process', async () => {
+  const w = fakeWorld(nine);
+  let finish;
+  w.pm = new ProcessManager({
+    now: () => w.now, identities: () => w.identities, mailAt: (id) => w.mail.get(id),
+    signaledDone: () => false, idleMs: (id) => (w.procs.has(id) ? 0 : undefined),
+    launch: (id) => new Promise((res) => { finish = () => { w.procs.set(id, w.now); res({ ok: true }); }; }),
+    kill: (id) => { w.kills.push(id); w.procs.delete(id); },
+    tellGod: () => {}, emit: () => {}
+  }, { max: 8, idleMs: 45_000, activationCapMs: 900_000 });
+  w.mail.set('jefe-mercado', w.now);
+  const t = w.pm.tick();
+  await new Promise((r) => setImmediate(r));
+  w.pm.releaseSlot('jefe-mercado', 'manual'); // the user closed it meanwhile
+  finish();
+  await t;
+  assert.deepEqual(w.kills, ['jefe-mercado']);
+  assert.equal(w.procs.size, 0);
+});

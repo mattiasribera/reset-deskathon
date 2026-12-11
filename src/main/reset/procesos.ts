@@ -116,8 +116,9 @@ export class ProcessManager {
   private readonly occupants = new Map<string, { slot: number; role: Role; since: number }>();
   private readonly queue = new Map<string, { role: Role; since: number }>();
   private readonly cooldownUntil = new Map<string, number>();
-  /** When each identity was last put to sleep as finished. Mail older than that
-   *  was already seen, so only newer mail wakes it again. */
+  /** When the last finished activation of each identity started. Mail older
+   *  than that was in its inbox at boot, so it was seen; only newer mail (which
+   *  may have arrived while it worked) wakes it again. */
   private readonly sleptAt = new Map<string, number>();
   private ticking = false;
 
@@ -198,8 +199,10 @@ export class ProcessManager {
     for (const [id, o] of [...this.occupants]) {
       const idle = this.deps.idleMs(id);
       if (idle === undefined) {
-        // The terminal exited on its own (or never started): just free the slot.
+        // The terminal exited on its own (or never started): free the slot, and
+        // back off so a CLI that dies at boot cannot be relaunched every tick.
         this.releaseSlot(id, 'exited');
+        this.cooldownUntil.set(id, now + RETRY_AFTER_MS);
         continue;
       }
       if (now - o.since > this.options.activationCapMs) {
@@ -219,7 +222,7 @@ export class ProcessManager {
       if (finished && idle > this.options.idleMs) {
         this.deps.kill(id);
         this.releaseSlot(id, 'done');
-        this.sleptAt.set(id, now);
+        this.sleptAt.set(id, o.since);
       }
     }
   }
@@ -228,10 +231,7 @@ export class ProcessManager {
     const now = this.deps.now();
     for (const { id, role } of this.deps.identities()) {
       if (this.occupants.has(id) || this.queue.has(id)) continue;
-      if ((this.cooldownUntil.get(id) ?? 0) > now) continue;
-      const mail = this.deps.mailAt(id);
-      if (mail === undefined || mail < (this.sleptAt.get(id) ?? -Infinity)) continue;
-      this.queue.set(id, { role, since: now });
+      if (this.wantsSlot(id, now)) this.queue.set(id, { role, since: now });
     }
   }
 
@@ -247,6 +247,12 @@ export class ProcessManager {
       } catch (e) {
         res = { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
+      if (res.ok && !this.occupants.has(id)) {
+        // The slot was released (the terminal closed) while the launch was in
+        // flight: the late process would run without a slot, so stop it.
+        this.deps.kill(id);
+        continue;
+      }
       if (!res.ok) {
         this.occupants.delete(id);
         this.cooldownUntil.set(id, this.deps.now() + RETRY_AFTER_MS);
@@ -257,8 +263,15 @@ export class ProcessManager {
 
   private godWaiting(): boolean {
     const now = this.deps.now();
-    return this.deps.identities().some((i) =>
-      i.role === 'god' && !this.occupants.has(i.id) && (this.cooldownUntil.get(i.id) ?? 0) <= now && this.deps.mailAt(i.id) !== undefined);
+    return this.deps.identities().some((i) => i.role === 'god' && !this.occupants.has(i.id) && this.wantsSlot(i.id, now));
+  }
+
+  /** A sleeping identity wants a slot when it has mail it has not seen and is
+   *  not backing off. Shared by the queue and god's reservation. */
+  private wantsSlot(id: string, now: number): boolean {
+    if ((this.cooldownUntil.get(id) ?? 0) > now) return false;
+    const mail = this.deps.mailAt(id);
+    return mail !== undefined && mail > (this.sleptAt.get(id) ?? -Infinity);
   }
 }
 
