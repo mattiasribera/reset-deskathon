@@ -358,6 +358,8 @@ test('/app sirve reset/web y no sale de la carpeta', async (t) => {
   assert.equal(await (await fetch(`${env.base}/app/`)).text(), '<h1>app</h1>');
   const js = await fetch(`${env.base}/app/app.js`);
   assert.match(js.headers.get('content-type'), /javascript/);
+  assert.equal(js.headers.get('cache-control'), 'no-cache', 'a CDN must not keep an old app.js after a deploy');
+  assert.equal((await fetch(`${env.base}/app/`)).headers.get('cache-control'), 'no-store');
   assert.equal((await fetch(`${env.base}/app/..%2F..%2Fetc%2Fpasswd`)).status, 404);
   assert.equal((await fetch(`${env.base}/app/no-existe.js`)).status, 404);
   const sinBarra = await fetch(`${env.base}/app`, { redirect: 'manual' });
