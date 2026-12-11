@@ -236,11 +236,15 @@ test('finanzas: --estrategias compara las cinco ofertas del perfume y conserva e
     ['penetracion', 149, 64, 0.4295, 64, 16, true],
     ['competitivo', 189, 104, 0.5503, 104, 10, true],
     ['posicionamiento_premium', 329, 244, 0.7416, 244, 5, true],
-    ['pack_2', 359.1, 189.1, 0.5266, 189.1, 6, true],
-    ['lanzamiento', 170.1, 85.1, 0.5003, 85.1, 12, true]
+    ['pack_2', 359, 189, 0.5265, 189, 6, true],
+    ['lanzamiento', 169, 84, 0.497, 84, 12, true]
   ]);
   assert.match(r.estrategias[2].supuestos, /2 precios comparables \(334\.5 BOB\)/);
   assert.match(r.estrategias[4].supuestos, /temporal.*primeras 12 ventas/);
+  // Prices a customer reads: whole numbers ending in 9, never 359.1 or 170.1.
+  for (const e of r.estrategias.filter((x) => x.precio !== null)) {
+    assert.ok(Number.isInteger(e.precio) && e.precio % 10 === 9, `${e.nombre}: ${e.precio}`);
+  }
   assert.deepEqual(validarFinanzasForma(r).errores, []);
 
   ejecutarFinanzas([dir, '--mercado']);
@@ -276,11 +280,11 @@ test('finanzas: marca las estrategias sin respaldo o por debajo del margen como 
   investigacion.competidores[0].precio = 150;
   const [, competitivo, , pack, lanzamiento] = calcularFinanzas(pedido, investigacion, { estrategias: true }).estrategias;
   assert.equal(competitivo.precio, 149);
-  assert.equal(pack.precio, 283.1);
-  assert.equal(pack.margen_contribucion, 0.3995);
+  assert.equal(pack.precio, 279);
+  assert.equal(pack.margen_contribucion, 0.3907);
   assert.equal(pack.viable, false);
   assert.match(pack.supuestos, /No alcanza el margen objetivo de 40 %/);
-  assert.equal(lanzamiento.precio, 134.1);
+  assert.equal(lanzamiento.precio, 129);
   assert.equal(lanzamiento.viable, false);
 
   pedido.negocio.producto = 'Perfume de 100 ml';

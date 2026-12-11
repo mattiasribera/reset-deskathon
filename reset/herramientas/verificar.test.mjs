@@ -275,8 +275,8 @@ test('acepta el precio por regla con advertencia cuando el piso de mercado es in
 test('aprueba una campaña que publica el precio y los importes de la estrategia elegida', (t) => {
   for (const [elegir, precio, costo, contribucion, minimo, ventas] of [
     ['competitivo', 189, 85, 104, 141.67, 10],
-    ['pack_2', 359.1, 170, 189.1, 283.34, 6],
-    ['lanzamiento', 170.1, 85, 85.1, 141.67, 12]
+    ['pack_2', 359, 170, 189, 283.34, 6],
+    ['lanzamiento', 169, 85, 84, 141.67, 12]
   ]) {
     const dir = misionDePrueba(t, { piso: 190, elegir, justificacion: 'Oferta respaldada por el escenario de prueba.' });
     const finanzas = leerJson(dir, 'finanzas.json');

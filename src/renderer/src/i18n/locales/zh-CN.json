@@ -123,7 +123,10 @@
     "restorable": "{{name}}——可从上次会话恢复",
     "dismiss": "忽略 {{name}}——从恢复列表中永久移除",
     "dismissAria": "忽略 {{name}}",
-    "restoreAll": "全部恢复（{{count}}）"
+    "restoreAll": "全部恢复（{{count}}）",
+    "sleeping": "{{n}} 个在休眠",
+    "hideSleeping": "隐藏休眠的代理",
+    "sleepingTitle": "现在没有工作、最近 10 分钟也没有工作的代理"
   },
   "sidebar": {
     "terminal": "终端",
@@ -1516,5 +1519,69 @@
         "mission": "在发布前检查每个决策、来源和数字。"
       }
     }
+  },
+  "mission": {
+    "button": "实时任务",
+    "title": "实时任务",
+    "pick": "任务",
+    "none": "还没有任务。在 reset.stupdsscz.com/app 提交一个营销活动，它会显示在这里。",
+    "webOnly": "此视图仅在网页控制台中可用。",
+    "loading": "正在加载任务…",
+    "state": {
+      "en_curso": "进行中",
+      "listo": "已完成",
+      "parcial": "部分交付",
+      "error": "出错",
+      "cancelado": "已取消"
+    },
+    "stats": {
+      "agents": "{{total}} 个代理中有 {{n}} 个参与",
+      "slots": "已占用 {{n}}/{{max}} 个位置",
+      "queue": "{{n}} 个在等待位置",
+      "plan": "计划 v{{n}}",
+      "returns": "{{n}} 次退回",
+      "deliverables": "产出 {{n}} 个文件",
+      "learnings": "保存了 {{n}} 条经验",
+      "elapsed": "用时 {{t}}"
+    },
+    "node": {
+      "working": "在位置 {{n}} 工作",
+      "queued": "等待位置",
+      "done": "已完成自己的部分",
+      "idle": "未参与"
+    },
+    "decisions": "决策",
+    "noDecisions": "GOD 和主管做出决策后会显示在这里。",
+    "mail": "代理之间的邮件",
+    "noMail": "此任务还没有邮件。",
+    "slots": "位置",
+    "free": "空闲",
+    "queue": "队列",
+    "emptyQueue": "没有人在等待",
+    "replay": "从头回放",
+    "live": "显示全部",
+    "speed": "速度 {{x}}×",
+    "milestone": {
+      "pedido": "理解了需求",
+      "plan": "计划",
+      "ola": "派发",
+      "precio": "价格已批准",
+      "revision_rechazada": "审查发现待办项",
+      "revision_aprobada": "审查通过",
+      "devolucion": "工作被退回",
+      "error": "错误",
+      "cierre": "任务完成"
+    },
+    "dept": {
+      "direccion": "管理层",
+      "mercado": "市场",
+      "finanzas": "财务",
+      "creatividad": "创意",
+      "tecnologia": "技术"
+    },
+    "returnTo": "退回给{{dept}}",
+    "open": "打开 {{ruta}}",
+    "mails": "{{n}} 封邮件",
+    "learned": "+{{n}} 条记忆"
   }
 }

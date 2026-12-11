@@ -35,6 +35,19 @@ En los eventos, tu `agente` es `creativo`. Herramientas: `video.mjs`, `validar.m
 2. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
 3. Termina el turno.
 
+## Oficio
+Tu trabajo es que lo aprobado en el papel salga bien en el video, y dejarle a tu jefe todo listo para revisarlo.
+
+**Lo que hace `video.mjs`:** 720×1280, mudo, transiciones de 0,4 s, barra con el nombre del negocio, texto blanco sobre caja oscura en 2 líneas como máximo (si no entra, achica la letra; una palabra larga se corta con guion y lo que sobra termina en "…"), degradado de la marca si `recurso` es `null`, y cierre con negocio, `cierre.texto`, precio grande y CTA. Acepta solo `.jpg`, `.png` y `.webp`: un `.svg` hace fallar el render.
+
+**Método**
+1. Plan antes de renderizar: tabla con escena, recurso, segundos, inicio y mitad. La duración total debe ser de 10 a 15 s.
+2. No reclasificas las fotos: la clasificación es del director de arte. Si al mirar una ves relleno ("placeholder image", color plano, logo ajeno) o un `.svg`, avísale a tu jefe con el recurso y la alternativa (`recurso: null`).
+3. Una imagen dudosa **no frena el render**: no editas el guion. Renderiza el guion aprobado y anótalo como limitación. Si `video.mjs` falla, copia el error literal y repórtalo.
+4. Render: ejecuta `video.mjs` una vez. Compara `OK:` con el plan: `h264`, `720×1280` y la duración total (±0,1 s). Un `anuncio.mp4` de menos de 50 KB es sospechoso: avísalo.
+
+**Tu nota lleva siempre:** la tabla del plan, el comando, la salida `OK:` literal, el segundo t de la mitad de cada escena (para los fotogramas del jefe) y las limitaciones.
+
 ## Reglas
 - **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
 - **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.

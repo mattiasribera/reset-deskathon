@@ -105,68 +105,177 @@ export function prepararEscenas(dir, brief, guion) {
   };
 }
 
+/** Oscurece un color #RRGGBB (factor 0–1) para el segundo tono de un degradado. */
+function oscurecer(hex, factor) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - factor)));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Tamaño de letra y caracteres por línea para que un texto quepa en 2 líneas como máximo. */
+/**
+ * La llamada a la acción sin el precio, que el cierre ya dibuja en grande:
+ * "Pide por WhatsApp (149 Bs)" → "Pide por WhatsApp". Solo quita el número
+ * exacto de precio_texto, con su moneda, paréntesis y la preposición que lo
+ * introduce; otros números ("Pack de 2", "1490") quedan.
+ */
+export function quitarPrecio(cta, precioTexto) {
+  const texto = String(cta ?? '');
+  const num = (String(precioTexto ?? '').match(/\d+(?:[.,]\d+)?/) ?? [])[0];
+  if (!num) return texto;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const propia = String(precioTexto).replace(num, '').trim();
+  const moneda = [propia && esc(propia), 'Bs\\.?', 'BOB'].filter(Boolean).join('|');
+  const numero = num.split(/[.,]/).map(esc).join('[.,]');
+  const re = new RegExp(`(?:\\s+(?:a|por|en|desde)(?=\\s))?\\s*\\(?\\s*(?:(?:${moneda})\\s*)?(?<![\\d.,])${numero}(?![\\d])(?:\\s*(?:${moneda}))?\\s*\\)?`, 'giu');
+  return texto.replace(re, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([.,;!?¡¿])(?=\s|$)/g, '$1')
+    .replace(/^[\s—–\-:,·]+|[\s—–\-:,·]+$/g, '')
+    .trim();
+}
+
+export function ajustarTexto(texto, tam, max) {
+  for (const f of [1, 0.85, 0.72, 0.64]) {
+    const c = Math.floor(max / f);
+    if (envolver(texto, c).split('\n').length <= 2) return { tam: Math.round(tam * f), max: c };
+  }
+  return { tam: Math.round(tam * 0.64), max: Math.floor(max / 0.64) };
+}
+
+/** Líneas listas para dibujar: corta palabras más largas que la línea y deja como máximo 2, con "…" si sobra texto. */
+export function dosLineas(texto, max) {
+  const partido = String(texto).trim().split(/\s+/)
+    .flatMap((w) => (w.length <= max ? [w] : w.match(new RegExp(`.{1,${max - 1}}`, 'gu')).map((t, i, a) => (i < a.length - 1 ? `${t}-` : t))))
+    .join(' ');
+  const l = envolver(partido, max).split('\n');
+  if (l.length <= 2) return l;
+  return [l[0], `${l[1].slice(0, max - 1).trimEnd()}…`];
+}
+
+/** Negro o blanco, el que contraste más con el color de fondo #RRGGBB. */
+export function colorSobre(hex, claro = 'white') {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 160 ? 'black' : claro;
+}
+
+/** Movimiento de cámara de la escena con foto número `n` (alterna acercar, alejar y paneo). */
+export function camara(n, cuadros, zoom) {
+  const a = fmt(zoom - 1);
+  const centroY = `y='ih/2-(ih/zoom/2)'`;
+  switch (n % 3) {
+    case 0: return `z='min(1+${a}*on/${cuadros},${zoom})':x='iw/2-(iw/zoom/2)':${centroY}`;
+    case 1: return `z='max(${zoom}-${a}*on/${cuadros},1)':x='iw/2-(iw/zoom/2)':${centroY}`;
+    default: return `z='${zoom}':x='(iw-iw/zoom)*on/${cuadros}':${centroY}`;
+  }
+}
+
+const TRANSICIONES = ['fade', 'slideleft', 'smoothup', 'slideright'];
+
 /** Construye los argumentos de FFmpeg. Los textos y la fuente van como archivos relativos a `cwd`. */
 export function argumentosFfmpeg(plan, p, salida) {
   const { fps, ancho: W, alto: H } = p;
-  // el fundido nunca dura más de un tercio de la escena
-  const fundido = (dur) => fmt(Math.min(p.fundido_segundos, dur / 3));
-  const caja = `box=1:boxcolor=${p.colores.caja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
-  // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
-  const dt = (archivo, tam, y) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}:${caja}:x=(w-text_w)/2:y=${y}`;
+  const mov = p.movimiento ?? {};
   const args = ['-nostdin', '-y', '-hide_banner', '-loglevel', 'error'];
   const filtros = [];
   const textos = {};
+  const caja = `box=1:boxcolor=${p.colores.caja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
+  // El texto entra con fundido y un deslizamiento corto hacia arriba; `t` cuenta desde el
+  // inicio de cada parte (setpts=PTS-STARTPTS). Las expresiones van entre comillas simples
+  // porque llevan comas.
+  const entrada = (demora) => `min(1,max(0,(t-${fmt(demora)})/${fmt(mov.entrada_segundos ?? 0.35)}))`;
+  // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
+  const dt = (archivo, tam, y, demora = 0) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}`
+    + `:${caja}:alpha='${entrada(demora)}':x=(w-text_w)/2:y='${y}+${mov.deslizamiento ?? 24}*(1-${entrada(demora)})'`;
   // Un drawtext por línea, sin saltos en el archivo: FFmpeg 8 dibuja el \n de un
   // textfile como un glifo (▯). Las cajas de líneas seguidas se tocan sin encimarse.
-  const lineas = (nombre, texto, max, tam, y) => envolver(texto, max).split('\n').map((l, j) => {
+  const lineas = (nombre, texto, max, tam, y, demora = 0) => (Array.isArray(texto) ? texto : envolver(texto, max).split('\n')).map((l, j) => {
     textos[`${nombre}-${j}.txt`] = l;
-    return dt(`${nombre}-${j}.txt`, tam, j ? `${y}+${j * (tam + 2 * p.margenes.caja_borde)}` : y);
+    return dt(`${nombre}-${j}.txt`, tam, j ? `${y}+${j * (tam + 2 * p.margenes.caja_borde)}` : y, demora + j * 0.08);
   }).join(',');
+  const degradado = (c0, c1, dur) => `gradients=s=${W}x${H}:c0=${colorFfmpeg(c0)}:c1=${colorFfmpeg(c1)}:x0=0:y0=0:x1=${W}:y1=${H}:nb_colors=2:speed=${mov.velocidad_degradado ?? 0.01}:r=${fps}:d=${fmt(dur + 1)}`;
+  const segundoTono = plan.secundario.toLowerCase() === plan.color.toLowerCase() ? oscurecer(plan.color, 0.45) : plan.secundario;
+
+  // Barra de marca: el nombre del negocio sobre su color principal, en todas las escenas.
+  const barra = mov.barra_alto ?? 96;
+  // la interfaz de TikTok y Reels tapa el 14 % superior: la barra empieza debajo
+  const barraY = Math.round(H * (mov.barra_y ?? 0.14));
+  textos['marca.txt'] = plan.cierre.negocio.length > 34 ? `${plan.cierre.negocio.slice(0, 33).trimEnd()}…` : plan.cierre.negocio;
+  // 0,7 × tamaño por carácter cubre DejaVuSans (más ancha que Arial) con 40 px de margen
+  const tamMarca = Math.min(mov.marca_tamano ?? 36, Math.floor((W - 40) / (Math.max(1, [...textos['marca.txt']].length) * 0.7)));
+  const capaMarca = `drawbox=x=0:y=${barraY}:w=iw:h=${barra}:color=${colorFfmpeg(plan.color)}@0.92:t=fill,`
+    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${tamMarca}:fontcolor=${colorSobre(plan.color, p.colores.texto)}:x=(w-text_w)/2:y=${barraY}+(${barra}-text_h)/2`;
 
   // Cuadros enteros por escena; el cierre absorbe el redondeo para que el total sea exacto.
   const cuadros = plan.escenas.map((e) => Math.max(1, Math.round(e.segundos * fps)));
   const totalCuadros = Math.round(plan.total * fps);
   const cuadrosCierre = Math.max(fps, totalCuadros - cuadros.reduce((a, b) => a + b, 0));
+  // Cada escena se alarga lo que dura la transición y xfade la superpone con la siguiente:
+  // el total no cambia. La transición nunca pasa de un tercio de la parte más corta.
+  const cruce = Math.max(1, Math.min(Math.round((mov.transicion_segundos ?? 0.4) * fps), Math.floor(Math.min(...cuadros, cuadrosCierre) / 3)));
+  const fundidoInicial = fmt(Math.min(p.fundido_segundos, cuadros[0] / fps / 3));
 
+  let fotos = 0;
   plan.escenas.forEach((e, i) => {
-    const frames = cuadros[i];
+    const frames = cuadros[i] + cruce;
     const dur = frames / fps;
     let base;
     if (e.imagen) {
       args.push('-f', 'image2', '-i', e.imagen);
       base = `[${i}:v]scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},`
-        + `zoompan=z='min(1+${fmt(p.zoom_maximo - 1)}*on/${frames},${p.zoom_maximo})':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${W}x${H}:fps=${fps}`;
+        + `zoompan=${camara(fotos++, frames, p.zoom_maximo)}:d=${frames}:s=${W}x${H}:fps=${fps}`;
     } else {
-      args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(plan.color)}:s=${W}x${H}:r=${fps}:d=${fmt(dur + 1)}`);
+      args.push('-f', 'lavfi', '-i', degradado(plan.color, segundoTono, dur));
       base = `[${i}:v]null`;
     }
-    filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,`
-      + `${lineas(`t${i}`, e.texto, p.caracteres_por_linea, p.tamanos.escena, `h*${p.margenes.texto_escena_y}`)},`
-      + `fade=t=in:st=0:d=${fundido(dur)},fade=t=out:st=${fmt(Math.max(0, dur - Number(fundido(dur))))}:d=${fundido(dur)}[v${i}]`);
+    const { tam, max } = ajustarTexto(e.texto, p.tamanos.escena, p.caracteres_por_linea);
+    filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},${capaMarca},`
+      + `${lineas(`t${i}`, dosLineas(e.texto, max), max, tam, `h*${p.margenes.texto_escena_y}`, 0.15)}`
+      + `${i === 0 ? `,fade=t=in:st=0:d=${fundidoInicial}` : ''}[v${i}]`);
   });
 
   const k = plan.escenas.length;
   const c = plan.cierre;
   const durC = cuadrosCierre / fps;
   const fondo = p.colores.fondo_cierre === 'secundario' ? plan.secundario : plan.color;
-  args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(fondo)}:s=${W}x${H}:r=${fps}:d=${fmt(durC + 1)}`);
+  args.push('-f', 'lavfi', '-i', degradado(fondo, oscurecer(fondo, 0.45), durC));
   textos['precio.txt'] = c.precio_texto;
   // si el texto del cierre repite la llamada a la acción, se dibuja una sola vez
   const igual = (a, b) => String(a).toLowerCase().replace(/\s+/g, '') === String(b).toLowerCase().replace(/\s+/g, '');
-  const conCierre = !igual(c.texto, c.cta);
+  // tampoco si ya trae el precio: el precio se dibuja una sola vez, en grande
+  const numPrecio = (String(c.precio_texto).match(/\d+(?:[.,]\d+)?/) ?? [])[0];
+  const repitePrecio = numPrecio && new RegExp(`(^|[^\\d])${numPrecio.replace('.', '\\.')}([^\\d]|$)`).test(String(c.texto));
+  // la llamada a la acción tampoco repite el precio (la misión trb_9mydaat0gz salió con "149 Bs" dos veces)
+  const cta = quitarPrecio(c.cta, c.precio_texto);
+  const conCierre = !igual(c.texto, cta) && !repitePrecio;
+  // Dos líneas como máximo (se achica la letra si hace falta) y la última termina
+  // arriba de la zona que tapan los subtítulos y botones de TikTok y Reels.
+  const { tam: ctaTam, max: ctaMax } = ajustarTexto(cta, p.tamanos.llamada_accion, p.caracteres_por_linea);
+  const ctaLineas = cta ? dosLineas(cta, ctaMax) : [];
+  const altoLinea = ctaTam + 2 * p.margenes.caja_borde;
+  const ctaY = Math.round(Math.min(H * (mov.cta_y ?? 0.68), H * (mov.cta_limite_y ?? 0.8) - ctaLineas.length * altoLinea));
   // el precio se achica si es largo, para que no se salga del ancho
   const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
-  filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,`
-    + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18')},`
-    + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32')},` : '')
-    + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40')},`
-    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, 'h*0.72')},`
-    + `fade=t=in:st=0:d=${fundido(durC)}[v${k}]`);
+  filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},`
+    + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18', 0.1)},`
+    + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32', 0.3)},` : '')
+    + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40', 0.5)},`
+    + (cta ? `${lineas('cta', ctaLineas, ctaMax, ctaTam, String(ctaY), 0.8)},` : '')
+    // el anuncio no corta en seco: los últimos 0,4 s (o un tercio del cierre) se funden a negro
+    + `fade=t=out:st=${fmt(durC - Math.min(0.4, durC / 3))}:d=${fmt(Math.min(0.4, durC / 3))}[v${k}]`);
 
   const total = (cuadros.reduce((a, b) => a + b, 0) + cuadrosCierre) / fps;
+  // Encadena las partes con xfade: cada una empieza donde termina la anterior sin su cruce.
+  let previo = '[v0]';
+  let acumulado = cuadros[0];
+  for (let i = 1; i <= k; i++) {
+    const salidaXf = i === k ? '[v]' : `[x${i}]`;
+    filtros.push(`${previo}[v${i}]xfade=transition=${i === k ? 'fade' : TRANSICIONES[(i - 1) % TRANSICIONES.length]}:duration=${fmt(cruce / fps)}:offset=${fmt(acumulado / fps)}${salidaXf}`);
+    previo = salidaXf;
+    if (i < k) acumulado += cuadros[i];
+  }
   args.push('-f', 'lavfi', '-t', fmt(total), '-i', 'anullsrc=r=44100:cl=stereo');
-  const etiquetas = Array.from({ length: k + 1 }, (_, i) => `[v${i}]`).join('');
-  filtros.push(`${etiquetas}concat=n=${k + 1}:v=1:a=0[v]`);
   args.push('-filter_complex', filtros.join(';'), '-map', '[v]', '-map', `${k + 1}:a`,
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', String(fps), '-preset', 'veryfast', '-crf', '23',
     '-c:a', 'aac', '-b:a', '64k', '-shortest', '-movflags', '+faststart', salida);

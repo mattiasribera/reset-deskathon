@@ -9,7 +9,7 @@
 import { randomInt } from 'node:crypto';
 import {
   appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync,
-  readdirSync, realpathSync, rmSync, statSync, writeFileSync
+  readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, isAbsolute, join, relative } from 'node:path';
@@ -30,8 +30,15 @@ export interface OpcionesTrabajos {
   raizMisiones: string;
   /** reset/web/: the consumer web, served at /app/. */
   raizWeb: string;
-  /** reset/recursos-demo/: the only resources a request may reference (MVP). */
+  /** reset/recursos-demo/: demo images any request may reference. */
   raizRecursosDemo: string;
+  /** Folder for images uploaded with POST /api/recursos (kept 24 h). Omitted:
+   *  the upload route answers 404 and requests can only use demo images. */
+  raizSubidas?: string;
+  /** Cap on the bytes kept in raizSubidas (default 200 MB): above it, 507. */
+  maxBytesSubidas?: number;
+  /** Cap on the files kept in raizSubidas (default 1000): above it, 507. */
+  maxArchivosSubidas?: number;
   /** Hands the new mission to GOD. Throwing (or rejecting) means the hive is down: 503. */
   enviarCorreoAlCeo: (id: string, rutaAbsoluta: string, resumen: string) => void | Promise<void>;
   /** Clock in ms (tests move it). */
@@ -64,6 +71,18 @@ const MAX_CUERPO = 64 * 1024;
 const HORA_MS = 60 * 60 * 1000;
 const TERMINALES: Estado[] = ['listo', 'error', 'cancelado'];
 const EXT_RECURSO = ['.jpg', '.png', '.webp', '.svg'];
+/** Uploads: one image per request, recognised by its first bytes, never by its
+ *  name or declared type (an SVG or HTML file could carry script). */
+const MAX_SUBIDA = 3 * 1024 * 1024;
+const MAX_CUERPO_SUBIDA = MAX_SUBIDA + 16 * 1024;
+const MAX_SUBIDAS_POR_HORA = 20;
+/** Uploads being read at once, server-wide: each holds up to 3 MB in memory. */
+const MAX_SUBIDAS_EN_CURSO = 8;
+/** Uploaded images a single request may use (demo images do not count). */
+const MAX_SUBIDAS_POR_PEDIDO = 5;
+const VIDA_SUBIDA_MS = 24 * HORA_MS;
+const RE_SUBIDA = /^rec_[a-z0-9]{10}\.(jpg|png|webp)$/;
+const EXT_SUBIDA = ['.jpg', '.png', '.webp'];
 /** Public files at the mission root (§2, §9, §11). */
 const ARCHIVOS_PUBLICOS = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'revision.json', 'conocimiento.zip', 'plan.json'];
 const ENTREGABLES: { archivo: string; tipo: string; agente: string; url?: string }[] = [
@@ -199,10 +218,10 @@ function leerCuerpo(req: IncomingMessage): Promise<string> {
   });
 }
 
-interface Evento { seq: number; [k: string]: unknown }
+export interface Evento { seq: number; [k: string]: unknown }
 
 /** Reads eventos.jsonl. `seq` is the line number, so an unreadable line keeps its number. */
-function leerEventos(dir: string): Evento[] {
+export function leerEventos(dir: string): Evento[] {
   let texto: string;
   try { texto = readFileSync(join(dir, 'eventos.jsonl'), 'utf8'); } catch { return []; }
   const lineas = texto.split('\n');
@@ -223,6 +242,75 @@ function leerJson(ruta: string): Record<string, unknown> | null {
     const o = JSON.parse(readFileSync(ruta, 'utf8')) as unknown;
     return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, unknown>) : null;
   } catch { return null; }
+}
+
+/** Reads a request body as bytes, up to `max` (413 with `codigo` and `mensaje` above it). */
+function leerBytes(req: IncomingMessage, max: number, codigo: string, mensaje: string): Promise<Buffer> {
+  return new Promise((resolver, rechazar) => {
+    if (Number(req.headers['content-length'] ?? 0) > max) {
+      req.resume();
+      rechazar(new ErrorHttp(413, codigo, mensaje));
+      return;
+    }
+    const trozos: Buffer[] = [];
+    let total = 0;
+    let cortado = false;
+    req.on('data', (c: Buffer) => {
+      if (cortado) return;
+      total += c.length;
+      if (total > max) {
+        cortado = true;
+        rechazar(new ErrorHttp(413, codigo, mensaje));
+        return;
+      }
+      trozos.push(c);
+    });
+    req.on('end', () => { if (!cortado) resolver(Buffer.concat(trozos)); });
+    req.on('error', rechazar);
+  });
+}
+
+/** The file part named `campo` of a multipart/form-data body, or null. Only
+ *  what a browser's FormData sends: no nested multiparts, no transfer encodings. */
+function archivoDeFormulario(tipo: string, cuerpo: Buffer, campo: string): { nombre: string; datos: Buffer } | null {
+  const m = /^multipart\/form-data\s*;.*?\bboundary=(?:"([^"]+)"|([^\s;]+))/i.exec(tipo);
+  const limite = m?.[1] ?? m?.[2];
+  if (!limite) return null;
+  const separador = Buffer.from(`--${limite}`);
+  let i = cuerpo.indexOf(separador);
+  while (i !== -1) {
+    const inicio = i + separador.length;
+    if (cuerpo.subarray(inicio, inicio + 2).toString() === '--') return null; // closing delimiter
+    const siguiente = cuerpo.indexOf(separador, inicio);
+    if (siguiente === -1) return null;
+    const parte = cuerpo.subarray(inicio + 2, siguiente - 2); // drop the CRLF after the delimiter and before the next
+    const finCabeceras = parte.indexOf('\r\n\r\n');
+    if (finCabeceras !== -1) {
+      const cabeceras = parte.subarray(0, finCabeceras).toString('utf8');
+      const disp = /^content-disposition:\s*form-data\s*;(.*)$/im.exec(cabeceras)?.[1] ?? '';
+      const nombreCampo = /\bname="([^"]*)"/i.exec(disp)?.[1];
+      const nombreArchivo = /\bfilename="([^"]*)"/i.exec(disp)?.[1];
+      if (nombreCampo === campo && nombreArchivo !== undefined) {
+        return { nombre: nombreArchivo, datos: parte.subarray(finCabeceras + 4) };
+      }
+    }
+    i = siguiente;
+  }
+  return null;
+}
+
+/** Image extension from the first bytes (JPEG, PNG, WebP), or null. */
+function extensionDeImagen(b: Buffer): string | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return '.jpg';
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png';
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return '.webp';
+  return null;
+}
+
+/** A display name from the browser: no folders, no control characters, ≤ 100 chars. */
+function nombreVisible(nombre: string): string {
+  const base = nombre.split(/[\\/]/).pop() ?? '';
+  return base.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100) || 'imagen';
 }
 
 function generarId(prefijo: string): string {
@@ -285,6 +373,77 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
   const sondeoMs = o.sondeoMs ?? 1_000;
   const idEjemplo = process.env.RESET_MISION_EJEMPLO?.trim() ?? '';
   const pedidosPorIp = new Map<string, number[]>();
+  const subidasPorIp = new Map<string, number[]>();
+  const maxBytesSubidas = o.maxBytesSubidas ?? 200 * 1024 * 1024;
+  const maxArchivosSubidas = o.maxArchivosSubidas ?? 1000;
+  let subidasEnCurso = 0;
+
+  /** Deletes uploads older than 24 h and returns the bytes still kept. A
+   *  request copies its images into the mission, so a deleted upload never
+   *  breaks a mission that already started. */
+  const limpiarSubidas = (raiz: string, t: number): { bytes: number; archivos: number } => {
+    let bytes = 0;
+    let archivos = 0;
+    for (const f of existsSync(raiz) ? readdirSync(raiz) : []) {
+      if (!RE_SUBIDA.test(f)) continue;
+      const ruta = join(raiz, f);
+      const st = statSync(ruta);
+      if (t - st.mtimeMs > VIDA_SUBIDA_MS) rmSync(ruta, { force: true });
+      else { bytes += st.size; archivos++; }
+    }
+    return { bytes, archivos };
+  };
+
+  const subir = async (req: IncomingMessage, res: ServerResponse, raiz: string): Promise<void> => {
+    const t = ahora();
+    if (subidasEnCurso >= MAX_SUBIDAS_EN_CURSO) {
+      req.resume();
+      throw new ErrorHttp(429, 'SUBIDAS_OCUPADAS', 'Hay muchas imágenes subiendo ahora; prueba en unos segundos');
+    }
+    // The hour's slot is taken before the first await and given back on failure:
+    // checking first and recording after the body arrives let parallel uploads
+    // all pass the limit. The same array is updated in place for that reason.
+    const ip = ipDe(req);
+    const registro = subidasPorIp.get(ip) ?? [];
+    const vigentes = registro.filter((x) => t - x < HORA_MS);
+    registro.splice(0, registro.length, ...vigentes);
+    subidasPorIp.set(ip, registro);
+    if (registro.length >= MAX_SUBIDAS_POR_HORA) {
+      req.resume();
+      throw new ErrorHttp(429, 'LIMITE_DE_SUBIDAS', `Máximo ${MAX_SUBIDAS_POR_HORA} imágenes por hora; prueba más tarde`);
+    }
+    registro.push(t);
+    subidasEnCurso++;
+    try {
+      await guardarSubida(req, res, raiz, t);
+    } catch (e) {
+      const i = registro.indexOf(t);
+      if (i !== -1) registro.splice(i, 1);
+      throw e;
+    } finally {
+      subidasEnCurso--;
+    }
+  };
+
+  const guardarSubida = async (req: IncomingMessage, res: ServerResponse, raiz: string, t: number): Promise<void> => {
+    const cuerpo = await leerBytes(req, MAX_CUERPO_SUBIDA, 'ARCHIVO_DEMASIADO_GRANDE', 'La imagen supera 3 MB');
+    const archivo = archivoDeFormulario(String(req.headers['content-type'] ?? ''), cuerpo, 'archivo');
+    if (!archivo) throw new ErrorHttp(400, 'ARCHIVO_INVALIDO', 'Envía la imagen como formulario, en el campo "archivo"', 'archivo');
+    if (archivo.datos.length > MAX_SUBIDA) throw new ErrorHttp(413, 'ARCHIVO_DEMASIADO_GRANDE', 'La imagen supera 3 MB');
+    const ext = extensionDeImagen(archivo.datos);
+    if (!ext) throw new ErrorHttp(415, 'TIPO_NO_PERMITIDO', 'Solo se aceptan imágenes jpg, png o webp', 'archivo');
+    mkdirSync(raiz, { recursive: true });
+    const guardadas = limpiarSubidas(raiz, t);
+    if (guardadas.bytes + archivo.datos.length > maxBytesSubidas || guardadas.archivos >= maxArchivosSubidas) {
+      throw new ErrorHttp(507, 'SIN_ESPACIO', 'No hay espacio para más imágenes ahora; usa las fotos de ejemplo');
+    }
+    const id = generarId('rec_');
+    const ruta = join(raiz, id + ext);
+    writeFileSync(ruta, archivo.datos, { flag: 'wx' });
+    // Age is measured with the handler's clock, so tests can move it.
+    utimesSync(ruta, new Date(t), new Date(t));
+    enviarJson(res, 201, { id, url: `recursos/${id}${ext}`, nombre: nombreVisible(archivo.nombre), tipo: 'imagen', bytes: archivo.datos.length });
+  };
 
   const dirMision = (id: string): string | null => {
     if (!RE_TRABAJO.test(id)) return null;
@@ -391,9 +550,13 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       throw new ErrorHttp(400, 'PEDIDO_INVALIDO', e.mensaje, e.campo);
     }
     const p = pedido as { pedido: string; negocio: { nombre: string }; recursos: { id: string }[]; empresa_id?: string };
+    if (p.recursos.filter((r) => r.id.startsWith('rec_')).length > MAX_SUBIDAS_POR_PEDIDO) {
+      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', `Máximo ${MAX_SUBIDAS_POR_PEDIDO} imágenes subidas por pedido`, 'recursos');
+    }
     const origenes = p.recursos.map((r, i) => {
-      for (const ext of EXT_RECURSO) {
-        const f = dentroDe(o.raizRecursosDemo, [r.id + ext]);
+      const subida = r.id.startsWith('rec_') && o.raizSubidas !== undefined;
+      for (const ext of subida ? EXT_SUBIDA : EXT_RECURSO) {
+        const f = dentroDe(subida ? o.raizSubidas! : o.raizRecursosDemo, [r.id + ext]);
         if (f) return { origen: f, nombre: r.id + ext };
       }
       throw new ErrorHttp(400, 'PEDIDO_INVALIDO', 'Recurso no autorizado o inexistente', `recursos[${i}].id`);
@@ -461,7 +624,15 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       const desde = Number(url.searchParams.get('desde') ?? 0) || 0;
       const v = vista(id, dir);
       const ultimo = v.eventos.length ? v.eventos[v.eventos.length - 1].seq : 0;
-      enviarJson(res, 200, { eventos: v.eventos.filter((e) => e.seq > desde), ultimo_seq: Math.max(ultimo, desde), estado: v.estado });
+      // The web reads slots and plan_version from this answer (app.js), the same as GET /api/trabajos/{id}.
+      const cuerpo: Record<string, unknown> = {
+        eventos: v.eventos.filter((e) => e.seq > desde),
+        ultimo_seq: Math.max(ultimo, desde),
+        estado: v.estado,
+        plan_version: v.cuerpo.plan_version
+      };
+      if ('slots' in v.cuerpo) cuerpo.slots = v.cuerpo.slots;
+      enviarJson(res, 200, cuerpo);
       return;
     }
     let ultimo = Number(req.headers['last-event-id'] ?? url.searchParams.get('desde') ?? 0) || 0;
@@ -490,7 +661,9 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
         ultimo = e.seq;
       }
       if (TERMINALES.includes(v.estado)) {
-        res.write(`event: fin\ndata: ${JSON.stringify({ estado: v.estado })}\n\n`);
+        const fin: Record<string, unknown> = { estado: v.estado, plan_version: v.cuerpo.plan_version };
+        if ('slots' in v.cuerpo) fin.slots = v.cuerpo.slots;
+        res.write(`event: fin\ndata: ${JSON.stringify(fin)}\n\n`);
         cerrar();
       }
     };
@@ -553,7 +726,11 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     let rel = segs[segs.length - 1] === '' ? [...segs.slice(0, -1), 'index.html'] : segs;
     let base = o.raizWeb;
     // The web lists demo images as recursos/<id>.svg.
-    if (rel[0] === 'recursos' && rel.length > 1) { base = o.raizRecursosDemo; rel = rel.slice(1); }
+    if (rel[0] === 'recursos' && rel.length > 1) {
+      // Uploads (recursos/rec_….jpg) come from raizSubidas, anything else from the demo folder.
+      base = rel.length === 2 && RE_SUBIDA.test(rel[1]) && o.raizSubidas ? o.raizSubidas : o.raizRecursosDemo;
+      rel = rel.slice(1);
+    }
     const archivo = dentroDe(base, rel);
     if (!archivo || !statSync(archivo).isFile()) throw noEncontrado();
     servirArchivo(req, res, archivo, extname(archivo) === '.html' ? { 'cache-control': 'no-store' } : {});
@@ -562,6 +739,13 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
   const atender = async (req: IncomingMessage, res: ServerResponse, ruta: string, url: URL): Promise<void> => {
     const metodo = req.method ?? 'GET';
     const lectura = metodo === 'GET' || metodo === 'HEAD';
+    if (ruta === '/api/recursos') {
+      if (!o.raizSubidas) { req.resume(); throw noEncontrado(); }
+      if (metodo === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
+      if (metodo !== 'POST') { req.resume(); throw new ErrorHttp(405, 'METODO_NO_PERMITIDO', 'Usa POST'); }
+      await subir(req, res, o.raizSubidas);
+      return;
+    }
     if (ruta === '/api/trabajos' || ruta.startsWith('/api/trabajos/')) {
       if (metodo === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
       const segs = segmentos(ruta.slice('/api/trabajos'.length).replace(/^\//, ''));
@@ -604,7 +788,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
 
   return (req, res) => {
     const crudo = (req.url ?? '/').split('?')[0];
-    const nuestra = crudo === '/api/ejemplo' || crudo === '/api/trabajos' || crudo.startsWith('/api/trabajos/') ||
+    const nuestra = crudo === '/api/ejemplo' || crudo === '/api/recursos' || crudo === '/api/trabajos' || crudo.startsWith('/api/trabajos/') ||
       crudo.startsWith('/resultados/') || crudo === '/app' || crudo.startsWith('/app/');
     if (!nuestra) {
       if (!esHostPublico(req)) return false;

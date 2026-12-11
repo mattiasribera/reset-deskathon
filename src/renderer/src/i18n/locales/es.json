@@ -123,7 +123,10 @@
     "restorable": "{{name}} — restaurable desde la última sesión",
     "dismiss": "Descartar {{name}} — quitar permanentemente de la lista de restauración",
     "dismissAria": "Descartar {{name}}",
-    "restoreAll": "restaurar todo ({{count}})"
+    "restoreAll": "restaurar todo ({{count}})",
+    "sleeping": "{{n}} durmiendo",
+    "hideSleeping": "Ocultar los que duermen",
+    "sleepingTitle": "Agentes que no trabajan ahora ni trabajaron en los últimos 10 minutos"
   },
   "sidebar": {
     "terminal": "terminal",
@@ -1516,5 +1519,69 @@
         "mission": "Revisar cada decisión, fuente y número antes de publicarlo."
       }
     }
+  },
+  "mission": {
+    "button": "Misión en vivo",
+    "title": "Misión en vivo",
+    "pick": "Misión",
+    "none": "Todavía no hay misiones. Pide una campaña en reset.stupdsscz.com/app y aparece aquí.",
+    "webOnly": "Esta vista está disponible en la consola web.",
+    "loading": "Cargando la misión…",
+    "state": {
+      "en_curso": "En curso",
+      "listo": "Terminada",
+      "parcial": "Entrega parcial",
+      "error": "Con error",
+      "cancelado": "Cancelada"
+    },
+    "stats": {
+      "agents": "{{n}} de {{total}} agentes trabajaron",
+      "slots": "{{n}} de {{max}} lugares ocupados",
+      "queue": "{{n}} esperando lugar",
+      "plan": "Plan v{{n}}",
+      "returns": "{{n}} devoluciones",
+      "deliverables": "{{n}} archivos producidos",
+      "learnings": "{{n}} aprendizajes guardados",
+      "elapsed": "Duración {{t}}"
+    },
+    "node": {
+      "working": "Trabajando en el lugar {{n}}",
+      "queued": "Esperando un lugar",
+      "done": "Terminó su parte",
+      "idle": "No participa"
+    },
+    "decisions": "Decisiones",
+    "noDecisions": "Las decisiones aparecen aquí a medida que GOD y los jefes las toman.",
+    "mail": "Correo entre agentes",
+    "noMail": "Todavía no hay correo en esta misión.",
+    "slots": "Lugares",
+    "free": "Libre",
+    "queue": "Cola",
+    "emptyQueue": "Nadie espera",
+    "replay": "Reproducir desde el inicio",
+    "live": "Ver todo",
+    "speed": "Velocidad {{x}}×",
+    "milestone": {
+      "pedido": "Entendió el pedido",
+      "plan": "Plan",
+      "ola": "Despacho",
+      "precio": "Precio aprobado",
+      "revision_rechazada": "Revisión con pendientes",
+      "revision_aprobada": "Revisión aprobada",
+      "devolucion": "Trabajo devuelto",
+      "error": "Error",
+      "cierre": "Misión completa"
+    },
+    "dept": {
+      "direccion": "Dirección",
+      "mercado": "Mercado",
+      "finanzas": "Finanzas",
+      "creatividad": "Creatividad",
+      "tecnologia": "Tecnología"
+    },
+    "returnTo": "Devuelto a {{dept}}",
+    "open": "Abrir {{ruta}}",
+    "mails": "{{n}} correos",
+    "learned": "+{{n}} a la memoria"
   }
 }

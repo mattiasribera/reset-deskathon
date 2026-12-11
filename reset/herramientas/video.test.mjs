@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { envolver, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
+import { envolver, ajustarTexto, dosLineas, colorSobre, camara, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
 
 const VIDEO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'video.mjs');
 const { ffmpeg, ffprobe } = binarios();
@@ -153,7 +153,8 @@ test('los drawtext no expanden %{...} y el zoom no se anula en escenas largas', 
   const filtro = (a) => a[a.indexOf('-filter_complex') + 1];
   const f = filtro(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
   assert.equal((f.match(/drawtext=/g) ?? []).length, (f.match(/expansion=none/g) ?? []).length);
-  assert.match(f, /z='min\(1\+0\.08\*on\/180,1\.08\)'/);
+  // 180 cuadros de la escena + 12 del cruce con la siguiente
+  assert.match(f, /z='min\(1\+0\.08\*on\/192,1\.08\)'/);
 });
 
 test('texto con %{n} se dibuja sin romper ffmpeg', { skip: !HAY_FFMPEG }, () => {
@@ -185,7 +186,7 @@ test('el fundido no pasa de un tercio de una escena corta', () => {
   };
   const { args } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
   const f = args[args.indexOf('-filter_complex') + 1];
-  assert.match(f, /fade=t=in:st=0:d=0\.1,/);
+  assert.match(f, /fade=t=in:st=0:d=0\.1\[v0\]/);
   assert.ok(args.includes('-nostdin'));
 });
 
@@ -213,4 +214,174 @@ test('si el texto del cierre repite la llamada a la acción, se dibuja una sola 
   assert.ok(Object.keys(repetido).some((k) => k.startsWith('cta-')));
   const distinto = argumentosFfmpeg(plan('Envíos a todo Bolivia'), cargarPlantilla(), 's.mp4').textos;
   assert.ok(Object.keys(distinto).some((k) => k.startsWith('cierre-')));
+});
+
+test('el precio se dibuja una sola vez: si la llamada a la acción lo trae, se le quita', () => {
+  const ctaDe = (cta, precio = 'Bs 149') => {
+    const { textos } = argumentosFfmpeg({
+      escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+      cierre: { texto: 'Envíos a todo Bolivia', precio_texto: precio, segundos: 2, negocio: 'N', cta }, color: '#112233', secundario: '#445566'
+    }, cargarPlantilla(), 's.mp4');
+    return Object.keys(textos).filter((k) => k.startsWith('cta-')).sort().map((k) => textos[k]).join(' ');
+  };
+  // el caso de la misión trb_9mydaat0gz
+  assert.equal(ctaDe('Pide por WhatsApp (149 Bs)'), 'Pide por WhatsApp');
+  assert.equal(ctaDe('Pide por WhatsApp a Bs 149'), 'Pide por WhatsApp');
+  assert.equal(ctaDe('Bs 149.90 — pídelo hoy', 'Bs 149.90'), 'pídelo hoy');
+  assert.equal(ctaDe('Llévalo por $19,99 ya', '$19,99'), 'Llévalo ya');
+  // sin el precio, o con otro número, la llamada queda igual
+  assert.equal(ctaDe('Pide por WhatsApp'), 'Pide por WhatsApp');
+  assert.equal(ctaDe('Pack de 2 por WhatsApp'), 'Pack de 2 por WhatsApp');
+  assert.equal(ctaDe('Pide 1490 unidades'), 'Pide 1490 unidades');
+});
+
+test('si la llamada a la acción es solo el precio, no se dibuja', () => {
+  const { textos, args } = argumentosFfmpeg({
+    escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+    cierre: { texto: 'Envíos a todo Bolivia', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: '149 Bs' }, color: '#112233', secundario: '#445566'
+  }, cargarPlantilla(), 's.mp4');
+  assert.ok(!Object.keys(textos).some((k) => k.startsWith('cta-')));
+  assert.ok(!filtroDe(args).includes('textfile=cta-'));
+  assert.equal(textos['precio.txt'], 'Bs 149');
+});
+
+test('la llamada a la acción del cierre ocupa 2 líneas como máximo y termina arriba de la zona de subtítulos', () => {
+  const cierreCon = (cta) => {
+    const { textos, args } = argumentosFfmpeg({
+      escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+      cierre: { texto: 'Envíos a todo Bolivia', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta }, color: '#112233', secundario: '#445566'
+    }, cargarPlantilla(), 's.mp4');
+    const claves = Object.keys(textos).filter((k) => k.startsWith('cta-')).sort();
+    const f = filtroDe(args);
+    const y0 = Number(/textfile=cta-0\.txt:[^\]]*?:y='(\d+)\+/.exec(f)?.[1]);
+    const tam = Number(/textfile=cta-0\.txt[^,]*?:fontsize=(\d+)/.exec(f)?.[1]);
+    return { lineas: claves.length, y0, tam };
+  };
+  const p = cargarPlantilla();
+  const H = 1280;
+  const borde = 2 * p.margenes.caja_borde;
+  const corta = cierreCon('Pide por WhatsApp');
+  assert.equal(corta.lineas, 1);
+  assert.equal(corta.y0, Math.round(H * p.movimiento.cta_y), 'una línea queda donde estaba');
+  for (const cta of ['Escríbenos por WhatsApp para reservar el tuyo', 'Escríbenos hoy mismo por WhatsApp y reserva tu perfume favorito antes de que se agote el stock']) {
+    const larga = cierreCon(cta);
+    assert.ok(larga.lineas <= 2, `${cta}: ${larga.lineas} líneas`);
+    assert.ok(larga.y0 + larga.lineas * (larga.tam + borde) <= H * p.movimiento.cta_limite_y, `${cta}: termina en ${larga.y0 + larga.lineas * (larga.tam + borde)}`);
+  }
+});
+
+// ── AG-016: movimiento, capas y ritmo ──────────────────────────────────────────
+const planAg016 = (escenas, cierre = 3) => ({
+  escenas,
+  cierre: { texto: 'Envíos a todo Santa Cruz', precio_texto: 'Bs 189', segundos: cierre, negocio: 'Perfumes Aurora', cta: 'Pide por WhatsApp' },
+  color: '#5B2A86', secundario: '#E8B04B', total: escenas.reduce((s, e) => s + e.segundos, 0) + cierre
+});
+const filtroDe = (args) => args[args.indexOf('-filter_complex') + 1];
+
+test('las partes se encadenan con xfade sin cambiar la duración total', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 3, imagen: 'f.jpg' }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: 'f.jpg' }]);
+  const { args, total } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  const f = filtroDe(args);
+  assert.equal(total, 12);
+  assert.equal((f.match(/xfade=/g) ?? []).length, 3, 'una transición entre cada par de partes');
+  assert.doesNotMatch(f, /concat=/);
+  // cada transición empieza donde termina la parte anterior sin su cruce: 3 s, 6 s y 9 s
+  assert.deepEqual([...f.matchAll(/offset=([\d.]+)/g)].map((m) => Number(m[1])), [3, 6, 9]);
+  assert.match(f, /duration=0\.4/);
+});
+
+test('la transición nunca pasa de un tercio de la parte más corta', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 0.6, imagen: null }, { texto: 'b', segundos: 5.4, imagen: null }, { texto: 'c', segundos: 3, imagen: null }], 3);
+  const f = filtroDe(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
+  // 0,6 s = 18 cuadros → cruce de 6 cuadros = 0,2 s
+  assert.match(f, /duration=0\.2:/);
+});
+
+test('la cámara alterna acercar, alejar y paneo entre las escenas con foto', () => {
+  assert.match(camara(0, 100, 1.08), /^z='min\(1\+0\.08\*on\/100,1\.08\)'/);
+  assert.match(camara(1, 100, 1.08), /^z='max\(1\.08-0\.08\*on\/100,1\)'/);
+  assert.match(camara(2, 100, 1.08), /x='\(iw-iw\/zoom\)\*on\/100'/);
+  assert.equal(camara(3, 100, 1.08), camara(0, 100, 1.08));
+});
+
+test('una escena sin foto usa un degradado de la marca y todas llevan la barra con el negocio', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const { args, textos } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  const entradas = args.filter((a, i) => args[i - 1] === '-i');
+  assert.ok(entradas.slice(0, 3).every((e) => e.startsWith('gradients=') && e.includes('c0=0x5B2A86') && e.includes('c1=0xE8B04B')));
+  assert.ok(!entradas.some((e) => e.startsWith('color=')), 'ya no hay fondos de color plano');
+  assert.equal((filtroDe(args).match(/textfile=marca\.txt/g) ?? []).length, 3);
+  assert.equal(textos['marca.txt'], 'Perfumes Aurora');
+});
+
+test('sin color secundario, el degradado usa un tono más oscuro del principal', () => {
+  const plan = { ...planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), secundario: '#5B2A86' };
+  const { args } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  assert.ok(args.find((a) => a.startsWith('gradients=')).includes('c1=0x32174a'));
+});
+
+test('el texto de una escena ocupa como máximo 2 líneas: se achica la letra si hace falta', () => {
+  const largo = 'Hecho en Bolivia, ideal para regalo y para el uso diario';
+  const { tam, max } = ajustarTexto(largo, 54, 20);
+  assert.ok(envolver(largo, max).split('\n').length <= 2);
+  assert.ok(tam < 54);
+  assert.deepEqual(ajustarTexto('Corto', 54, 20), { tam: 54, max: 20 });
+});
+
+test('los textos entran con fundido: cada drawtext lleva su alpha y las comas van entre comillas', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const f = filtroDe(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
+  const conTexto = (f.match(/drawtext=fontfile=fuente\.ttf:textfile=(?!marca)/g) ?? []).length;
+  assert.equal((f.match(/:alpha='min\(1,max\(0,/g) ?? []).length, conTexto);
+  assert.doesNotMatch(f, /alpha=min/, 'una expresión con comas sin comillas rompería el grafo');
+});
+
+test('una palabra más larga que la línea se corta y nunca salen más de 2 líneas', () => {
+  const l = dosLineas('Superextraordinariamenteperfumadísimo aroma', 20);
+  assert.ok(l.every((x) => x.length <= 20), JSON.stringify(l));
+  assert.match(l[0], /-$/);
+  const largo = dosLineas('uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece', 20);
+  assert.equal(largo.length, 2);
+  assert.match(largo[1], /…$/);
+  assert.deepEqual(dosLineas('Perfume floral de larga duración', 20), ['Perfume floral de', 'larga duración']);
+});
+
+test('la barra usa letra negra sobre un color claro y achica nombres largos', () => {
+  assert.equal(colorSobre('#F5E6A3'), 'black');
+  assert.equal(colorSobre('#5B2A86'), 'white');
+  const base = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const claro = { ...base, color: '#F5E6A3', cierre: { ...base.cierre, negocio: 'Perfumería Fina Aroma del Oriente Boliviano SRL' } };
+  const { args, textos } = argumentosFfmpeg(claro, cargarPlantilla(), 's.mp4');
+  assert.ok([...textos['marca.txt']].length <= 34);
+  const tam = Number(filtroDe(args).match(/textfile=marca\.txt:expansion=none:fontsize=(\d+):fontcolor=black/)[1]);
+  assert.ok(tam < 36 && tam * 0.7 * 34 <= 680, `tamaño ${tam}`);
+});
+
+test('el anuncio termina con fundido y cada parte fija su cadencia antes de xfade', () => {
+  const f = filtroDe(argumentosFfmpeg(planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), cargarPlantilla(), 's.mp4').args);
+  assert.match(f, /fade=t=out:st=2\.6:d=0\.4\[v3\]/);
+  assert.equal((f.match(/setpts=PTS-STARTPTS,fps=30,/g) ?? []).length, 4);
+});
+
+test('el precio sale una sola vez en el cierre: si cierre.texto ya lo trae, no se dibuja', () => {
+  const base = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const con = (texto) => argumentosFfmpeg({ ...base, cierre: { ...base.cierre, texto } }, cargarPlantilla(), 's.mp4').textos;
+  assert.ok(!('cierre-0.txt' in con('Llévalo a 189 Bs hoy')));
+  assert.ok(!('cierre-0.txt' in con('Solo Bs 189')));
+  assert.equal(con('Envíos en 1890 minutos')['cierre-0.txt'], 'Envíos en 1890 minutos');
+  assert.equal(con('Envíos a todo Santa Cruz')['cierre-0.txt'], 'Envíos a todo Santa Cruz');
+});
+
+test('zona segura: la barra empieza debajo del 14 % superior y los textos terminan antes del 80 %', () => {
+  const p = cargarPlantilla();
+  const plan = planAg016([{ texto: 'Un aroma intenso que acompaña todo tu día', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const f = filtroDe(argumentosFfmpeg(plan, p, 's.mp4').args);
+  assert.match(f, /drawbox=x=0:y=179:/);
+  // dos líneas de escena: la segunda termina antes del 80 % de 1280 px
+  const fin = p.alto * p.margenes.texto_escena_y + 2 * (p.tamanos.escena + 2 * p.margenes.caja_borde);
+  assert.ok(fin <= p.alto * 0.8, `termina en ${fin}`);
+  // contraste: blanco sobre caja negra con la opacidad de la plantilla, sobre fondo blanco, ≥ 4,5:1
+  const g = 1 - p.colores.caja_opacidad;
+  const lin = g <= 0.04045 ? g / 12.92 : ((g + 0.055) / 1.055) ** 2.4;
+  assert.ok(1.05 / (lin + 0.05) >= 4.5, `contraste ${(1.05 / (lin + 0.05)).toFixed(2)}`);
 });

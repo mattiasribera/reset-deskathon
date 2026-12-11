@@ -3,7 +3,7 @@ import './electronStub';
 import { pathToFileURL } from 'node:url';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -41,8 +41,10 @@ import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
+import { correoDeMision, eventosDeMision, listarMisiones, organizacionVisible } from './reset/consola';
+import { redactSecrets } from './hive';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, activateCompanyMemory, companyOfMission, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromInbox, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -269,6 +271,8 @@ async function startJobGate(
     hostPublico: process.env.RESET_HOST_PUBLICO,
     raizWeb: join(repoRoot, 'reset', 'web'),
     raizRecursosDemo: join(repoRoot, 'reset', 'recursos-demo'),
+    // Step-3 uploads, next to misiones/ and outside the repo; kept 24 h.
+    raizSubidas: process.env.RESET_SUBIDAS || join(dirname(missionsRoot()), 'subidas'),
     validarPedido,
     enviarCorreoAlCeo: (id, ruta, resumen) => {
       if (!core.hive.enabled()) throw new Error('hive disabled');
@@ -276,6 +280,9 @@ async function startJobGate(
       const godId = core.hive.registry().godId ?? 'god';
       const godDir = agentDirOf(core, godId);
       if (!godDir || !existsSync(join(godDir, 'inbox'))) throw new Error('GOD is not registered in the hive');
+      // BE-009: GOD never sleeps, so it changes company here, between missions.
+      // A failure stops the mission instead of mixing two companies' memory.
+      enterCompanyMemory(godDir, ruta);
       core.hive.send({
         to: 'god',
         act: 'request',
@@ -289,7 +296,8 @@ async function startJobGate(
       return {
         usados: s.used,
         maximo: s.max,
-        ocupantes: s.occupants.map((o) => ({ slot: o.slot, identidad: o.identity, rol: o.role, desde: o.since }))
+        ocupantes: s.occupants.map((o) => ({ slot: o.slot, identidad: o.identity, rol: o.role, desde: o.since })),
+        cola: s.queued.map((q) => ({ identidad: q.identity, rol: q.role, desde: q.since }))
       };
     }
   });
@@ -297,8 +305,19 @@ async function startJobGate(
 
 /** (Re)start a registered identity's terminal on its provider's default command.
  *  Only the ProcessManager calls this, while the identity holds a slot. */
+/** BE-009: identities whose company memory could not be isolated when they took
+ *  their slot. They must not start: they would see another company's memory. */
+const memoryNotIsolated = new Map<string, string>();
+
+function memoryRefusal(id: string): string | null {
+  const why = memoryNotIsolated.get(id);
+  return why === undefined ? null : `${id} was not started: its company memory could not be isolated (${why})`;
+}
+
 async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: string): Promise<{ ok: boolean; error?: string }> {
   if (!core.ptyAvailable || !core.pty) return { ok: false, error: 'node-pty unavailable' };
+  const refused = memoryRefusal(id);
+  if (refused) { console.error(`[slots] ${refused}`); return { ok: false, error: refused }; }
   const agent = core.hive.registry().agents[id];
   if (!agent) return { ok: false, error: `unknown identity ${id}` };
   let provider: AgentProvider;
@@ -417,12 +436,21 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
       broadcast('reset:slots', { ...state, change });
       try {
         if (change.kind === 'taken') {
-          const bodies = core.hive.inbox(change.identity).map((m) => m.body ?? '') // inbox/ holds only unread mail;
-          const dir = missionFromMail(bodies, missionsRoot());
+          // inbox/ holds only unread mail; the mail that woke the agent decides.
+          const dir = missionFromInbox(core.hive.inbox(change.identity), missionsRoot(), change.role === 'god');
           if (dir) missionOf.set(change.identity, dir);
           // BE-009: the identity sees only this company's memory (before launch).
           const agentDir = agentDirOf(core, change.identity);
-          if (agentDir) activateCompanyMemory(agentDir, companyOfMission(dir));
+          if (agentDir) {
+            try {
+              enterCompanyMemory(agentDir, dir);
+              memoryNotIsolated.delete(change.identity);
+            } catch (e) {
+              // BE-009: emit swallows errors, so the launch paths check this
+              // and refuse instead of starting with another company's memory.
+              memoryNotIsolated.set(change.identity, e instanceof Error ? e.message : String(e));
+            }
+          }
         }
         if (change.kind === 'released') {
           const agentDir = agentDirOf(core, change.identity);
@@ -520,7 +548,11 @@ function takeSlotOrQueue(core: CoreServices, id: string, role: ReturnType<typeof
     throw httpErr('ERR-W05', `${id} is already running in ${live}`, 409);
   }
   if (rt.pm.slotOf(id) !== null) return false; // its process just ended; the tick frees the slot
-  if (rt.pm.acquireSlot(id, role) !== null) return true;
+  if (rt.pm.acquireSlot(id, role) !== null) {
+    const refused = memoryRefusal(id);
+    if (refused) { rt.pm.releaseSlot(id); throw httpErr('ERR-W05', refused, 500); }
+    return true;
+  }
   rt.pm.request(id, role);
   const st = rt.pm.state();
   throw httpErr('ERR-W05', `No free agent slot (${st.used}/${st.max} in use); ${id} is queued and starts when one frees up`, 503);
@@ -662,6 +694,28 @@ function buildHandlers(): Map<string, Handler> {
     return resolveSessionCwd(p.sessionId);
   });
   // ── Hive ──
+  // ── Reset: live mission view ──
+  h.set('reset.organization', () => organizacionVisible(repoRoot));
+  h.set('reset.slots', (_p, core) => slotRuntimes.get(core)?.pm.state() ?? null);
+  h.set('reset.missions', () => listarMisiones(missionsRoot()));
+  h.set('reset.missionEvents', (p) => {
+    if (typeof p.id !== 'string') throw httpErr('ERR-W03', 'reset.missionEvents needs {id}', 400);
+    try {
+      return eventosDeMision(missionsRoot(), p.id, typeof p.desde === 'number' ? p.desde : 0);
+    } catch (e) {
+      throw httpErr('ERR-W03', e instanceof Error ? e.message : String(e), 400);
+    }
+  });
+  h.set('reset.missionMail', (p, core) => {
+    if (typeof p.id !== 'string') throw httpErr('ERR-W03', 'reset.missionMail needs {id}', 400);
+    const root = core.hive.root();
+    if (!root) return [];
+    try {
+      return correoDeMision(join(root, 'agents'), p.id, redactSecrets);
+    } catch (e) {
+      throw httpErr('ERR-W03', e instanceof Error ? e.message : String(e), 400);
+    }
+  });
   h.set('hive.registry', (_p, core) => core.hive.registry());
   h.set('hive.board', (_p, core) => core.hive.board());
   h.set('hive.tasks', (_p, core) => core.hive.tasks());
@@ -751,6 +805,8 @@ function buildHandlers(): Map<string, Handler> {
           return { ok: true, queued: true, ptyId, agentId: id, seedPrompt: null, slots: { used: st.used, max: st.max } };
         }
         tookSlot = true;
+        const refused = memoryRefusal(id);
+        if (refused) { rt.pm.releaseSlot(id); throw httpErr('ERR-W05', refused, 500); }
       }
     }
     const res = core.pty.spawn(
