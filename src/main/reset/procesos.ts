@@ -12,6 +12,7 @@
  * fakes (test/reset-procesos.test.cjs). server.ts supplies the real adapters.
  */
 
+import { existsSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
 
 export type Role = 'god' | 'jefe' | 'especialista';
@@ -113,6 +114,45 @@ export function identityCwd(id: string, requested: string, env: NodeJS.ProcessEn
   const fixed = env.RESET_AGENTES_CWD?.trim();
   if (!fixed || !isAbsolute(fixed) || !Object.hasOwn(CONTRACT_IDENTITIES, id)) return requested;
   return fixed;
+}
+
+/** D19: folders the 9 contract identities may read but never write.
+ *  RESET_AGENTES_SOLO_LECTURA is a `:`-separated list of absolute folders (the
+ *  repo they run in, at least). The agent then runs under bubblewrap with those
+ *  folders bind-mounted read-only, so no tool (edit, bash, sed -i) can change
+ *  them; everything else, the mission folder and the hive included, stays as is.
+ *  Unset: no change. A bad value or a missing bwrap throws: the agent is not
+ *  started rather than started unprotected. */
+export function sandboxSpawn(
+  id: string,
+  command: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync
+): { command: string; args: string[] } {
+  const raw = env.RESET_AGENTES_SOLO_LECTURA?.trim();
+  if (!raw || !Object.hasOwn(CONTRACT_IDENTITIES, id)) return { command, args };
+  const folders = raw.split(':').map((f) => f.trim()).filter(Boolean).map((f) => f.replace(/\/+$/, ''));
+  for (const f of folders) {
+    if (!isAbsolute(f) || f === '') {
+      throw new Error(`RESET_AGENTES_SOLO_LECTURA must list absolute folders other than / (got "${raw}")`);
+    }
+  }
+  const bwrap = env.RESET_BWRAP?.trim() || '/usr/bin/bwrap';
+  if (!exists(bwrap)) {
+    throw new Error(`RESET_AGENTES_SOLO_LECTURA is set but bwrap was not found at ${bwrap}; the agent ${id} is not started unprotected`);
+  }
+  const [exe, ...extra] = command.trim().split(/\s+/);
+  return {
+    command: bwrap,
+    args: [
+      '--dev-bind', '/', '/',
+      ...folders.flatMap((f) => ['--ro-bind', f, f]),
+      '--die-with-parent', '--chdir', cwd,
+      '--', exe, ...extra, ...args
+    ]
+  };
 }
 
 export function roleOf(agent: { id: string; isGod?: boolean; isDirector?: boolean }): Role {
