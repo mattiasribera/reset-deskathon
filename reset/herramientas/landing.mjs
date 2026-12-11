@@ -8,6 +8,7 @@
 import { fileURLToPath } from 'node:url';
 import { resolverMision, rutaEnMision, leerJson, escribirArchivo, leerArchivo, agregarEvento, fallar } from './mision.mjs';
 import { validarBrief } from '../contratos/esquemas.mjs';
+import { quitarPrecio } from './video.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -32,6 +33,73 @@ function formatearPrecio(precio, moneda) {
 
 function validarColor(color) {
   return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color);
+}
+
+// ── Colores derivados de la marca ──────────────────────────────────────────
+// La plantilla solo recibe colores ya resueltos: el texto sobre cada color de
+// marca y el de los títulos sobre el papel cumplen contraste WCAG AA (4,5:1).
+const TINTA_OSCURA = '#17130f';
+const TINTA_CLARA = '#fffdf8';
+
+function rgb(hex) {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+function hex([r, g, b]) {
+  return '#' + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+}
+function mezclar(a, b, t) {
+  const [x, y] = [rgb(a), rgb(b)];
+  return hex(x.map((v, i) => v * t + y[i] * (1 - t)));
+}
+function luminancia(color) {
+  const [r, g, b] = rgb(color).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contraste(a, b) {
+  const [x, y] = [luminancia(a), luminancia(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+/** Tinta clara u oscura, la que más contraste tenga sobre `fondo`. */
+function tintaSobre(fondo) {
+  return contraste(TINTA_CLARA, fondo) >= contraste(TINTA_OSCURA, fondo) ? TINTA_CLARA : TINTA_OSCURA;
+}
+/** `color`, oscurecido de a poco hasta leerse sobre `fondo` con 4,5:1. */
+function legibleSobre(color, fondo) {
+  let c = color.toLowerCase();
+  for (let i = 0; i < 20 && contraste(c, fondo) < 4.5; i++) c = mezclar(c, '#000000', 0.88);
+  return c;
+}
+
+export function coloresDeMarca(principal, secundario) {
+  // papel apenas teñido: un poco del principal y un poco del secundario
+  const papel = mezclar(secundario, mezclar(principal, '#fffefb', 0.04), 0.07);
+  return {
+    color_principal: principal.toLowerCase(),
+    color_secundario: secundario.toLowerCase(),
+    papel,
+    papel_hondo: mezclar(principal, papel, 0.08),
+    tinta: legibleSobre(mezclar(principal, TINTA_OSCURA, 0.18), papel),
+    tinta_suave: legibleSobre(mezclar(principal, '#5b5650', 0.25), papel),
+    // el principal si se lee sobre el papel; si no, el secundario; si tampoco, el principal oscurecido
+    titulo: [principal, secundario].map((c) => c.toLowerCase()).find((c) => contraste(c, papel) >= 4.5) ?? legibleSobre(principal, papel),
+    linea: mezclar(principal, papel, 0.22),
+    tinta_sobre_principal: tintaSobre(principal),
+    tinta_sobre_secundario: tintaSobre(secundario)
+  };
+}
+
+/** Las imágenes de demo son rellenos ("placeholder image"): no van en la vitrina. */
+function esRelleno(ruta) {
+  if (!ruta.toLowerCase().endsWith('.svg')) return false;
+  try { return /placeholder/i.test(fs.readFileSync(ruta, 'utf8')); } catch { return true; }
+}
+
+function copiarFuentes(dirPlantillas, dirLanding) {
+  const origen = path.join(dirPlantillas, 'fuentes');
+  const destino = path.join(dirLanding, 'fuentes');
+  fs.mkdirSync(destino, { recursive: true });
+  for (const f of fs.readdirSync(origen)) fs.copyFileSync(path.join(origen, f), path.join(destino, f));
 }
 
 function copiarImagenes(brief, dirMision, dirLandingImg) {
@@ -141,15 +209,22 @@ function main(argv = process.argv.slice(2)) {
 
     const ctaUrl = (brief.llamada_accion?.url && String(brief.llamada_accion.url).startsWith('https://')) ? escaparHtml(String(brief.llamada_accion.url)) : '';
 
-    const imagenPrincipal = imagenes.length > 0 ? imagenes[0] : '';
+    const imagenPrincipal = imagenes.find((img) => !esRelleno(path.join(dirLanding, img))) ?? '';
+    copiarFuentes(dirPlantillas, dirLanding);
+    const precio = formatearPrecio(brief.precio_aprobado, brief.moneda);
+    // el precio ya está en la etiqueta: el botón no lo repite
+    const ctaTexto = quitarPrecio(brief.llamada_accion?.texto || '', precio) || 'Escríbenos';
+    const colores = coloresDeMarca(colorPrincipal, colorSecundario);
     const datos = {
       negocio: escaparHtml(brief.negocio),
       producto: escaparHtml(brief.producto),
+      mercado: escaparHtml(brief.mercado ?? ''),
       mensaje_principal: escaparHtml(brief.mensaje_principal),
-      precio: escaparHtml(formatearPrecio(brief.precio_aprobado, brief.moneda)),
+      precio: escaparHtml(precio),
       oferta: escaparHtml(brief.oferta),
       publico: escaparHtml(brief.publico),
-      cta_texto: escaparHtml(brief.llamada_accion?.texto || ''),
+      cta_texto: escaparHtml(ctaTexto),
+      inicial: escaparHtml([...String(brief.negocio).trim()][0]?.toUpperCase() ?? ''),
       cta_url: ctaUrl,
       color_principal: colorPrincipal,
       color_secundario: colorSecundario,
@@ -159,10 +234,7 @@ function main(argv = process.argv.slice(2)) {
     };
 
     const html = renderizarPlantilla(plantillaHtml, datos);
-    const css = renderizarPlantilla(plantillaCss, {
-      color_principal: colorPrincipal,
-      color_secundario: colorSecundario
-    });
+    const css = renderizarPlantilla(plantillaCss, colores);
 
     escribirArchivo(path.join(dirLanding, 'index.html'), html);
     escribirArchivo(path.join(dirLanding, 'estilos.css'), css);

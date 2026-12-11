@@ -2,32 +2,46 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{negocio}} - {{producto}}</title>
+  <meta name="description" content="{{mensaje_principal}}">
+  <link rel="preload" href="fuentes/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="hero-content">
-      <h1>{{negocio}}</h1>
-      <p class="tagline">{{mensaje_principal}}</p>
-      <div class="price">{{precio}}</div>
-      {{#if cta_url}}
-      <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
-      {{else}}
-      <button class="cta" disabled>{{cta_texto}}</button>
-      {{/if}}
-    </div>
-      {{#if imagen_principal}}
-    <div class="hero-image">
-      <img src="{{imagen_principal}}" alt="{{producto}}">
-    </div>
-    {{/if}}
+  <header class="marca">
+    <span class="marca-nombre">{{negocio}}</span>
   </header>
 
   <main>
-    <section class="beneficios">
-      <h2>Beneficios</h2>
+    <section class="portada" aria-labelledby="producto">
+      <div class="portada-texto">
+        <h1 id="producto">{{producto}}</h1>
+        <p class="mensaje">{{mensaje_principal}}</p>
+        {{#if cta_url}}
+        <a href="{{cta_url}}" class="boton boton--portada" target="_blank" rel="noopener">{{cta_texto}}</a>
+        {{else}}
+        <span class="boton boton--portada boton--inactivo" aria-disabled="true">{{cta_texto}}</span>
+        {{/if}}
+      </div>
+
+      <figure class="vitrina">
+        <div class="vitrina-arco">
+          {{#if imagen_principal}}
+          <img src="{{imagen_principal}}" alt="{{producto}}">
+          {{else}}
+          <span class="vitrina-inicial" aria-hidden="true">{{inicial}}</span>
+          {{/if}}
+        </div>
+        <div class="etiqueta">
+          <span class="etiqueta-hilo" aria-hidden="true"></span>
+          <span class="etiqueta-cuerpo"><span class="solo-lector">Precio: </span>{{precio}}</span>
+        </div>
+      </figure>
+    </section>
+
+    <section class="motivos" aria-labelledby="motivos-titulo">
+      <h2 id="motivos-titulo">Por qué te va a gustar</h2>
       <ul>
         {{#each beneficios}}
         <li>{{this}}</li>
@@ -35,19 +49,27 @@
       </ul>
     </section>
 
-    <section class="oferta">
-      <h2>Nuestra oferta</h2>
+    <section class="oferta" aria-label="La oferta">
       <p>{{oferta}}</p>
     </section>
 
-    <section class="publico">
-      <h2>¿Para quién es?</h2>
+    <section class="publico" aria-labelledby="publico-titulo">
+      <h2 id="publico-titulo">Pensado para</h2>
       <p>{{publico}}</p>
     </section>
   </main>
 
-  <footer>
-    <p>Página preparada por Reset Enterprise</p>
+  <footer class="pie">
+    <span class="marca-nombre">{{negocio}}</span>
+    <span>{{mercado}}</span>
   </footer>
+
+  <div class="barra-pedido">
+    {{#if cta_url}}
+    <a href="{{cta_url}}" class="boton" target="_blank" rel="noopener">{{cta_texto}}</a>
+    {{else}}
+    <span class="boton boton--inactivo" aria-disabled="true">{{cta_texto}}</span>
+    {{/if}}
+  </div>
 </body>
 </html>

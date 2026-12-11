@@ -200,3 +200,64 @@ test('plantilla: una variable sin dato queda escrita; un bloque sin cerrar es un
   assert.throws(() => renderizarPlantilla('{{#each xs}}{{/if}}', { xs: [] }), /plantilla: \{\{\/if\}\} cierra un \{\{#each\}\}/);
   assert.throws(() => renderizarPlantilla('{{else}}', {}), /plantilla: \{\{else\}\} fuera de un \{\{#if\}\}/);
 });
+
+// ── Plantilla "vitrina": siempre presentable, sin rellenos ni precio repetido ──
+function conBrief(cambio) {
+  const e = entorno();
+  const p = path.join(e.mision, 'brief.json');
+  const brief = JSON.parse(fs.readFileSync(p, 'utf8'));
+  cambio(brief);
+  fs.writeFileSync(p, JSON.stringify(brief));
+  const r = landingCmd(e.mision);
+  assert.equal(r.status, 0, r.stderr);
+  return { ...e, html: leerHtml(e.mision), css: leerCss(e.mision) };
+}
+
+test('vitrina: la fuente viaja con la landing (sin CDN) y lleva su licencia', () => {
+  const { mision, css, html } = conBrief(() => {});
+  for (const f of ['bricolage-grotesque-latin.woff2', 'OFL.txt']) assert.ok(fs.existsSync(path.join(mision, 'landing', 'fuentes', f)), f);
+  assert.match(css, /url\("fuentes\/bricolage-grotesque-latin\.woff2"\) format\("woff2"\)/);
+  assert.doesNotMatch(css + html, /https?:\/\/(fonts\.|cdn)/);
+});
+
+test('vitrina: una imagen de relleno no se muestra; sin foto real el arco lleva la inicial del negocio', () => {
+  const { html } = conBrief(() => {});
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /class="vitrina-inicial"[^>]*>P</);
+  assert.doesNotMatch(html, /placeholder/i);
+});
+
+test('vitrina: una foto real va en el arco', () => {
+  const e = entorno();
+  fs.writeFileSync(path.join(e.mision, 'recursos', 'foto.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+  const p = path.join(e.mision, 'brief.json');
+  const brief = JSON.parse(fs.readFileSync(p, 'utf8'));
+  brief.recursos = ['recursos/demo-perfume-1.svg', 'recursos/foto.jpg'];
+  fs.writeFileSync(p, JSON.stringify(brief));
+  assert.equal(landingCmd(e.mision).status, 0);
+  const html = leerHtml(e.mision);
+  assert.match(html, /<img src="img\/foto\.jpg" alt="Perfume de 50 ml"/);
+  assert.doesNotMatch(html, /vitrina-inicial/);
+});
+
+test('vitrina: el botón no repite el precio que ya muestra la etiqueta', () => {
+  const { html } = conBrief((b) => { b.llamada_accion.texto = 'Pide por WhatsApp (149 Bs)'; });
+  assert.match(html, />Pide por WhatsApp</);
+  assert.doesNotMatch(html, /\(149 Bs\)/);
+  assert.equal(html.match(/Bs 149/g).length, 1, 'el precio formateado aparece una vez, en la etiqueta');
+});
+
+test('vitrina: el texto sobre los colores de la marca siempre se lee (contraste)', () => {
+  const claro = conBrief((b) => { b.identidad_visual = { color_principal: '#F5E04B', color_secundario: '#FFFFFF', tono: 'x' }; }).css;
+  assert.match(claro, /--tinta-sobre-principal: #1[0-9a-f]{5};/i);
+  assert.match(claro, /--tinta-sobre-secundario: #1[0-9a-f]{5};/i);
+  // un principal claro no sirve como color de títulos sobre el papel: se oscurece
+  const titulo = /--titulo: (#[0-9a-f]{6});/i.exec(claro)[1];
+  assert.notEqual(titulo.toLowerCase(), '#f5e04b');
+  // si el principal no se lee pero el secundario sí, los títulos usan el secundario
+  const rosa = conBrief((b) => { b.identidad_visual = { color_principal: '#F2C6D3', color_secundario: '#7A1F3D', tono: 'x' }; }).css;
+  assert.match(rosa, /--titulo: #7a1f3d;/i);
+  const oscuro = conBrief((b) => { b.identidad_visual = { color_principal: '#1F3A5F', color_secundario: '#E8B04B', tono: 'x' }; }).css;
+  assert.match(oscuro, /--tinta-sobre-principal: #fff[0-9a-f]{3};/i);
+  assert.match(oscuro, /--titulo: #1f3a5f;/i);
+});
