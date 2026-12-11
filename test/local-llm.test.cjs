@@ -182,3 +182,12 @@ test('spawnWithLocalModel: a model from the UI replaces only the model flag, oth
   assert.deepEqual(spawnWithLocalModel('opencode --pure --model local/q', ['-m', 'other']),
     { command: 'opencode', args: ['--pure', '-m', 'other'] });
 });
+
+// The demo's Qwen4 reads images (checked against the DGX: it read the text of
+// a test PNG), but Pi only sends images to a model that declares them. With
+// input ['text'] no agent could look at the video frames or the landing (D11).
+test('piLocalSetup: the local model accepts text and images', () => {
+  const r = piLocalSetup('pi', { baseUrl: 'http://x/api', model: 'qwen4-35b' }, '/h/.pi-local/god');
+  const [m] = JSON.parse(r.modelsJson).providers.local.models;
+  assert.deepEqual(m.input, ['text', 'image']);
+});

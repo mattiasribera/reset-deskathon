@@ -168,7 +168,7 @@ export function piLocalSetup(command: string, llm: LocalLlm, configDir: string):
           id: llm.model,
           name: llm.model,
           reasoning: true,
-          input: ['text'],
+          input: ['text', 'image'], // Qwen4 reads images: the video frames and the landing (D11)
           contextWindow: 131072,
           maxTokens: 32768,
           // Qwen4 accepts only off|low|high|xhigh; Pi's default level is "medium".
