@@ -124,15 +124,16 @@ function asignarSlots(eventos) {
   });
 }
 
-function iniciarSimulacion(trabajoId) {
+function iniciarSimulacion(trabajoId, parcial = false) {
   const trabajo = TRABAJOS.get(trabajoId);
   if (!trabajo) return;
   trabajo.eventos = [];
   trabajo.slots = { usados: 0, maximo: 8, ocupantes: [] };
   trabajo.plan_version = 1;
   let acumulado = 0;
-  
-  const eventosConSlots = asignarSlots([...EVENTOS_SIMULADOS]);
+
+  const eventosBase = parcial ? EVENTOS_SIMULADOS.slice(0, 9) : [...EVENTOS_SIMULADOS];
+  const eventosConSlots = asignarSlots(eventosBase.map(e => ({ ...e })));
   
   eventosConSlots.forEach((e, i) => {
     acumulado += e.delay;
@@ -150,20 +151,38 @@ function iniciarSimulacion(trabajoId) {
       }
       
       if (i === eventosConSlots.length - 1) {
-        trabajo.estado = 'listo';
-        trabajo.resultado = {
-          tipo: 'enlace',
-          url: `/resultados/${trabajoId}/`,
-          resumen: 'Campaña comercial preparada'
-        };
-        trabajo.entregables = [
-          { tipo: 'investigacion', url: `/resultados/${trabajoId}/investigacion.json`, agente: 'mercado' },
-          { tipo: 'finanzas', url: `/resultados/${trabajoId}/finanzas.json`, agente: 'finanzas' },
-          { tipo: 'video', url: `/resultados/${trabajoId}/anuncio.mp4`, agente: 'creativo' },
-          { tipo: 'landing', url: `/resultados/${trabajoId}/landing/`, agente: 'tecnologia' },
-          { tipo: 'revision', url: `/resultados/${trabajoId}/revision.json`, agente: 'revisor' },
-          { tipo: 'conocimiento', url: `/resultados/${trabajoId}/conocimiento.zip`, agente: 'ceo' }
-        ];
+        if (parcial) {
+          trabajo.estado = 'error';
+          trabajo.resultado = {
+            tipo: 'parcial',
+            url: `/resultados/${trabajoId}/`,
+            resumen: 'Se agotó el tiempo: pasaron 30 minutos sin resultado'
+          };
+          trabajo.error = {
+            codigo: 'TIEMPO_AGOTADO',
+            mensaje: 'Se agotó el tiempo: pasaron 30 minutos sin resultado'
+          };
+          trabajo.advertencias = ['TIEMPO_AGOTADO', '⚠ DATOS DE PRUEBA - Mock API de desarrollo'];
+          trabajo.entregables = [
+            { tipo: 'investigacion', url: `/resultados/${trabajoId}/investigacion.json`, agente: 'mercado' },
+            { tipo: 'finanzas', url: `/resultados/${trabajoId}/finanzas.json`, agente: 'finanzas' }
+          ];
+        } else {
+          trabajo.estado = 'listo';
+          trabajo.resultado = {
+            tipo: 'enlace',
+            url: `/resultados/${trabajoId}/`,
+            resumen: 'Campaña comercial preparada'
+          };
+          trabajo.entregables = [
+            { tipo: 'investigacion', url: `/resultados/${trabajoId}/investigacion.json`, agente: 'mercado' },
+            { tipo: 'finanzas', url: `/resultados/${trabajoId}/finanzas.json`, agente: 'finanzas' },
+            { tipo: 'video', url: `/resultados/${trabajoId}/anuncio.mp4`, agente: 'creativo' },
+            { tipo: 'landing', url: `/resultados/${trabajoId}/landing/`, agente: 'tecnologia' },
+            { tipo: 'revision', url: `/resultados/${trabajoId}/revision.json`, agente: 'revisor' },
+            { tipo: 'conocimiento', url: `/resultados/${trabajoId}/conocimiento.zip`, agente: 'ceo' }
+          ];
+        }
         trabajo.actualizado = new Date().toISOString();
         actualizarSlotsTrabajo(trabajo);
       }
@@ -216,7 +235,7 @@ function servirArchivo(res, archivo, codigo = 200) {
   });
 }
 
-function apiPostTrabajos(req, res) {
+function apiPostTrabajos(req, res, url) {
   let body = '';
   req.on('data', chunk => body += chunk);
   req.on('end', () => {
@@ -232,6 +251,8 @@ function apiPostTrabajos(req, res) {
         res.end(JSON.stringify({ error: { codigo: 'DEMASIADOS_TRABAJOS', mensaje: 'Hay muchas campañas en curso' } }));
         return;
       }
+      const parcial = url.searchParams.get('parcial') === '1'
+        || String(pedido.negocio?.nombre || '').toLowerCase().includes('parcial');
       const id = nuevoTrabajoId();
       const trabajo = {
         id,
@@ -241,13 +262,14 @@ function apiPostTrabajos(req, res) {
         pedido,
         eventos: [],
         resultado: null,
+        error: null,
         entregables: [],
         advertencias: ['⚠ DATOS DE PRUEBA - Mock API de desarrollo'],
         slots: { usados: 0, maximo: 8, ocupantes: [] },
         plan_version: 1
       };
       TRABAJOS.set(id, trabajo);
-      iniciarSimulacion(id);
+      iniciarSimulacion(id, parcial);
       res.writeHead(201, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ id }));
     } catch (e) {
@@ -257,17 +279,45 @@ function apiPostTrabajos(req, res) {
   });
 }
 
-function apiGetTrabajo(req, res, id) {
+function apiGetTrabajo(req, res, id, url) {
   const trabajo = TRABAJOS.get(id);
-  if (!trabajo) {
+  const forzarParcial = url.searchParams.get('parcial') === '1';
+  if (!trabajo && !forzarParcial) {
     res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({ error: { codigo: 'NO_ENCONTRADO', mensaje: 'Trabajo no existe' } }));
     return;
   }
-  let estado = 'pendiente';
+  if (forzarParcial) {
+    const respuesta = {
+      id,
+      estado: 'error',
+      creado: trabajo?.creado || new Date().toISOString(),
+      actualizado: new Date().toISOString(),
+      resultado: {
+        tipo: 'parcial',
+        url: `/resultados/${id}/`,
+        resumen: 'Se agotó el tiempo: pasaron 30 minutos sin resultado'
+      },
+      entregables: [
+        { tipo: 'investigacion', url: `/resultados/${id}/investigacion.json`, agente: 'mercado' },
+        { tipo: 'finanzas', url: `/resultados/${id}/finanzas.json`, agente: 'finanzas' }
+      ],
+      advertencias: ['TIEMPO_AGOTADO', '⚠ DATOS DE PRUEBA - Mock API de desarrollo'],
+      slots: trabajo?.slots || { usados: 0, maximo: 8, ocupantes: [] },
+      plan_version: trabajo?.plan_version || 1,
+      error: {
+        codigo: 'TIEMPO_AGOTADO',
+        mensaje: 'Se agotó el tiempo: pasaron 30 minutos sin resultado'
+      }
+    };
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(respuesta));
+    return;
+  }
+  let estado = trabajo.estado || 'pendiente';
   if (trabajo.eventos.some(e => e.estado === 'error')) estado = 'error';
-  else if (trabajo.resultado) estado = 'listo';
-  else if (trabajo.eventos.length > 0) estado = 'trabajando';
+  else if (trabajo.estado !== 'error' && trabajo.resultado) estado = 'listo';
+  else if (trabajo.eventos.length > 0 && estado === 'pendiente') estado = 'trabajando';
   const respuesta = {
     id: trabajo.id,
     estado,
@@ -278,7 +328,7 @@ function apiGetTrabajo(req, res, id) {
     advertencias: trabajo.advertencias,
     slots: trabajo.slots,
     plan_version: trabajo.plan_version,
-    error: estado === 'error' ? 'Error en la simulación' : null
+    error: trabajo.error || (estado === 'error' ? { codigo: 'ERROR_MISION', mensaje: 'Error en la simulación' } : null)
   };
   res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify(respuesta));
@@ -359,6 +409,10 @@ function apiGetResultados(req, res, pathname) {
     return;
   }
   const recurso = partes.slice(2).join('/');
+  if (recurso === 'estilos.css' || recurso === 'efectos.css' || recurso === 'efectos.js') {
+    servirArchivo(res, path.join(WEB_DIR, recurso));
+    return;
+  }
   if (recurso === 'landing/') {
     const html = `<!DOCTYPE html><html><head><title>Landing Mock</title></head><body><h1>Landing de prueba para ${trabajoId}</h1><p>DATOS DE PRUEBA</p></body></html>`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
@@ -404,7 +458,35 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (pathname === '/api/trabajos' && req.method === 'POST') return apiPostTrabajos(req, res);
+  if (pathname === '/api/ejemplo' && req.method === 'GET') {
+    const id = 'trb_ejemplo001';
+    if (!TRABAJOS.has(id)) {
+      TRABAJOS.set(id, {
+        id,
+        estado: 'listo',
+        creado: new Date().toISOString(),
+        actualizado: new Date().toISOString(),
+        pedido: { pedido: 'Demo', negocio: { nombre: 'Perfumes Aurora' } },
+        eventos: [],
+        resultado: { tipo: 'enlace', url: `/resultados/${id}/`, resumen: 'Campaña de ejemplo lista' },
+        error: null,
+        entregables: [
+          { tipo: 'investigacion', url: `/resultados/${id}/investigacion.json`, agente: 'mercado' },
+          { tipo: 'finanzas', url: `/resultados/${id}/finanzas.json`, agente: 'finanzas' },
+          { tipo: 'landing', url: `/resultados/${id}/landing/`, agente: 'tecnologia' },
+          { tipo: 'revision', url: `/resultados/${id}/revision.json`, agente: 'revisor' },
+          { tipo: 'conocimiento', url: `/resultados/${id}/conocimiento.zip`, agente: 'ceo' }
+        ],
+        advertencias: ['⚠ DATOS DE PRUEBA - Mock API de desarrollo'],
+        slots: { usados: 0, maximo: 8, ocupantes: [] },
+        plan_version: 2
+      });
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ id, url: `/resultados/${id}/` }));
+    return;
+  }
+  if (pathname === '/api/trabajos' && req.method === 'POST') return apiPostTrabajos(req, res, url);
   if (pathname.startsWith('/api/trabajos/') && req.method === 'GET') {
     const id = pathname.split('/')[3];
     if (pathname.endsWith('/eventos')) {
@@ -412,7 +494,7 @@ const server = http.createServer((req, res) => {
       if (accept.includes('text/event-stream')) return apiGetEventosSSE(req, res, id);
       return apiGetEventos(req, res, id);
     }
-    return apiGetTrabajo(req, res, id);
+    return apiGetTrabajo(req, res, id, url);
   }
   if (pathname.startsWith('/resultados/')) return apiGetResultados(req, res, pathname);
 
