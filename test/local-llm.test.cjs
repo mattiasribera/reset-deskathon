@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadTs = require('./load-ts.cjs');
 
-const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel, modeloLocalResponde } = loadTs('src/main/localLlm.ts');
+const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel, modeloLocalResponde, isPiCommand, piLocalSetup } = loadTs('src/main/localLlm.ts');
 
 const files = { '/secrets/llm-key': 'sk-test-123\n' };
 const readFile = (p) => {
@@ -137,4 +137,48 @@ test('D21 opencodeLocalEnv: the agent never loads the host user\'s Claude Code f
     assert.equal(env.OPENCODE_DISABLE_DEFAULT_PLUGINS, '1');
     assert.equal(env.XDG_CONFIG_HOME, '/h', 'the config home isolation stays');
   }
+});
+
+// Clean Pi agents: a hive agent on Pi reads nothing
+// from the host (~/.pi, skills, extensions, MCP, prompt templates) and talks to
+// the local model; the key is read from the agent's env, never written down.
+test('isPiCommand: only the pi binary', () => {
+  assert.equal(isPiCommand('pi'), true);
+  assert.equal(isPiCommand('pi --model x'), true);
+  assert.equal(isPiCommand('/home/u/.local/bin/pi'), true);
+  assert.equal(isPiCommand('pip install'), false);
+  assert.equal(isPiCommand('opencode'), false);
+});
+
+test('piLocalSetup: clean flags, its own config dir, the local model, and the key only in env', () => {
+  const llm = { baseUrl: 'http://dgx:3000/api', model: 'qwen4-35b', apiKey: 'sk-test-123' };
+  const r = piLocalSetup('pi', llm, '/h/.pi-local/god');
+  assert.equal(r.command, 'pi -ns -ne --no-mcp -np --model local/qwen4-35b');
+  assert.deepEqual(r.env, {
+    PI_CODING_AGENT_DIR: '/h/.pi-local/god',
+    PI_OFFLINE: '1', PI_TELEMETRY: '0', PI_SKIP_VERSION_CHECK: '1',
+    LOCAL_LLM_API_KEY: 'sk-test-123'
+  });
+  assert.equal(r.modelsJson.includes('sk-test-123'), false, 'the key is never written to models.json');
+  const local = JSON.parse(r.modelsJson).providers.local;
+  assert.equal(local.baseUrl, 'http://dgx:3000/api');
+  assert.equal(local.api, 'openai-completions');
+  assert.equal(local.apiKey, '!printenv LOCAL_LLM_API_KEY');
+  assert.equal(local.models[0].id, 'qwen4-35b');
+  assert.equal(local.models[0].thinkingLevelMap.medium, 'high', 'Qwen4 rejects "medium"');
+  assert.equal(local.models[0].thinkingLevelMap.off, 'off');
+});
+
+test('piLocalSetup: an explicit model in the command is kept, the clean flags are still added', () => {
+  const r = piLocalSetup('pi --model ollama/x', { baseUrl: 'http://x/v1', model: 'm' }, '/d');
+  assert.equal(r.command, 'pi -ns -ne --no-mcp -np --model ollama/x');
+  assert.equal('LOCAL_LLM_API_KEY' in r.env, false, 'no key, nothing in env');
+  assert.equal(JSON.parse(r.modelsJson).providers.local.apiKey, 'none');
+});
+
+test('spawnWithLocalModel: a model from the UI replaces only the model flag, other flags stay', () => {
+  assert.deepEqual(spawnWithLocalModel('pi -ns -ne --no-mcp -np --model local/q', ['--model', 'local/q', 'hola']),
+    { command: 'pi', args: ['-ns', '-ne', '--no-mcp', '-np', '--model', 'local/q', 'hola'] });
+  assert.deepEqual(spawnWithLocalModel('opencode --pure --model local/q', ['-m', 'other']),
+    { command: 'opencode', args: ['--pure', '-m', 'other'] });
 });

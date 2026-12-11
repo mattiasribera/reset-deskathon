@@ -20,7 +20,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
-import { isOpencodeCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, spawnWithLocalModel, withLocalModel } from './localLlm';
+import { isOpencodeCommand, isPiCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, piLocalSetup, spawnWithLocalModel, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -108,7 +108,19 @@ const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf
  *  no restart; it only ever travels in the agent's own env. */
 function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean }): { command: string; env: Record<string, string> } | null {
   const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
-  if (!llm || !isOpencodeCommand(command)) return null;
+  if (!llm) return null;
+  if (isPiCommand(command)) {
+    // Clean Pi: its own config dir per agent, holding only the local model.
+    // This overrides the hive's PI_CODING_AGENT_DIR (env is merged after it),
+    // so the copy of ~/.pi the hive makes for pi agents is never read.
+    const home = process.env.HARNESS_HOME || readConfig().harnessHome || process.cwd();
+    const configDir = join(home, '.pi-local', (agent?.id || 'default').replace(/[^A-Za-z0-9_-]/g, '_'));
+    const pi = piLocalSetup(command, llm, configDir);
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, 'models.json'), pi.modelsJson, { encoding: 'utf8', mode: 0o600 });
+    return { command: pi.command, env: pi.env };
+  }
+  if (!isOpencodeCommand(command)) return null;
   const cfg = readConfig();
   const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
   try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
