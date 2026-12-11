@@ -37,3 +37,8 @@ docs/blog-preview-*/
 *\ [0-9].*
 # Local Pi runtime state
 .atl/
+
+# Módulo WhatsApp experimental (Baileys, NO integrado en develop).
+# Sesiones privadas y configuración local con datos del negocio: nunca subir.
+reset/whatsapp/.sesion-wa/
+reset/whatsapp/config-tienda.json
