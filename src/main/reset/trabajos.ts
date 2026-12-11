@@ -235,6 +235,15 @@ function ipDe(req: IncomingMessage): string {
   return local && typeof cf === 'string' && cf ? cf : directa;
 }
 
+/** True when the request is for the public hostname (RESET_HOST_PUBLICO).
+ *  Compares the Host header without its port, case-insensitively. An empty or
+ *  missing public host never matches. Shared with the WebSocket upgrade so the
+ *  admin console is refused on that host before the token is even checked. */
+export function pideHostPublico(req: IncomingMessage, hostPublico: string | undefined): boolean {
+  const publico = hostPublico?.trim().toLowerCase() || '';
+  return publico !== '' && String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '') === publico;
+}
+
 export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessage, res: ServerResponse) => boolean {
   const ahora = o.ahora ?? (() => Date.now());
   const maxActivos = o.maxActivos ?? 2;
@@ -524,9 +533,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     app(req, res, ruta === '/app' ? [] : segs);
   };
 
-  const hostPublico = o.hostPublico?.trim().toLowerCase() || '';
-  const esHostPublico = (req: IncomingMessage): boolean =>
-    hostPublico !== '' && String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '') === hostPublico;
+  const esHostPublico = (req: IncomingMessage): boolean => pideHostPublico(req, o.hostPublico);
 
   return (req, res) => {
     const crudo = (req.url ?? '/').split('?')[0];

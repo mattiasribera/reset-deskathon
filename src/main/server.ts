@@ -41,7 +41,7 @@ import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
-import { crearManejadorTrabajos } from './reset/trabajos';
+import { crearManejadorTrabajos, pideHostPublico } from './reset/trabajos';
 import { ProcessManager, identityCwd, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
@@ -1232,7 +1232,9 @@ export async function startWebServer(opts?: {
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
-    if (url.pathname !== WS_PATH) {
+    // The public hostname serves only /app, /api/trabajos and /resultados: the
+    // console's WebSocket is refused there before the token is looked at.
+    if (url.pathname !== WS_PATH || pideHostPublico(req, process.env.RESET_HOST_PUBLICO)) {
       socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;

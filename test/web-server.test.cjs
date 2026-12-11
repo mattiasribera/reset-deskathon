@@ -9,6 +9,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
 const TOKEN = 'smoke-test-token-12345';
+const PUBLIC_HOST = 'reset.publico.test';
 let srv, base, wsUrl, stateDir, harnessHome;
 
 async function http(path, headers = {}) {
@@ -51,6 +52,7 @@ before(async () => {
   process.env.MD_USERDATA = stateDir;
   process.env.HARNESS_HOME = harnessHome;
   process.env.WEB_TOKEN = TOKEN;
+  process.env.RESET_HOST_PUBLICO = PUBLIC_HOST;
   const { startWebServer } = require('../out/web/main/server.js');
   srv = await startWebServer({ port: 0, host: '127.0.0.1' });
   base = `http://127.0.0.1:${srv.port}`;
@@ -85,6 +87,31 @@ test('healthz abierto (Docker HEALTHCHECK)', async () => {
   assert.equal(r.status, 200);
   assert.equal(r.body?.ok, true);
   assert.equal(r.body?.mode, 'web');
+});
+
+test('public hostname: the console WebSocket and /healthz are refused even with a valid token', async () => {
+  const { WebSocket } = require('ws');
+  const status = await new Promise((resolve) => {
+    const ws = new WebSocket(`${wsUrl}?token=${TOKEN}`, { headers: { Host: `${PUBLIC_HOST}:443` } });
+    ws.on('unexpected-response', (_req, res) => resolve(res.statusCode));
+    ws.on('open', () => { ws.close(); resolve(101); });
+    ws.on('error', () => resolve('error'));
+  });
+  assert.equal(status, 404, 'no console on the public host');
+  const health = await new Promise((resolve, reject) => {
+    const req = require('node:http').request(`${base}/healthz`, { headers: { Host: PUBLIC_HOST } }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(health, 404, 'healthz (version, hive state) is not exposed on the public host');
+  const { WebSocket: W2 } = require('ws');
+  const own = await new Promise((resolve) => {
+    const ws = new W2(`${wsUrl}?token=${TOKEN}`);
+    ws.on('open', () => { ws.close(); resolve(101); });
+    ws.on('unexpected-response', (_req, res) => resolve(res.statusCode));
+    ws.on('error', () => resolve('error'));
+  });
+  assert.equal(own, 101, 'other hosts keep the console');
 });
 
 test('pty.list ok + método Electron-only → ERR-W06', async (t) => {
@@ -199,7 +226,7 @@ test('hive.register: registers without a terminal, pins memory.md once, unarchiv
   assert.equal(first.data.id, 'jefe-finanzas');
   assert.equal(first.data.provider, 'opencode');
   const ptys = await wsInvoke(ws, 'pty.list');
-  assert.equal(ptys.data.some((p) => String(p.id ?? p).includes('jefe-finanzas')), false, 'no terminal was opened');
+  if (srv.core.ptyAvailable) assert.equal(ptys.data.some((p) => String(p.id ?? p).includes('jefe-finanzas')), false, 'no terminal was opened');
 
   const mem = join(harnessHome, 'hive', 'agents', 'jefe-finanzas', 'memory.md');
   assert.ok(readFileSync(mem, 'utf8').startsWith(line + '\n'));
