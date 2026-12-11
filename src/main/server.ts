@@ -1,8 +1,8 @@
 import './electronStub';
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { basename, extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -38,6 +38,9 @@ import { DEFAULT_ORG_TRIGGER, type WebhookTrigger } from '../shared/triggers';
 import { INTEGRATION_TEMPLATES } from '../shared/integrations';
 import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
+import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
+import { inboxNudgeText } from '../shared/hiveNudge';
+import { ProcessManager, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -78,7 +81,8 @@ export function matchesPush(channel: string): boolean {
   }
   // La familia hive:* se suscribe en bloque en el renderer (webBridge.ts); p.
   // ej. 'hive:message' que emite hive.send() también viaja por WS.
-  return channel.startsWith('hive:');
+  // reset:slots (BE-005) is pushed by the server's process manager.
+  return channel.startsWith('hive:') || channel.startsWith('reset:');
 }
 
 type Handler = (params: Record<string, unknown>, core: CoreServices, broadcast?: PushEmit) => unknown | Promise<unknown>;
@@ -97,19 +101,299 @@ function needStr(v: unknown): string | null {
 const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf', ':']);
 
 /** Tabla de despacho: cada método WEB_V1_INVOKE → llamada directa al core. */
-function buildHandlers(): Map<string, Handler> {
-  /** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
-   *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
-   *  no restart; it only ever travels in the agent's own env. */
-  const localLlmSpawn = (command: string): { command: string; env: Record<string, string> } | null => {
-    const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
-    if (!llm || !isOpencodeCommand(command)) return null;
-    const cfg = readConfig();
-    const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
-    try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
-    const withModel = withLocalModel(command, llm.model);
-    return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome }) };
+/** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
+ *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
+ *  no restart; it only ever travels in the agent's own env. */
+function localLlmSpawn(command: string): { command: string; env: Record<string, string> } | null {
+  const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
+  if (!llm || !isOpencodeCommand(command)) return null;
+  const cfg = readConfig();
+  const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
+  try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
+  const withModel = withLocalModel(command, llm.model);
+  // The agent's mailbox lives in the hive and its work in the missions root, both
+  // outside its cwd: OpenCode may use them without stopping at a prompt.
+  const hiveRoot = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), 'hive');
+  const externalDirs = [hiveRoot, missionsRoot()];
+  return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome, externalDirs }) };
+}
+
+// ── BE-005: agent process slots ──
+// Every agent terminal of this server holds one of MAX_CONCURRENT_AGENT_PROCESSES
+// slots (src/main/reset/procesos.ts). This section adapts the hive and the PTY
+// manager to the ProcessManager and runs its tick.
+
+interface SlotRuntime {
+  pm: ProcessManager;
+  /** identity → mission folder of its current activation (for eventos.jsonl). */
+  missionOf: Map<string, string>;
+  /** Types the inbox nudge into idle live agents (desktop runs it from index.ts;
+   *  without it a live agent never reads mail that arrives after it booted). */
+  wake: WorkerWakeWatchdog;
+  timer: ReturnType<typeof setInterval>;
+}
+const slotRuntimes = new WeakMap<CoreServices, SlotRuntime>();
+const SLOT_TICK_MS = 1500;
+
+function agentDirOf(core: CoreServices, id: string): string | null {
+  const root = core.hive.root();
+  return root ? join(root, 'agents', id) : null;
+}
+
+function ptyOfAgent(core: CoreServices, id: string): string | undefined {
+  for (const [ptyId, agentId] of core.ptyToAgent) if (agentId === id) return ptyId;
+  return undefined;
+}
+
+/** When the newest unread message in the identity's inbox/ arrived. */
+function newestInboxMail(core: CoreServices, id: string): number | undefined {
+  const dir = agentDirOf(core, id);
+  if (!dir) return undefined;
+  let newest: number | undefined;
+  try {
+    for (const f of readdirSync(join(dir, 'inbox'))) {
+      if (!f.endsWith('.json')) continue;
+      try {
+        const t = statSync(join(dir, 'inbox', f)).mtimeMs;
+        if (newest === undefined || t > newest) newest = t;
+      } catch { /* moved while reading */ }
+    }
+  } catch { return undefined; }
+  return newest;
+}
+
+/** Did the identity post a terminal `act:"done"` after `since`? Same rule as
+ *  workerSignaledDone in index.ts (desktop only): scans outbox and outbox/.sent,
+ *  dates by created_at with the file mtime as fallback, and ignores a done that
+ *  predates this activation. */
+function signaledDoneSince(core: CoreServices, id: string, since: number): boolean {
+  const dir = agentDirOf(core, id);
+  if (!dir) return false;
+  for (const box of [join(dir, 'outbox'), join(dir, 'outbox', '.sent')]) {
+    let files: string[];
+    try { files = readdirSync(box); } catch { continue; }
+    for (const f of files) {
+      if (!f.endsWith('.json')) continue;
+      const fp = join(box, f);
+      try {
+        const msg = JSON.parse(readFileSync(fp, 'utf8')) as { act?: string; created_at?: string };
+        if (msg.act !== 'done') continue;
+        let ts = Date.parse(msg.created_at ?? '');
+        if (!Number.isFinite(ts)) { try { ts = statSync(fp).mtimeMs; } catch { ts = NaN; } }
+        if (Number.isFinite(ts) && ts > since) return true;
+      } catch { /* partial or unreadable */ }
+    }
+  }
+  return false;
+}
+
+function missionsRoot(): string {
+  const cfg = readConfig();
+  return process.env.RESET_MISIONES || join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), 'misiones');
+}
+
+/** (Re)start a registered identity's terminal on its provider's default command.
+ *  Only the ProcessManager calls this, while the identity holds a slot. */
+async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: string): Promise<{ ok: boolean; error?: string }> {
+  if (!core.ptyAvailable || !core.pty) return { ok: false, error: 'node-pty unavailable' };
+  const agent = core.hive.registry().agents[id];
+  if (!agent) return { ok: false, error: `unknown identity ${id}` };
+  const provider = normalizeAgentProvider(agent.provider) ?? 'claude';
+  const requested = providerPreset(provider).defaultCommand;
+  const local = localLlmSpawn(requested);
+  const [bin, ...extraArgs] = (local?.command ?? requested).split(/\s+/);
+  if (!core.pty.isCommandAvailable(bin)) return { ok: false, error: `engine CLI not installed: ${bin}` };
+  const inj = await core.hive.ensureAgent(
+    {
+      id, name: agent.name || id, provider, cwd: agent.cwd, role: agent.role || 'agent',
+      isGod: agent.isGod === true, isAssistant: agent.isAssistant === true, ...departmentFields(agent)
+    },
+    { semanticMemory: core.memory.active(), theme: 'dark' }
+  );
+  const ptyId = `pty-${id}`;
+  // An open terminal for this id was latched by the "process exited" of its last
+  // sleep; this re-arms it for the new process.
+  broadcast(`pty:relaunch:${ptyId}`, undefined);
+  const res = core.pty.spawn(
+    { id: ptyId, cwd: agent.cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
+    null
+  );
+  if (!res.ok) return { ok: false, error: res.error ?? 'spawn failed' };
+  core.ptyToAgent.set(ptyId, id);
+  slotRuntimes.get(core)?.wake.noteSpawn(ptyId);
+  broadcast('hive:agentSpawned', {
+    id, name: agent.name || id, provider, cwd: agent.cwd, role: agent.role,
+    isGod: agent.isGod === true, isAssistant: agent.isAssistant === true, ptyId
+  });
+  return { ok: true };
+}
+
+function tellGod(core: CoreServices, subject: string, body: string): void {
+  try { core.hive.send({ to: 'god', act: 'inform', subject, body }, 'system'); } catch (e) {
+    console.error('[slots] could not mail god:', e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Nudge live agents that sit idle on unread mail, with the same guards and the
+ *  same text as the desktop beat (index.ts runWorkerWakeBeat). Unlike desktop,
+ *  god is a candidate too: the web server has no god heartbeat to re-engage it. */
+function runWakeBeat(core: CoreServices, rt: SlotRuntime): void {
+  const pty = core.pty;
+  if (!pty) return;
+  const facts: WorkerWakeFacts[] = [];
+  for (const { identity } of rt.pm.state().occupants) {
+    const ptyId = ptyOfAgent(core, identity);
+    if (!ptyId) continue;
+    const snap = core.control.snapshot(identity);
+    facts.push({
+      agentId: identity,
+      isGod: false,
+      ptyId,
+      lastOutputAt: pty.lastOutputAt(ptyId) ?? 0,
+      inboxIds: core.hive.inbox(identity).map((m) => m.id).filter(Boolean),
+      autoDeliveryPaused: snap.autoDeliveryPaused,
+      paused: snap.paused,
+      halted: snap.halted
+    });
+  }
+  for (const agentId of rt.wake.decide(facts, Date.now())) {
+    const ptyId = ptyOfAgent(core, agentId);
+    const ids = core.hive.inbox(agentId).map((m) => m.id).filter(Boolean);
+    if (!ptyId || !ids.length) continue;
+    const wrote = pty.write(ptyId, inboxNudgeText(ids));
+    if (!wrote.ok) continue;
+    console.log(`[slots] nudged ${agentId} (${ids.length} unread)`);
+    // Text first, Enter as its own keystroke, like the renderer's submitToPty.
+    setTimeout(() => { try { pty.write(ptyId, '\r'); } catch { /* gone */ } }, 140);
+  }
+}
+
+function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOptions): SlotRuntime | null {
+  if (!core.hive.enabled() || !core.ptyAvailable || !core.pty) return null;
+  const pty = core.pty;
+  const missionOf = new Map<string, string>();
+  const pm = new ProcessManager({
+    now: () => Date.now(),
+    identities: () => Object.entries(core.hive.registry().agents)
+      .filter(([, a]) => !a.isAssistant)
+      .map(([id, a]) => ({ id, role: roleOf({ id, isGod: a.isGod, isDirector: a.isDirector }) })),
+    mailAt: (id) => newestInboxMail(core, id),
+    signaledDone: (id, since) => signaledDoneSince(core, id, since),
+    idleMs: (id) => {
+      const ptyId = ptyOfAgent(core, id);
+      return ptyId ? pty.idleFor(ptyId) : undefined;
+    },
+    launch: (id) => launchIdentity(core, broadcast, id),
+    kill: (id) => {
+      const ptyId = ptyOfAgent(core, id);
+      if (!ptyId) return;
+      // kill() sweeps the whole process group (ensureKilled) and suppresses the
+      // natural-exit handler, so the identity sleeps instead of being archived.
+      pty.kill(ptyId);
+      core.ptyToAgent.delete(ptyId);
+      slotRuntimes.get(core)?.wake.forget(id, ptyId);
+      broadcast(`pty:exit:${ptyId}`, { exitCode: 0, signal: 0 });
+    },
+    tellGod: (subject, body) => tellGod(core, subject, body),
+    emit: (state, change) => {
+      broadcast('reset:slots', { ...state, change });
+      try {
+        if (change.kind === 'taken') {
+          const bodies = core.hive.inbox(change.identity).map((m) => m.body ?? '') // inbox/ holds only unread mail;
+          const dir = missionFromMail(bodies, missionsRoot());
+          if (dir) missionOf.set(change.identity, dir);
+        }
+        const dir = missionOf.get(change.identity);
+        if (change.kind !== 'taken') missionOf.delete(change.identity);
+        const line = slotEvent(change, new Date());
+        if (dir && line && existsSync(dir)) appendFileSync(join(dir, 'eventos.jsonl'), `${JSON.stringify(line)}\n`, 'utf8');
+      } catch (e) {
+        console.error('[slots] mission event failed:', e instanceof Error ? e.message : String(e));
+      }
+      const who = `${change.identity} (${change.role})`;
+      if (change.kind === 'launch-failed') console.error(`[slots] ${who} could not start in slot ${change.slot}: ${change.error}`);
+      else console.log(`[slots] ${who} ${change.kind === 'taken' ? 'took' : `released (${change.reason})`} slot ${change.slot} — ${state.used}/${state.max}`);
+    }
+  }, options);
+  let intakeRunning = false;
+  const timer = setInterval(() => {
+    if (intakeRunning) return;
+    intakeRunning = true;
+    void intakeSpawnRequests(core)
+      .then(() => pm.tick())
+      .then(() => runWakeBeat(core, rt))
+      .catch((e) => console.error('[slots] tick failed:', e instanceof Error ? e.message : String(e)))
+      .finally(() => { intakeRunning = false; });
+  }, SLOT_TICK_MS);
+  timer.unref?.();
+  console.log(`[slots] up to ${options.max} agent processes (idle ${options.idleMs / 1000}s, cap ${options.activationCapMs / 60_000} min)`);
+  const rt: SlotRuntime = { pm, missionOf, timer, wake: new WorkerWakeWatchdog() };
+  slotRuntimes.set(core, rt);
+  return rt;
+}
+
+/** god's spawn-requests/*.json queue: each request registers an identity and mails
+ *  it the objective; the ProcessManager starts it when a slot is free. Off unless
+ *  config.orchestratorMaySpawn (a spend decision the operator opts into); a request
+ *  left while it is off waits in the queue. */
+async function intakeSpawnRequests(core: CoreServices): Promise<void> {
+  if (!readConfig().orchestratorMaySpawn) return;
+  const root = core.hive.root();
+  if (!root) return;
+  const dir = join(root, 'spawn-requests');
+  let files: string[];
+  try { files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort(); } catch { return; }
+  const archive = (fp: string, sub: '.done' | '.failed'): void => {
+    try {
+      mkdirSync(join(dir, sub), { recursive: true });
+      renameSync(fp, join(dir, sub, basename(fp)));
+    } catch {
+      try { unlinkSync(fp); } catch { /* a poison file must not loop forever */ }
+    }
   };
+  for (const f of files) {
+    const fp = join(dir, f);
+    let raw: string;
+    try { raw = readFileSync(fp, 'utf8'); } catch { continue; }
+    const req = parseSpawnRequest(raw, f);
+    const fail = (reason: string): void => {
+      tellGod(core, `[worker spawn rejected] ${reason}`, `Spawn-request ${f} rejected: ${reason}.`);
+      archive(fp, '.failed');
+    };
+    if ('error' in req) { fail(req.error); continue; }
+    const cwd = expandTilde(req.cwd);
+    if (!existsSync(cwd)) { fail(`"cwd" not found (${cwd})`); continue; }
+    const provider = normalizeAgentProvider(req.provider)
+      ?? (isOpencodeCommand(readConfig().defaultCommand ?? '') ? 'opencode' : 'claude');
+    try {
+      if (!core.hive.registry().agents[req.id]) {
+        await core.hive.ensureAgent(
+          {
+            id: req.id, name: req.name ?? req.id, provider, cwd, role: 'agent',
+            ...departmentFields({ departmentId: req.departmentId, isDirector: req.isDirector })
+          },
+          { semanticMemory: core.memory.active(), theme: 'dark' }
+        );
+      }
+      core.hive.send({ to: req.id, conversation: `spawn-${req.id}`, act: 'request', subject: req.name ?? req.id, body: req.objective }, 'god');
+      archive(fp, '.done');
+    } catch (e) {
+      fail(`could not register ${req.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}
+
+/** An agent terminal opened from the UI takes a slot first. With none free the
+ *  identity is queued and the spawn is refused, so the cap holds. */
+function takeSlotOrQueue(core: CoreServices, id: string, role: ReturnType<typeof roleOf>): void {
+  const rt = slotRuntimes.get(core);
+  if (!rt || rt.pm.acquireSlot(id, role) !== null) return;
+  rt.pm.request(id, role);
+  const st = rt.pm.state();
+  throw httpErr('ERR-W05', `No free agent slot (${st.used}/${st.max} in use); ${id} is queued and starts when one frees up`, 503);
+}
+
+function buildHandlers(): Map<string, Handler> {
   const h = new Map<string, Handler>();
   // ── PTY ──
   h.set('pty.spawn', async (p, core, broadcast) => {
@@ -150,6 +434,7 @@ function buildHandlers(): Map<string, Handler> {
       full.args = [...((full.args as string[] | undefined) ?? []), ...inj.args];
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...inj.env };
       seedPrompt = inj.seedPrompt ?? null;
+      takeSlotOrQueue(core, agentId, roleOf({ id: agentId, isGod: meta.isGod === true, isDirector: meta.isDirector === true }));
     }
     const local = localLlmSpawn(full.command as string);
     if (local) {
@@ -157,8 +442,10 @@ function buildHandlers(): Map<string, Handler> {
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
     }
     const res = core.pty.spawn(full as never, null);
+    if (!res.ok && meta && typeof meta === 'object') slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
     if (meta && typeof meta === 'object') {
       core.ptyToAgent.set(id, agentId);
+      slotRuntimes.get(core)?.wake.noteSpawn(id);
       broadcast?.('hive:agentSpawned', {
         id: agentId,
         name: typeof meta.name === 'string' && meta.name ? meta.name : agentId,
@@ -199,6 +486,7 @@ function buildHandlers(): Map<string, Handler> {
     const r = core.pty.kill(id);
     const agentId = core.ptyToAgent.get(id) ?? id;
     core.ptyToAgent.delete(id);
+    slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
     try { core.hive.setArchived(agentId, true); } catch { /* PTY cruda: no-op */ }
     broadcast?.('hive:agentArchived', { id: agentId });
     return r;
@@ -254,12 +542,24 @@ function buildHandlers(): Map<string, Handler> {
       { id, name, provider, cwd, role: typeof a.role === 'string' && a.role ? a.role : 'agent', ...departmentFields(a) },
       { semanticMemory: core.memory.active(), theme: 'dark' }
     );
+    const role = roleOf({ id, isDirector: a.isDirector === true });
+    const rt = slotRuntimes.get(core);
+    if (rt && rt.pm.acquireSlot(id, role) === null) {
+      // No free slot: the identity is registered and starts when one frees up.
+      rt.pm.request(id, role);
+      const st = rt.pm.state();
+      return { ok: true, queued: true, ptyId, agentId: id, seedPrompt: null, slots: { used: st.used, max: st.max } };
+    }
     const res = core.pty.spawn(
       { id: ptyId, cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
       null
     );
-    if (!res.ok) throw httpErr('ERR-W05', res.error ?? 'spawn failed', 500);
+    if (!res.ok) {
+      rt?.pm.releaseSlot(id, 'manual');
+      throw httpErr('ERR-W05', res.error ?? 'spawn failed', 500);
+    }
     core.ptyToAgent.set(ptyId, id);
+    rt?.wake.noteSpawn(ptyId);
     const reg = core.hive.registry().agents[id];
     broadcast?.('hive:agentSpawned', {
       id,
@@ -708,6 +1008,8 @@ export async function startWebServer(opts?: {
     throw new Error('WEB_TOKEN is required (refusing to serve unauthenticated)');
   }
   if (opts?.token) process.env.WEB_TOKEN = opts.token;
+  // Refuse to start with an invalid MAX_CONCURRENT_AGENT_PROCESSES (BE-005).
+  const slotOptions = readSlotOptions(process.env);
 
   const sockets = new Set<WebSocket>();
   const broadcast: PushEmit = (channel, payload) => {
@@ -723,6 +1025,7 @@ export async function startWebServer(opts?: {
 
   const core = createCore(broadcast);
   startCore(core);
+  const slots = startSlots(core, broadcast, slotOptions);
   // missions.save avisa como en Electron (syncMissions → send('missions:updated')).
   const rawBroadcast = broadcast;
 
@@ -891,6 +1194,7 @@ export async function startWebServer(opts?: {
     }
     sockets.clear();
     try { slackServer?.stop(); } catch { /* noop */ }
+    if (slots) clearInterval(slots.timer);
     core.stop();
     await new Promise<void>((r) => server.close(() => r()));
   };

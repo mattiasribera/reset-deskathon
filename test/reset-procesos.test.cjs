@@ -1,0 +1,324 @@
+'use strict';
+
+/** BE-005: the web server never runs more than MAX_CONCURRENT_AGENT_PROCESSES
+ *  agent terminals. Identities (god, department heads, specialists) sleep when
+ *  idle and are relaunched when mail arrives and a slot is free. The hive and the
+ *  PTY manager are fakes here; spec: planificacion_completa/08_runtime/OCHO_SLOTS.md. */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const loadTs = require('./load-ts.cjs');
+
+const {
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf
+} = loadTs('src/main/reset/procesos.ts');
+
+/** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
+ *  terminals (id → last output time); `done` = ids that posted act:"done". */
+function fakeWorld(ids, { max = 8, idleS = 45, capMin = 15 } = {}) {
+  const w = {
+    now: 1_000_000,
+    identities: ids.map(([id, role]) => ({ id, role })),
+    mail: new Map(), // id → when its newest unread message arrived
+    done: new Map(),
+    procs: new Map(),
+    launches: [],
+    kills: [],
+    godMail: [],
+    changes: [],
+    peak: 0,
+    failLaunch: new Set()
+  };
+  w.pm = new ProcessManager({
+    now: () => w.now,
+    identities: () => w.identities,
+    mailAt: (id) => w.mail.get(id),
+    signaledDone: (id, since) => (w.done.get(id) ?? -1) > since,
+    idleMs: (id) => (w.procs.has(id) ? w.now - w.procs.get(id) : undefined),
+    launch: async (id) => {
+      if (w.failLaunch.has(id)) return { ok: false, error: 'boom' };
+      w.launches.push(id);
+      w.procs.set(id, w.now);
+      w.peak = Math.max(w.peak, w.procs.size);
+      return { ok: true };
+    },
+    kill: (id) => { w.kills.push(id); w.procs.delete(id); },
+    tellGod: (subject, body) => w.godMail.push({ subject, body }),
+    emit: (state, change) => w.changes.push({ state, change })
+  }, { max, idleMs: idleS * 1000, activationCapMs: capMin * 60_000 });
+  return w;
+}
+
+const nine = [
+  ['god', 'god'],
+  ['jefe-mercado', 'jefe'], ['jefe-finanzas', 'jefe'], ['jefe-creatividad', 'jefe'], ['jefe-tecnologia', 'jefe'],
+  ['investigador-mercado', 'especialista'], ['especialista-precios', 'especialista'],
+  ['productor-audiovisual', 'especialista'], ['generador-landing', 'especialista']
+];
+
+test('with 8 slots taken, the ninth waits and gets in when one frees up', async () => {
+  const w = fakeWorld(nine);
+  for (const [id] of nine) w.mail.set(id, w.now);
+  await w.pm.tick();
+  assert.equal(w.procs.size, 8);
+  assert.equal(w.pm.state().used, 8);
+  const waiting = nine.map(([id]) => id).find((id) => !w.procs.has(id));
+  assert.deepEqual(w.pm.queued(), [waiting]);
+
+  // One agent finishes: inbox drained and quiet for longer than 45 s.
+  const first = w.launches[0];
+  w.mail.delete(first);
+  w.now += 46_000;
+  for (const id of w.procs.keys()) if (id !== first) w.procs.set(id, w.now); // the rest keep working
+  await w.pm.tick();
+  assert.ok(w.kills.includes(first));
+  assert.ok(w.procs.has(waiting), 'the ninth got the freed slot');
+  assert.equal(w.peak, 8, 'never more than 8 live terminals');
+});
+
+test('a slot is never granted above the maximum, and slot numbers stay in 1..max', () => {
+  const w = fakeWorld(nine, { max: 2 });
+  assert.equal(w.pm.acquireSlot('jefe-mercado', 'jefe'), 1);
+  assert.equal(w.pm.acquireSlot('jefe-finanzas', 'jefe'), 2);
+  assert.equal(w.pm.acquireSlot('jefe-creatividad', 'jefe'), null);
+  w.pm.releaseSlot('jefe-mercado');
+  assert.equal(w.pm.acquireSlot('jefe-creatividad', 'jefe'), 1);
+});
+
+test('a head that delegates frees its slot and comes back with the result', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-finanzas', w.now);
+  await w.pm.tick();
+  assert.ok(w.procs.has('jefe-finanzas'));
+
+  // It delegated (mail sent, own inbox drained) and went quiet.
+  w.mail.delete('jefe-finanzas');
+  w.now += 46_000;
+  await w.pm.tick();
+  assert.ok(!w.procs.has('jefe-finanzas'), 'released while waiting');
+  assert.equal(w.pm.state().used, 0);
+
+  // The specialist's result lands in its inbox → relaunched.
+  w.mail.set('jefe-finanzas', w.now);
+  await w.pm.tick();
+  assert.ok(w.procs.has('jefe-finanzas'));
+  assert.deepEqual(w.launches, ['jefe-finanzas', 'jefe-finanzas']);
+});
+
+test('a quiet agent with mail still unread keeps its slot unless it signaled done', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-mercado', w.now);
+  await w.pm.tick();
+  w.now += 46_000;
+  await w.pm.tick();
+  assert.ok(w.procs.has('jefe-mercado'), 'unread mail and no done → keeps working');
+
+  w.done.set('jefe-mercado', w.now);
+  w.now += 1;
+  await w.pm.tick();
+  assert.ok(!w.procs.has('jefe-mercado'), 'done + quiet → released');
+});
+
+test('god gets the reserved slot: the last free slot is held while god has mail and sleeps', async () => {
+  const w = fakeWorld(nine, { max: 3 });
+  w.mail.set('god', w.now);
+  assert.equal(w.pm.acquireSlot('jefe-mercado', 'jefe'), 1);
+  assert.equal(w.pm.acquireSlot('jefe-finanzas', 'jefe'), 2);
+  assert.equal(w.pm.acquireSlot('investigador-mercado', 'especialista'), null, 'last slot held for god');
+  assert.equal(w.pm.acquireSlot('god', 'god'), 3);
+
+  // Without pending god mail there is no reservation.
+  const v = fakeWorld(nine, { max: 3 });
+  v.pm.acquireSlot('jefe-mercado', 'jefe');
+  v.pm.acquireSlot('jefe-finanzas', 'jefe');
+  assert.equal(v.pm.acquireSlot('investigador-mercado', 'especialista'), 3);
+});
+
+test('queue order: god, then heads, then specialists; waiting 2 minutes raises one level', async () => {
+  const w = fakeWorld(nine, { max: 1 });
+  w.mail.set('investigador-mercado', w.now);
+  w.mail.set('jefe-mercado', w.now);
+  w.mail.set('god', w.now);
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['god']);
+  assert.deepEqual(w.pm.queued(), ['jefe-mercado', 'investigador-mercado']);
+
+  // The specialist has waited 2 min; a head that just arrived does not jump it.
+  const v = fakeWorld(nine, { max: 1 });
+  v.mail.set('generador-landing', v.now);
+  v.mail.set('jefe-tecnologia', v.now);
+  v.pm.acquireSlot('jefe-creatividad', 'jefe'); // occupy the only slot
+  v.procs.set('jefe-creatividad', v.now);
+  v.mail.set('jefe-creatividad', v.now);
+  await v.pm.tick();
+  v.now += 121_000;
+  v.mail.set('jefe-finanzas', v.now);
+  v.procs.set('jefe-creatividad', v.now);
+  await v.pm.tick();
+  assert.equal(v.pm.queued()[0], 'jefe-tecnologia', 'older head first');
+  assert.ok(v.pm.queued().indexOf('generador-landing') < v.pm.queued().indexOf('jefe-finanzas'),
+    'an aged specialist goes before a head that just arrived');
+});
+
+test('an activation over its time cap is killed and god is told', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('productor-audiovisual', w.now);
+  await w.pm.tick();
+  w.now += 15 * 60_000 + 1;
+  w.procs.set('productor-audiovisual', w.now); // still printing: not idle
+  await w.pm.tick();
+  assert.ok(w.kills.includes('productor-audiovisual'));
+  assert.equal(w.pm.state().used, 0);
+  assert.equal(w.godMail.length, 1);
+  assert.match(w.godMail[0].subject, /^\[agente detenido: tiempo\] productor-audiovisual$/);
+  const ev = w.changes.find((c) => c.change.kind === 'released');
+  assert.equal(ev.change.reason, 'timeout');
+});
+
+test('a terminal that exits by itself frees its slot', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-tecnologia', w.now);
+  await w.pm.tick();
+  w.procs.delete('jefe-tecnologia'); // the CLI exited on its own
+  w.mail.delete('jefe-tecnologia');
+  await w.pm.tick();
+  assert.equal(w.pm.state().used, 0);
+  assert.deepEqual(w.kills, []);
+});
+
+test('after a restart everyone is asleep and those with mail go back to the queue', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('god', w.now);
+  w.mail.set('jefe-mercado', w.now);
+  // A fresh manager (server restart): nothing is running yet.
+  assert.equal(w.pm.state().used, 0);
+  await w.pm.tick();
+  assert.deepEqual(w.launches.sort(), ['god', 'jefe-mercado']);
+  assert.equal(w.pm.state().used, 2);
+});
+
+test('the same request twice does not launch two processes', async () => {
+  const w = fakeWorld(nine);
+  w.pm.request('jefe-mercado', 'jefe');
+  w.pm.request('jefe-mercado', 'jefe');
+  w.mail.set('jefe-mercado', w.now);
+  await w.pm.tick();
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['jefe-mercado']);
+  assert.equal(w.pm.acquireSlot('jefe-mercado', 'jefe'), w.pm.slotOf('jefe-mercado'), 'same slot, no second one');
+  assert.equal(w.pm.state().used, 1);
+});
+
+test('a failed launch frees the slot and is not retried every tick', async () => {
+  const w = fakeWorld(nine);
+  w.failLaunch.add('jefe-mercado');
+  w.mail.set('jefe-mercado', w.now);
+  await w.pm.tick();
+  await w.pm.tick();
+  assert.equal(w.pm.state().used, 0);
+  const tries = w.changes.filter((c) => c.change.kind === 'launch-failed').length;
+  assert.equal(tries, 1);
+});
+
+test('every slot change is emitted with identity, role and slot', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('especialista-precios', w.now);
+  await w.pm.tick();
+  const taken = w.changes.find((c) => c.change.kind === 'taken');
+  assert.deepEqual(
+    { identity: taken.change.identity, role: taken.change.role, slot: taken.change.slot },
+    { identity: 'especialista-precios', role: 'especialista', slot: 1 }
+  );
+  assert.equal(taken.state.used, 1);
+  assert.equal(taken.state.max, 8);
+  assert.equal(taken.state.occupants[0].identity, 'especialista-precios');
+  assert.match(taken.state.occupants[0].since, /^\d{4}-\d\d-\d\dT/);
+});
+
+test('slot settings come from env; the server refuses a maximum outside 1..16', () => {
+  assert.deepEqual(readSlotOptions({}), { max: 8, idleMs: 45_000, activationCapMs: 15 * 60_000 });
+  assert.deepEqual(
+    readSlotOptions({ MAX_CONCURRENT_AGENT_PROCESSES: '4', RESET_IDLE_SEGUNDOS: '10', RESET_TIMEOUT_ACTIVACION_MIN: '2' }),
+    { max: 4, idleMs: 10_000, activationCapMs: 120_000 }
+  );
+  for (const bad of ['0', '17', 'ocho', '2.5']) {
+    assert.throws(() => readSlotOptions({ MAX_CONCURRENT_AGENT_PROCESSES: bad }), /MAX_CONCURRENT_AGENT_PROCESSES/);
+  }
+});
+
+test('role of an identity: contract ids, then god flag, then director flag', () => {
+  assert.equal(roleOf({ id: 'jefe-mercado' }), 'jefe');
+  assert.equal(roleOf({ id: 'investigador-mercado' }), 'especialista');
+  assert.equal(roleOf({ id: 'ceo', isGod: true }), 'god');
+  assert.equal(roleOf({ id: 'cfo', isDirector: true }), 'jefe');
+  assert.equal(roleOf({ id: 'analista' }), 'especialista');
+});
+
+test('spawn requests: an objective and a cwd are required; the id is sanitized', () => {
+  assert.deepEqual(parseSpawnRequest('{"objective":"  "}', 'a.json'), { error: 'missing "objective"' });
+  assert.deepEqual(parseSpawnRequest('{"objective":"x"}', 'a.json'), { error: 'missing "cwd"' });
+  assert.deepEqual(parseSpawnRequest('nope', 'a.json'), { error: 'unparseable request' });
+  const ok = parseSpawnRequest('{"id":"jefe de mercado!","objective":"Investiga","cwd":"/tmp","departmentId":"finanzas","isDirector":true}', 'r1.json');
+  assert.equal(ok.id, 'jefe-de-mercado-');
+  assert.equal(ok.objective, 'Investiga');
+  assert.equal(ok.departmentId, 'finanzas');
+  assert.equal(ok.isDirector, true);
+  assert.equal(parseSpawnRequest('{"objective":"x","cwd":"/tmp"}', 'from-file.json').id, 'from-file');
+});
+
+test('mission of an activation: the trb_ folder named in its mail, inside the missions root', () => {
+  const root = '/srv/misiones';
+  assert.equal(missionFromMail(['Trabaja en /srv/misiones/trb_k3j9x0a1b2 por favor'], root), '/srv/misiones/trb_k3j9x0a1b2');
+  assert.equal(missionFromMail(['nada que ver'], root), null);
+  assert.equal(missionFromMail(['/otra/trb_k3j9x0a1b2'], root), null, 'outside the root is ignored');
+});
+
+test('mission event line: §4 fields plus identidad, rol and slot (§10)', () => {
+  const at = new Date('2026-12-11T14:02:10Z');
+  assert.deepEqual(slotEvent({ kind: 'taken', identity: 'especialista-precios', role: 'especialista', slot: 3 }, at), {
+    agente: 'finanzas', identidad: 'especialista-precios', rol: 'especialista', slot: 3,
+    estado: 'trabajando', mensaje: 'Tomó el slot 3', ts: '2026-12-11T14:02:10.000Z', artefacto: null
+  });
+  assert.equal(slotEvent({ kind: 'released', identity: 'god', role: 'god', slot: 1, reason: 'done' }, at).estado, 'listo');
+  assert.equal(slotEvent({ kind: 'released', identity: 'god', role: 'god', slot: 1, reason: 'timeout' }, at).estado, 'error');
+  assert.equal(slotEvent({ kind: 'taken', identity: 'cfo-propio', role: 'jefe', slot: 2 }, at), null,
+    'identities outside the contract write no mission event');
+});
+
+test('killing an agent with a child process leaves no orphans', { skip: process.platform === 'win32' }, async () => {
+  const { ensureKilled } = loadTs('src/main/procKill.ts');
+  // Same sequence as ptyManager.kill: a polite SIGHUP to the leader, then
+  // ensureKilled sweeps the group after its grace period.
+  const parent = spawn('bash', ['-c', 'trap "" HUP; sleep 300 & echo $!; wait'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const childPid = Number(await new Promise((res) => parent.stdout.once('data', (d) => res(String(d).trim()))));
+  process.kill(parent.pid, 'SIGHUP');
+  ensureKilled(parent.pid, 100);
+  await new Promise((r) => setTimeout(r, 600));
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  assert.equal(alive(childPid), false, 'child sleep is gone');
+  assert.equal(alive(parent.pid), false, 'parent is gone');
+});
+
+test('contract identities match IDENTIDADES in reset/contratos/esquemas.mjs', async () => {
+  const { CONTRACT_IDENTITIES } = loadTs('src/main/reset/procesos.ts');
+  const { IDENTIDADES } = await import('../reset/contratos/esquemas.mjs');
+  const theirs = Object.fromEntries(Object.entries(IDENTIDADES).map(([id, v]) => [id, { role: v.rol, agente: v.agente }]));
+  assert.deepEqual({ ...CONTRACT_IDENTITIES }, theirs);
+});
+
+test('an agent that signaled done sleeps and only newer mail wakes it again', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-mercado', w.now);
+  await w.pm.tick();
+  w.now += 46_000;
+  w.done.set('jefe-mercado', w.now);
+  w.now += 1;
+  await w.pm.tick();
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['jefe-mercado'], 'old unread mail does not relaunch it');
+  w.now += 5_000;
+  w.mail.set('jefe-mercado', w.now);
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['jefe-mercado', 'jefe-mercado'], 'new mail does');
+});

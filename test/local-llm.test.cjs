@@ -67,3 +67,14 @@ test('opencode env: the model named in the command is registered; no auto mode â
   assert.equal('LOCAL_LLM_API_KEY' in env, false);
   assert.equal('apiKey' in cfg.provider.local.options, false);
 });
+
+test('opencode env: the hive mailbox and missions folders are reachable without a prompt, nothing else', () => {
+  const llm = { baseUrl: 'http://x/api', model: 'm', apiKey: '' };
+  const env = opencodeLocalEnv(llm, { command: 'opencode', autoMode: false, configHome: '/c', externalDirs: ['/h/hive', '/h/misiones/'] });
+  const cfg = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+  assert.deepEqual(cfg.permission, { external_directory: { '/h/hive/**': 'allow', '/h/misiones/**': 'allow' } });
+  const auto = JSON.parse(opencodeLocalEnv(llm, { command: 'opencode', autoMode: true, configHome: '/c', externalDirs: ['/h/hive'] }).OPENCODE_CONFIG_CONTENT);
+  assert.deepEqual(auto.permission, { edit: 'allow', bash: 'allow', webfetch: 'allow', external_directory: { '/h/hive/**': 'allow' } });
+  const none = JSON.parse(opencodeLocalEnv(llm, { command: 'opencode', autoMode: false, configHome: '/c' }).OPENCODE_CONFIG_CONTENT);
+  assert.equal(none.permission, undefined);
+});
