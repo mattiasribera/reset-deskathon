@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, activateCompanyMemory, companyOfMission, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -276,6 +276,9 @@ async function startJobGate(
       const godId = core.hive.registry().godId ?? 'god';
       const godDir = agentDirOf(core, godId);
       if (!godDir || !existsSync(join(godDir, 'inbox'))) throw new Error('GOD is not registered in the hive');
+      // BE-009: GOD never sleeps, so it changes company here, between missions.
+      // A failure stops the mission instead of mixing two companies' memory.
+      enterCompanyMemory(godDir, ruta);
       core.hive.send({
         to: 'god',
         act: 'request',
@@ -422,7 +425,7 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
           if (dir) missionOf.set(change.identity, dir);
           // BE-009: the identity sees only this company's memory (before launch).
           const agentDir = agentDirOf(core, change.identity);
-          if (agentDir) activateCompanyMemory(agentDir, companyOfMission(dir));
+          if (agentDir) enterCompanyMemory(agentDir, dir);
         }
         if (change.kind === 'released') {
           const agentDir = agentDirOf(core, change.identity);

@@ -495,7 +495,7 @@ export function slotEvent(change: SlotChange, at: Date): Record<string, unknown>
 // more, two missions could share an identity: that needs one folder per
 // company (after the hackathon).
 
-const COMPANY_TAG = /^<!-- empresa: ([A-Za-z0-9_-]+) -->\n?/;
+const COMPANY_TAG = /^<!-- empresa: ([A-Za-z0-9][A-Za-z0-9_-]{0,63}) -->\n?/;
 // cargar-organizacion pins this as the first line (reset/agentes/README.md):
 // it is the identity's own, so it stays first for every company.
 const POINTER = /^Mis instrucciones: [^\n]*\n+/;
@@ -543,21 +543,51 @@ function splitMemory(text: string): { pointer: string; company: string | null; b
 export function activateCompanyMemory(agentDir: string, empresaId: string | null): void {
   if (empresaId === null) return;
   if (!SAFE_COMPANY.test(empresaId)) throw new Error(`invalid empresa_id "${empresaId}"`);
-  const memory = join(agentDir, 'memory.md');
-  const current = splitMemory(readText(memory));
-  if (current.company && current.company !== empresaId) {
-    writeAtomic(join(agentDir, 'memorias', `${current.company}.md`), current.body);
-  } else if (!current.company && /^\s*-\s|\n##\s/m.test(current.body)) {
-    // A memory from before this change may hold any client's data: keep it
-    // aside for the team, never show it to a company.
-    const aside = join(agentDir, 'memorias', '_sin-empresa.md');
-    writeAtomic(aside, readText(aside) + current.body);
-  }
+  const current = fileAwayMemory(agentDir, empresaId);
   const own = current.company === empresaId ? current.body : readText(join(agentDir, 'memorias', `${empresaId}.md`));
+  writeMemory(agentDir, current.pointer, empresaId, own);
+}
+
+/** True when the text is only the hive's empty memory template. */
+function isEmptyTemplate(body: string): boolean {
+  return body.split('\n').every((l) => !l.trim() || /^#\s*Memory\b/.test(l) || /^_Append durable facts.*_\s*$/.test(l.trim()));
+}
+
+/** Save the memory now loaded before it is replaced: to its company when it is
+ *  tagged (unless it stays with that company), otherwise aside, so nothing is
+ *  ever lost and an untagged memory is never shown to a company. */
+function fileAwayMemory(agentDir: string, keepFor: string | null): ReturnType<typeof splitMemory> {
+  const current = splitMemory(readText(join(agentDir, 'memory.md')));
+  if (current.company && current.company !== keepFor) {
+    writeAtomic(join(agentDir, 'memorias', `${current.company}.md`), current.body);
+  } else if (!current.company && !isEmptyTemplate(current.body)) {
+    const aside = join(agentDir, 'memorias', '_sin-empresa.md');
+    const before = readText(aside);
+    writeAtomic(aside, before + (before && !before.endsWith('\n') ? '\n' : '') + current.body);
+  }
+  return current;
+}
+
+function writeMemory(agentDir: string, pointer: string, empresaId: string | null, body: string): void {
   const lessons = readText(join(agentDir, 'lecciones.md')).trim();
   const lessonsBlock = lessons ? `${LESSONS_START}\n${lessons}\n${LESSONS_END}\n\n` : '';
-  const head = current.pointer ? `${current.pointer}\n` : '';
-  writeAtomic(memory, `${head}<!-- empresa: ${empresaId} -->\n${lessonsBlock}${own || '# Memory\n'}`);
+  const head = pointer ? `${pointer}\n` : '';
+  const tag = empresaId ? `<!-- empresa: ${empresaId} -->\n` : '';
+  writeAtomic(join(agentDir, 'memory.md'), `${head}${tag}${lessonsBlock}${body || '# Memory\n'}`);
+}
+
+/** Before an identity works on a mission (at launch, or for GOD, which never
+ *  sleeps, when the gate hands it a new mission). No mission: memory.md stays
+ *  as it is. A mission whose company cannot be read, or a failed swap, fails
+ *  closed: the loaded memory is saved and the identity starts with an empty one. */
+export function enterCompanyMemory(agentDir: string, missionDir: string | null): void {
+  if (!missionDir) return;
+  const empresaId = companyOfMission(missionDir);
+  if (empresaId) {
+    try { activateCompanyMemory(agentDir, empresaId); return; } catch { /* fail closed below */ }
+  }
+  const current = fileAwayMemory(agentDir, null);
+  writeMemory(agentDir, current.pointer, null, '');
 }
 
 /** When an identity sleeps: save memory.md as its company's memory. */
