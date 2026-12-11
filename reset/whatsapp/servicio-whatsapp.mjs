@@ -7,12 +7,30 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeWASocket, useMultiFileAuthState, DisconnectReason, isJidBroadcast } from '@whiskeysockets/baileys';
+import {
+  makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  isJidBroadcast,
+  fetchLatestBaileysVersion,
+  Browsers
+} from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SESION_DIR = path.join(__dirname, '.sesion-wa');
 const CONFIG_FILE = path.join(__dirname, 'config-tienda.json');
+const noop = () => {};
+const loggerSilencioso = {
+  level: 'silent',
+  trace: noop,
+  debug: noop,
+  info: noop,
+  warn: noop,
+  error: console.error,
+  fatal: console.error,
+  child: () => loggerSilencioso
+};
 
 export const ESTADOS = {
   DESCONECTADO: 'desconectado',
@@ -29,6 +47,10 @@ class ServicioWhatsApp {
     this.numeroConectado = null;
     this.config = this.cargarConfig();
     this.listeners = new Set();
+    this.error = null;
+    this.connectionFailureAttempts = 0;
+    this.hasPreviousSession = false;
+    this.connectionCycleStarted = false;
   }
 
   cargarConfig() {
@@ -68,31 +90,46 @@ class ServicioWhatsApp {
       estado: this.estado,
       qrDataUrl: this.qrDataUrl,
       numero: this.numeroConectado,
-      config: this.config
+      config: this.config,
+      error: this.error
     };
   }
 
   async iniciar() {
     if (this.socket) return this.obtenerEstadoPublico();
 
+    this.error = null;
     this.estado = ESTADOS.ESPERANDO_QR;
     this.notificarCambio();
 
     try {
       await fs.mkdir(SESION_DIR, { recursive: true });
+      if (!this.connectionCycleStarted) {
+        this.connectionFailureAttempts = 0;
+        try {
+          await fs.access(path.join(SESION_DIR, 'creds.json'));
+          this.hasPreviousSession = true;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          this.hasPreviousSession = false;
+        }
+        this.connectionCycleStarted = true;
+      }
 
       const { state, saveCreds } = await useMultiFileAuthState(SESION_DIR);
+      const { version } = await fetchLatestBaileysVersion();
 
       this.socket = makeWASocket({
         auth: state,
+        version,
         printQRInTerminal: false,
-        logger: { level: 'silent' },
-        browser: ['Reset Enterprise', 'Chrome', '1.0']
+        logger: loggerSilencioso,
+        browser: Browsers.ubuntu('Chrome')
       });
 
       this.socket.ev.on('creds.update', saveCreds);
 
-      this.socket.ev.on('connection.update', (update) => {
+      this.socket.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
@@ -102,20 +139,49 @@ class ServicioWhatsApp {
         if (connection === 'open') {
           this.estado = ESTADOS.CONECTADO;
           this.numeroConectado = this.socket.user?.id?.split(':')[0] || 'desconocido';
-          this.estado = ESTADOS.CONECTADO;
+          this.error = null;
+          this.connectionFailureAttempts = 0;
+          this.hasPreviousSession = true;
           this.notificarCambio();
           console.log(`[WhatsApp] Conectado como ${this.numeroConectado}`);
-        } else         if (connection === 'close') {
+        } else if (connection === 'close') {
           const err = lastDisconnect?.error;
           const statusCode = err?.output?.statusCode;
-          const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-          this.estado = ESTADOS.DESCONECTADO;
+          const errorMessage = err?.message || 'desconocido';
+          const loggedOut = statusCode === 401 || statusCode === DisconnectReason.loggedOut;
+          const connectionFailure = /connection failure/i.test(errorMessage);
+          let stopRetrying = loggedOut;
+
+          if (loggedOut) {
+            this.error = errorMessage;
+          } else if (connectionFailure && !this.hasPreviousSession) {
+            this.connectionFailureAttempts += 1;
+            if (this.connectionFailureAttempts >= 3) {
+              stopRetrying = true;
+              this.error = `${errorMessage} (3 intentos sin sesión previa)`;
+            }
+          }
+
           this.qrDataUrl = null;
           this.numeroConectado = null;
           this.socket = null;
+
+          if (stopRetrying) {
+            try {
+              await fs.rm(SESION_DIR, { recursive: true, force: true });
+              this.hasPreviousSession = false;
+            } catch (cleanupError) {
+              this.error = `${this.error || errorMessage}; no se pudo limpiar la sesión: ${cleanupError.message}`;
+            }
+            this.estado = ESTADOS.ERROR;
+            this.connectionCycleStarted = false;
+          } else {
+            this.estado = ESTADOS.DESCONECTADO;
+          }
+
           this.notificarCambio();
-          console.log(`[WhatsApp] Desconectado: ${lastDisconnect?.error?.message || 'desconocido'}`);
-          if (shouldReconnect) {
+          console.log(`[WhatsApp] Desconectado: ${errorMessage}`);
+          if (!stopRetrying) {
             setTimeout(() => this.iniciar(), 5000);
           }
         }
@@ -129,7 +195,10 @@ class ServicioWhatsApp {
       });
 
     } catch (error) {
+      this.socket = null;
       this.estado = ESTADOS.ERROR;
+      this.error = error.message;
+      this.connectionCycleStarted = false;
       this.notificarCambio();
       console.error('[WhatsApp] Error al iniciar:', error);
     }

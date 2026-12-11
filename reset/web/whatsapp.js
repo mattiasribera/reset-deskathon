@@ -108,6 +108,20 @@ function actualizarUIEstado(estado) {
   const btnDesconectar = $('btn-desconectar');
   const textoBtnQR = $('texto-btn-qr');
   const qrEstadoEl = $('qr-estado');
+  let qrImg = qrImagen.querySelector('img');
+  if (!qrImg) {
+    qrImg = document.createElement('img');
+    qrImg.alt = 'Código QR para WhatsApp';
+    qrImg.hidden = true;
+    qrImagen.appendChild(qrImg);
+  }
+  const qrDataUrl = typeof estado.qrDataUrl === 'string' && estado.qrDataUrl.startsWith('data:image/')
+    ? estado.qrDataUrl
+    : '';
+  qrImg.hidden = !qrDataUrl;
+  qrImg.style.display = qrDataUrl ? 'block' : 'none';
+  if (qrDataUrl) qrImg.src = qrDataUrl;
+  else qrImg.removeAttribute('src');
 
   switch (estado.estado) {
     case 'desconectado':
@@ -126,9 +140,11 @@ function actualizarUIEstado(estado) {
       conectadoInfo.style.display = 'none';
       $('btn-generar-qr').style.display = 'none';
       $('btn-desconectar').style.display = 'inline-flex';
-      if (estado.qrDataUrl) {
-        $('qr-imagen').innerHTML = `<img src="${escapeHtml(estado.qrDataUrl)}" alt="Código QR para WhatsApp" style="max-width:100%;border:1px solid var(--borde);border-radius:var(--radio);">`;
+      if (qrDataUrl) {
         $('qr-estado').textContent = 'Escanea con tu celular';
+        $('qr-estado').className = 'qr-estado esperando';
+      } else {
+        $('qr-estado').textContent = 'Esperando código QR...';
         $('qr-estado').className = 'qr-estado esperando';
       }
       break;
@@ -144,6 +160,15 @@ function actualizarUIEstado(estado) {
     case 'error':
       $('estado-servidor').textContent = 'Error';
       $('estado-servidor').className = 'badge error';
+      qrContenedor.style.display = 'none';
+      conectadoInfo.style.display = 'none';
+      btnGenerar.style.display = 'inline-flex';
+      btnGenerar.disabled = false;
+      btnDesconectar.style.display = 'none';
+      if (estado.error) {
+        $('error-conexion').textContent = estado.error;
+        $('error-conexion').style.display = 'block';
+      }
       break;
   }
 
@@ -201,7 +226,12 @@ async function generarQR() {
     btnGenerar.disabled = true;
     $('texto-btn-qr').textContent = 'Generando código QR, espera unos segundos...';
     $('qr-contenedor').style.display = 'block';
-    $('qr-imagen').innerHTML = '';
+    const qrImg = $('qr-imagen').querySelector('img');
+    if (qrImg) {
+      qrImg.hidden = true;
+      qrImg.style.display = 'none';
+      qrImg.removeAttribute('src');
+    }
     $('qr-estado').textContent = 'Generando código QR, espera unos segundos...';
     $('qr-estado').className = 'qr-estado esperando';
 
