@@ -1,0 +1,228 @@
+/* ============================================================
+   Reset Enterprise — Efectos visuales (efectos.css)
+   Estilo editorial: verde bosque #0D2318, crema #F9F7F2, dorado #C5A059
+   Efectos: Orb, BlurText, SpotlightCard, ClickSpark, Reveal, Focus.
+   Sin dependencias externas, rendimiento ligero.
+   ============================================================ */
+
+/* --- Canvas Orb (partículas conectadas) ------------------------ */
+
+.efectos-canvas.orb-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .efectos-canvas.orb-canvas { display: none; }
+}
+
+/* --- Transiciones de entrada para secciones -------------------- */
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slide-in-left {
+  from { opacity: 0; transform: translateX(-32px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(32px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.entrar {
+  animation: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  opacity: 0;
+}
+
+.entrar-retardado-1 { animation-delay: 0.1s; }
+.entrar-retardado-2 { animation-delay: 0.2s; }
+.entrar-retardado-3 { animation-delay: 0.3s; }
+.entrar-retardado-4 { animation-delay: 0.4s; }
+
+/* --- Hover effects para tarjetas y botones --------------------- */
+
+.tarjeta-hover {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.25s ease;
+}
+
+.tarjeta-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(13, 35, 24, 0.12);
+  border-color: var(--dorado, #C5A059);
+}
+
+.btn-hover {
+  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.btn-hover:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(13, 35, 24, 0.15);
+}
+
+.btn-hover:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+/* --- Focus visible para accesibilidad -------------------------- */
+
+:focus-visible {
+  outline: 2px solid var(--dorado, #C5A059);
+  outline-offset: 3px;
+}
+
+/* --- Línea de acento animada bajo títulos ---------------------- */
+
+.acento-animado::after {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 3px;
+  background: var(--dorado, #C5A059);
+  border-radius: 2px;
+  transform-origin: left center;
+  animation: acento-crecer 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform: scaleX(0);
+}
+
+@keyframes acento-crecer {
+  to { transform: scaleX(1); }
+}
+
+/* --- Spinner editorial ------------------------------------------ */
+
+.spinner-editorial {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--borde-claro, #E5E0D5);
+  border-top-color: var(--dorado, #C5A059);
+  border-radius: 50%;
+  animation: girar 1s linear infinite;
+}
+
+@keyframes girar {
+  to { transform: rotate(360deg); }
+}
+
+/* --- Scroll suave y barras de scroll estilizadas ----------------- */
+
+html {
+  scroll-behavior: smooth;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--crema, #F9F7F2);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--dorado, #C5A059);
+  border-radius: 8px;
+  border: 2px solid var(--crema, #F9F7F2);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--verde-bosque, #0D2318);
+}
+
+/* --- Efecto de "brillo" en botones primarios -------------------- */
+
+.btn-brillo {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-brillo::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.25),
+    transparent
+  );
+  transform: skewX(-20deg);
+  transition: left 0.5s ease;
+}
+
+.btn-brillo:hover::before {
+  left: 100%;
+}
+
+/* --- Animación de "pulso" para elementos de estado -------------- */
+
+@keyframes pulso-suave {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.6; }
+}
+
+.pulso {
+  animation: pulso-suave 2s ease-in-out infinite;
+}
+
+/* --- Reveal on scroll (IntersectionObserver fallback) ----------- */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* --- SpotlightCard layer (inyectado por JS) --------------------- */
+
+.spotlight-layer {
+  /* Estilos base inyectados vía JS; solo soporte para reduced motion aquí */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-layer { display: none !important; }
+}
+
+/* --- BlurText soporte (estilos base inyectados vía JS) ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-efecto="blur-text"] { filter: none !important; transition: none !important; }
+}
+
+/* --- ClickSpark partículas (estilos base inyectados vía JS) ----- */
+
+@media (prefers-reduced-motion: reduce) {
+  .click-spark { display: none !important; }
+}
+
+/* --- Movimiento reducido global --------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+  .entrar { animation: none; opacity: 1; }
+  .acento-animado::after { animation: none; transform: scaleX(1); }
+  .spinner-editorial { animation: none; }
+  .pulso { animation: none; }
+  .btn-brillo::before { display: none; }
+}

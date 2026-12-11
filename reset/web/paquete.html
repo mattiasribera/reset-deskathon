@@ -4,77 +4,98 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Resultados de tu campaña - Reset Enterprise</title>
-  <link rel="stylesheet" href="estilos.css?v=4">
+  <link rel="stylesheet" href="estilos.css?v=14">
+  <link rel="stylesheet" href="/app/efectos.css">
 </head>
-<body>
-  <header class="header">
-    <div class="container">
-      <h1>Reset Enterprise</h1>
+<body class="pagina-paquete" data-efecto="orb">
+  <header class="paquete-masthead">
+    <div class="masthead-contenido">
+      <h1 data-efecto="blur-text">Reset Enterprise</h1>
       <p class="subtitle">Resultados de tu campaña</p>
+      <div class="masthead-meta" id="masthead-meta"></div>
     </div>
   </header>
 
-  <main class="container">
+  <main class="paquete-contenido">
     <div id="cargando" class="estado-general">
-      <div class="spinner"></div>
+      <div class="spinner" aria-hidden="true"></div>
       <p>Cargando resultados...</p>
     </div>
 
-    <div id="error" class="error-global" style="display:none;"></div>
+    <div id="error" class="error-global" style="display:none;" role="alert"></div>
 
     <div id="contenido" style="display:none;">
-      <div id="advertencias" class="advertencias" style="display:none;"></div>
+      <div id="aviso-parcial" class="aviso-parcial parcial" style="display:none;" role="alert"></div>
+      <div id="aviso-informe" class="informe" style="display:none;"></div>
+      <div id="advertencias" class="advertencias limitaciones seccion" style="display:none;"></div>
 
-      <section class="seccion" id="seccion-finanzas" style="display:none;">
-        <h2>Análisis financiero</h2>
-        <div class="precio-grid" id="grid-finanzas"></div>
+      <section class="seccion" id="seccion-finanzas" style="display:none;" data-efecto="spotlight">
+        <h2 data-efecto="blur-text">Análisis financiero</h2>
+        <div class="precio-presentacion precio-grid" id="grid-finanzas"></div>
       </section>
 
-      <section class="seccion" id="seccion-competidores" style="display:none;">
-        <h2>Competidores analizados</h2>
-        <table class="tabla-competidores" id="tabla-competidores">
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Alcance</th>
-              <th>Producto</th>
-              <th>Precio</th>
-              <th>Fuente</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <section class="seccion" id="seccion-competidores" style="display:none;" data-efecto="spotlight">
+        <h2 data-efecto="blur-text">Competidores analizados</h2>
+        <div class="tabla-wrap">
+          <table class="tabla tabla-competidores" id="tabla-competidores">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Alcance</th>
+                <th>Producto</th>
+                <th class="numero">Precio</th>
+                <th>Fuente</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </section>
 
-      <section class="seccion" id="seccion-video" style="display:none;">
-        <h2>Tu anuncio</h2>
-        <div class="video-container">
+      <section class="seccion" id="seccion-video" style="display:none;" data-efecto="spotlight">
+        <h2 data-efecto="blur-text">Tu anuncio y entrega</h2>
+        <div class="video-container" id="bloque-video" style="display:none;">
           <video id="video-anuncio" controls playsinline></video>
         </div>
-        <div style="text-align:center; display:flex; gap:1rem; justify-content:center; flex-wrap:wrap;">
-          <button id="btn-landing" class="btn btn-primary">Abrir mi página</button>
-          <button id="btn-conocimiento" class="btn btn-download" style="display:none;">Descargar conocimiento de tu empresa</button>
+        <div class="acciones-finales">
+          <button type="button" id="btn-landing" class="btn btn-primary" style="display:none;" data-efecto="spark">Abrir mi página</button>
+          <button type="button" id="btn-conocimiento" class="btn btn-secondary btn-download" style="display:none;" data-efecto="spark">Descargar conocimiento de tu empresa</button>
         </div>
+        <div id="estado-accion" class="aviso-inline" style="display:none;" role="status" aria-live="polite"></div>
       </section>
 
-      <section class="seccion" id="seccion-revision" style="display:none;">
-        <h2>Revisión de calidad</h2>
+      <section class="seccion" id="seccion-revision" style="display:none;" data-efecto="spotlight">
+        <h2 data-efecto="blur-text">Revisión de calidad</h2>
         <div id="detalle-revision"></div>
       </section>
     </div>
   </main>
 
   <footer class="footer">
-    <p>Reset Enterprise - Powered by IA</p>
+    <p>Reset Enterprise — Trabajo real, presentado con claridad.</p>
   </footer>
 
+  <script src="/app/efectos.js" defer></script>
   <script>
-    // Paquete results page logic
     const API_BASE = window.RESET_API_BASE || '';
     const params = new URLSearchParams(window.location.search);
     const trabajoId = params.get('id') || (window.location.pathname.match(/\/resultados\/([^/]+)\//) || [])[1];
 
     function $(id) { return document.getElementById(id); }
+
+    function abrirEnlaceExterno(url) {
+      if (window.deska?.openUrl) window.deska.openUrl(url);
+      else window.open(url, '_blank', 'noopener');
+    }
+
+    function mostrarAvisoInline(mensaje, esError = false) {
+      const box = $('estado-accion');
+      if (!box) return;
+      box.textContent = mensaje;
+      box.classList.toggle('aviso-inline-error', Boolean(esError));
+      box.setAttribute('role', esError ? 'alert' : 'status');
+      box.style.display = 'block';
+    }
 
     async function cargarResultados() {
       if (!trabajoId) {
@@ -84,7 +105,8 @@
         return;
       }
       try {
-        const r = await fetch(`${API_BASE}/api/trabajos/${trabajoId}`);
+        const sufijoParcial = params.get('parcial') === '1' ? '?parcial=1' : '';
+        const r = await fetch(`${API_BASE}/api/trabajos/${encodeURIComponent(trabajoId)}${sufijoParcial}`);
         if (!r.ok) throw new Error('No se pudo cargar');
         const data = await r.json();
         renderResultados(data);
@@ -95,57 +117,92 @@
       }
     }
 
+    function extraerResultadoYError(data) {
+      const resultadoObj = data.resultado && typeof data.resultado === 'object' ? data.resultado : {};
+      const tipo = resultadoObj.tipo ?? data.tipo ?? null;
+      const resumen = resultadoObj.resumen || data.resumen || '';
+      const errorObj = (data.error && typeof data.error === 'object')
+        ? data.error
+        : (typeof data.error === 'string' && data.error ? { codigo: 'ERROR_MISION', mensaje: data.error } : null);
+      const advertencias = Array.isArray(data.advertencias) ? data.advertencias : [];
+      return { tipo, resumen, errorObj, advertencias };
+    }
+
     function renderResultados(data) {
       $('cargando').style.display = 'none';
-      $('contenido').style.display = 'block';
+      $('contenido').style.display = 'flex';
 
-      if (data.advertencias && data.advertencias.length > 0) {
+      const meta = $('masthead-meta');
+      if (meta) {
+        const partesMeta = [];
+        if (data.id) partesMeta.push(`Misión: ${data.id}`);
+        if (data.estado) partesMeta.push(`Estado: ${data.estado}`);
+        if (data.plan_version) partesMeta.push(`Plan v${data.plan_version}`);
+        meta.textContent = partesMeta.join(' · ');
+      }
+
+      const { tipo, resumen, errorObj, advertencias } = extraerResultadoYError(data);
+      const esTiempoAgotado = errorObj?.codigo === 'TIEMPO_AGOTADO' || advertencias.includes('TIEMPO_AGOTADO');
+      const esParcial = tipo === 'parcial' || data.estado === 'error' || data.estado === 'cancelado' || Boolean(errorObj) || esTiempoAgotado;
+      const entregables = Array.isArray(data.entregables) ? data.entregables : [];
+
+      if (esParcial) {
+        renderParcial({ estado: data.estado, resumen, errorObj, esTiempoAgotado, entregables });
+      }
+
+      if (tipo === 'informe') {
+        renderInforme({ resumen });
+      }
+
+      if (advertencias.length > 0) {
         const adv = $('advertencias');
         adv.style.display = 'block';
-        adv.innerHTML = '<h3>Advertencias</h3><ul>' + data.advertencias.map(a => '<li>' + escapeHtml(a) + '</li>').join('') + '</ul>';
+        adv.innerHTML = '<h2>Advertencias</h2><ul>' + advertencias.map(a => '<li>' + escapeHtml(a) + '</li>').join('') + '</ul>';
       }
 
-      if (data.tipo === 'informe') {
-        renderInforme(data);
-        return;
-      }
-      if (data.tipo === 'parcial') {
-        renderParcial(data);
-      }
-
-      if (data.entregables) {
-        data.entregables.forEach(e => {
-          if (e.tipo === 'finanzas') cargarFinanzas(e.url);
-          else if (e.tipo === 'investigacion') cargarInvestigacion(e.url);
-          else if (e.tipo === 'video') cargarVideo(e.url);
-          else if (e.tipo === 'landing') cargarLanding(e.url);
-          else if (e.tipo === 'revision') cargarRevision(e.url);
-          else if (e.tipo === 'conocimiento') cargarConocimiento(e.url);
-        });
-      }
+      entregables.forEach(e => {
+        if (e.tipo === 'finanzas') cargarFinanzas(e.url);
+        else if (e.tipo === 'investigacion') cargarInvestigacion(e.url);
+        else if (e.tipo === 'video') cargarVideo(e.url);
+        else if (e.tipo === 'landing') cargarLanding(e.url);
+        else if (e.tipo === 'revision') cargarRevision(e.url);
+        else if (e.tipo === 'conocimiento') cargarConocimiento(e.url);
+      });
     }
 
-    function renderInforme(data) {
-      const c = $('contenido');
-      c.innerHTML = `
-        <div class="informe">
-          <h2>No hay precio viable</h2>
-          <p>Los números no permiten un precio que cumpla tu margen objetivo.</p>
-          ${data.resumen ? '<p>' + escapeHtml(data.resumen) + '</p>' : ''}
-        </div>
+    function renderInforme({ resumen }) {
+      const box = $('aviso-informe');
+      box.style.display = 'block';
+      box.innerHTML = `
+        <h2>No hay precio viable</h2>
+        <p>Los números no permiten un precio que cumpla tu margen objetivo.</p>
+        ${resumen ? '<p>' + escapeHtml(resumen) + '</p>' : ''}
       `;
     }
 
-    function renderParcial(data) {
-      const c = $('contenido');
-      const div = document.createElement('div');
-      div.className = 'parcial';
-      div.innerHTML = `
-        <h2>Entrega parcial</h2>
-        <p>La revisión encontró problemas que no se pudieron resolver a tiempo.</p>
-        ${data.resumen ? '<p>' + escapeHtml(data.resumen) + '</p>' : ''}
+    function renderParcial({ estado, resumen, errorObj, esTiempoAgotado, entregables }) {
+      const motivo = errorObj?.mensaje
+        || resumen
+        || (esTiempoAgotado
+          ? 'Se agotó el tiempo límite antes de completar toda la campaña.'
+          : estado === 'cancelado'
+            ? 'La misión fue cancelada antes de finalizar.'
+            : 'La ejecución terminó antes de completar todos los entregables.');
+
+      const detalleResumen = resumen && resumen !== motivo
+        ? `<p>${escapeHtml(resumen)}</p>`
+        : '';
+      const notaEntregables = entregables.length > 0
+        ? `<p>Se muestran abajo los ${entregables.length} entregable(s) que alcanzaron a generarse.</p>`
+        : '<p>No alcanzó a completarse ningún entregable publicable antes de detenerse la misión.</p>';
+
+      const box = $('aviso-parcial');
+      box.style.display = 'block';
+      box.innerHTML = `
+        <h2>Campaña parcial: ${escapeHtml(motivo)}</h2>
+        ${detalleResumen}
+        ${notaEntregables}
       `;
-      c.insertBefore(div, c.firstChild);
     }
 
     async function cargarFinanzas(url) {
@@ -156,14 +213,23 @@
         if (!f.viable) return;
         $('seccion-finanzas').style.display = 'block';
         $('grid-finanzas').innerHTML = `
-          <div class="precio-item"><div class="etiqueta">Precio mínimo</div><div class="valor">${escapeHtml(formatearMoneda(f.precio_minimo, f.moneda))}</div></div>
-          <div class="precio-item"><div class="etiqueta">Precio propuesto</div><div class="valor">${escapeHtml(formatearMoneda(f.precio_propuesto, f.moneda))}</div></div>
-          <div class="precio-item"><div class="etiqueta">Contribución por venta</div><div class="valor">${escapeHtml(formatearMoneda(f.contribucion_unitaria, f.moneda))}</div></div>
-          <div class="precio-item"><div class="etiqueta">CPA máximo</div><div class="valor">${escapeHtml(formatearMoneda(f.cpa_maximo, f.moneda))}</div></div>
+          <div>
+            <span class="precio-destacado">${escapeHtml(formatearMoneda(f.precio_propuesto, f.moneda))}</span>
+            <span class="precio-explicacion">Precio propuesto con margen viable (mínimo calculado: ${escapeHtml(formatearMoneda(f.precio_minimo, f.moneda))}).</span>
+          </div>
+          <div class="dato-financiero">
+            <span>Contribución por venta</span>
+            <strong>${escapeHtml(formatearMoneda(f.contribucion_unitaria, f.moneda))}</strong>
+          </div>
+          <div class="dato-financiero">
+            <span>CPA máximo</span>
+            <strong>${escapeHtml(formatearMoneda(f.cpa_maximo, f.moneda))}</strong>
+          </div>
         `;
         if (f.advertencias && f.advertencias.length) {
           const adv = $('advertencias');
           adv.style.display = 'block';
+          if (!adv.querySelector('h2')) adv.innerHTML = '<h2>Advertencias</h2>';
           const ul = adv.querySelector('ul') || document.createElement('ul');
           f.advertencias.forEach(a => { const li = document.createElement('li'); li.textContent = a; ul.appendChild(li); });
           if (!adv.querySelector('ul')) adv.appendChild(ul);
@@ -183,13 +249,21 @@
           <tr>
             <td>${escapeHtml(c.nombre)}</td>
             <td>${escapeHtml(c.alcance)}</td>
-            <td>${escapeHtml(c.producto)}</td>
-            <td>${c.precio ? escapeHtml(formatearMoneda(c.precio, c.moneda)) : 'N/D'}</td>
+            <td class="producto-competidor">${escapeHtml(c.producto)}</td>
+            <td class="numero">${c.precio ? escapeHtml(formatearMoneda(c.precio, c.moneda)) : 'N/D'}</td>
             <td>${typeof c.fuente === 'string' && c.fuente.startsWith('https://')
-              ? `<a href="${escapeHtml(c.fuente)}" target="_blank" rel="noopener">Ver fuente</a>`
+              ? `<a href="${escapeHtml(c.fuente)}" class="enlace-fuente" target="_blank" rel="noopener">Ver fuente</a>`
               : 'N/D'}</td>
           </tr>
         `).join('');
+        tbody.querySelectorAll('a.enlace-fuente').forEach(a => {
+          a.addEventListener('click', ev => {
+            if (window.deska?.openUrl) {
+              ev.preventDefault();
+              abrirEnlaceExterno(a.href);
+            }
+          });
+        });
       } catch (e) { console.error(e); }
     }
 
@@ -198,8 +272,20 @@
         const r = await fetch(`${API_BASE}${url}`, { method: 'HEAD' });
         if (!r.ok) return;
         $('seccion-video').style.display = 'block';
+        $('bloque-video').style.display = 'block';
         $('video-anuncio').src = `${API_BASE}${url}`;
-        $('btn-landing').onclick = () => window.open(`${API_BASE}/resultados/${trabajoId}/landing/`, '_blank');
+      } catch (e) { console.error(e); }
+    }
+
+    async function cargarLanding(url) {
+      try {
+        const destino = url ? `${API_BASE}${url}` : `${API_BASE}/resultados/${encodeURIComponent(trabajoId)}/landing/`;
+        const r = await fetch(destino, { method: 'HEAD' });
+        if (!r.ok) return;
+        $('seccion-video').style.display = 'block';
+        const btn = $('btn-landing');
+        btn.style.display = 'inline-flex';
+        btn.onclick = () => abrirEnlaceExterno(destino);
       } catch (e) { console.error(e); }
     }
 
@@ -207,32 +293,32 @@
       try {
         const r = await fetch(`${API_BASE}${url}`, { method: 'HEAD' });
         if (!r.ok) return;
+        $('seccion-video').style.display = 'block';
         const btn = $('btn-conocimiento');
         btn.style.display = 'inline-flex';
         btn.onclick = async () => {
           try {
             const resp = await fetch(`${API_BASE}${url}`);
+            if (!resp.ok) throw new Error('No se pudo descargar el archivo');
             const blob = await resp.blob();
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = `conocimiento-${trabajoId}.zip`;
-            a.click();
-            URL.revokeObjectURL(blobUrl);
             if (window.deska?.files?.save) {
               const arrayBuffer = await blob.arrayBuffer();
-              window.deska.files.save(new Uint8Array(arrayBuffer), `conocimiento-${trabajoId}.zip`, 'application/zip');
+              await window.deska.files.save(new Uint8Array(arrayBuffer), `conocimiento-${trabajoId}.zip`, 'application/zip');
+            } else {
+              const blobUrl = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = blobUrl;
+              a.download = `conocimiento-${trabajoId}.zip`;
+              a.click();
+              URL.revokeObjectURL(blobUrl);
             }
+            mostrarAvisoInline('Archivo de conocimiento descargado correctamente.', false);
           } catch (e) {
             console.error('Error descargando conocimiento:', e);
-            alert('Error al descargar el conocimiento');
+            mostrarAvisoInline('No se pudo descargar el conocimiento de tu empresa. Intenta de nuevo en unos segundos.', true);
           }
         };
       } catch (e) { console.error(e); }
-    }
-
-    async function cargarLanding(url) {
-      // El botón "Abrir mi página" ya navega a la landing
     }
 
     async function cargarRevision(url) {
@@ -243,9 +329,9 @@
         $('seccion-revision').style.display = 'block';
         const div = $('detalle-revision');
         div.innerHTML = `
-          <p><strong>Estado:</strong> ${rev.aprobado ? '✅ Aprobado' : '❌ Rechazado'} (Intento ${escapeHtml(rev.intento)})</p>
+          <p><strong>Estado:</strong> ${rev.aprobado ? 'Aprobado' : 'Rechazado'} (Intento ${escapeHtml(rev.intento)})</p>
           <p><strong>Comprobaciones:</strong></p>
-          <ul>${rev.comprobaciones.map(c => `<li>${escapeHtml(c.nombre)}: ${c.ok ? '✅' : '❌'} ${escapeHtml(c.detalle || '')}</li>`).join('')}</ul>
+          <ul>${(rev.comprobaciones || []).map(c => `<li>${escapeHtml(c.nombre)}: ${c.ok ? 'OK' : 'Pendiente'} ${escapeHtml(c.detalle || '')}</li>`).join('')}</ul>
           ${rev.devoluciones && rev.devoluciones.length ? `
             <p><strong>Devoluciones:</strong></p>
             <ul>${rev.devoluciones.map(d => `<li>${escapeHtml(d.agente)}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul>
@@ -264,7 +350,7 @@
     }
 
     function escapeHtml(t) {
-      return String(t)
+      return String(t ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
