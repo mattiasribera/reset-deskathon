@@ -292,7 +292,8 @@ async function startJobGate(
       return {
         usados: s.used,
         maximo: s.max,
-        ocupantes: s.occupants.map((o) => ({ slot: o.slot, identidad: o.identity, rol: o.role, desde: o.since }))
+        ocupantes: s.occupants.map((o) => ({ slot: o.slot, identidad: o.identity, rol: o.role, desde: o.since })),
+        cola: s.queued.map((q) => ({ identidad: q.identity, rol: q.role, desde: q.since }))
       };
     }
   });

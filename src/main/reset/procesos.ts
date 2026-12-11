@@ -21,7 +21,8 @@ export interface Identity { id: string; role: Role }
 
 export interface SlotOccupant { slot: number; identity: string; role: Role; since: string }
 
-export interface SlotState { used: number; max: number; occupants: SlotOccupant[] }
+export interface SlotQueued { identity: string; role: Role; since: string }
+export interface SlotState { used: number; max: number; occupants: SlotOccupant[]; queued: SlotQueued[] }
 
 export type ReleaseReason = 'done' | 'exited' | 'timeout' | 'manual';
 
@@ -238,7 +239,11 @@ export class ProcessManager {
     const occupants = [...this.occupants.entries()]
       .map(([identity, o]) => ({ slot: o.slot, identity, role: o.role, since: new Date(o.since).toISOString() }))
       .sort((a, b) => a.slot - b.slot);
-    return { used: occupants.length, max: this.options.max, occupants };
+    const queued = this.queued().map((identity) => {
+      const e = this.queue.get(identity)!;
+      return { identity, role: e.role, since: new Date(e.since).toISOString() };
+    });
+    return { used: occupants.length, max: this.options.max, occupants, queued };
   }
 
   slotOf(id: string): number | null {
