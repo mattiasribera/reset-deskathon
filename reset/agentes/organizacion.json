@@ -59,6 +59,51 @@
       "rol_hive": "Investigador de Mercado. Antes de cada turno lee y sigue reset/agentes/investigador-mercado.md del repo (tu carpeta de trabajo)."
     },
     {
+      "id": "analista-consumidor",
+      "nombre": "Analista de Consumidor",
+      "rol": "especialista",
+      "depto": "mercado",
+      "dept_hive": "inteligencia-de-mercado",
+      "agente": "mercado",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/analista-consumidor.md",
+      "rol_hive": "Analista de Consumidor. Antes de cada turno lee y sigue reset/agentes/analista-consumidor.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "analista-tendencias",
+      "nombre": "Analista de Tendencias",
+      "rol": "especialista",
+      "depto": "mercado",
+      "dept_hive": "inteligencia-de-mercado",
+      "agente": "mercado",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/analista-tendencias.md",
+      "rol_hive": "Analista de Tendencias. Antes de cada turno lee y sigue reset/agentes/analista-tendencias.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "analista-resenas",
+      "nombre": "Analista de Reseñas",
+      "rol": "especialista",
+      "depto": "mercado",
+      "dept_hive": "inteligencia-de-mercado",
+      "agente": "mercado",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/analista-resenas.md",
+      "rol_hive": "Analista de Reseñas. Antes de cada turno lee y sigue reset/agentes/analista-resenas.md del repo (tu carpeta de trabajo)."
+    },
+    {
       "id": "jefe-finanzas",
       "nombre": "Jefe de Finanzas",
       "rol": "jefe",
@@ -92,6 +137,54 @@
       ],
       "instrucciones": "reset/agentes/especialista-precios.md",
       "rol_hive": "Especialista en Precios. Antes de cada turno lee y sigue reset/agentes/especialista-precios.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "analista-costos",
+      "nombre": "Analista de Costos",
+      "rol": "especialista",
+      "depto": "finanzas",
+      "dept_hive": "finanzas",
+      "agente": "finanzas",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs",
+        "finanzas.mjs"
+      ],
+      "instrucciones": "reset/agentes/analista-costos.md",
+      "rol_hive": "Analista de Costos. Antes de cada turno lee y sigue reset/agentes/analista-costos.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "analista-presupuesto-publicitario",
+      "nombre": "Analista de Presupuesto Publicitario",
+      "rol": "especialista",
+      "depto": "finanzas",
+      "dept_hive": "finanzas",
+      "agente": "finanzas",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs",
+        "finanzas.mjs"
+      ],
+      "instrucciones": "reset/agentes/analista-presupuesto-publicitario.md",
+      "rol_hive": "Analista de Presupuesto Publicitario. Antes de cada turno lee y sigue reset/agentes/analista-presupuesto-publicitario.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "analista-escenarios",
+      "nombre": "Analista de Escenarios",
+      "rol": "especialista",
+      "depto": "finanzas",
+      "dept_hive": "finanzas",
+      "agente": "finanzas",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs",
+        "finanzas.mjs"
+      ],
+      "instrucciones": "reset/agentes/analista-escenarios.md",
+      "rol_hive": "Analista de Escenarios. Antes de cada turno lee y sigue reset/agentes/analista-escenarios.md del repo (tu carpeta de trabajo)."
     },
     {
       "id": "jefe-creatividad",
@@ -129,6 +222,52 @@
       "rol_hive": "Productor Audiovisual. Antes de cada turno lee y sigue reset/agentes/productor-audiovisual.md del repo (tu carpeta de trabajo)."
     },
     {
+      "id": "guionista",
+      "nombre": "Guionista",
+      "rol": "especialista",
+      "depto": "creatividad",
+      "dept_hive": "produccion-creativa",
+      "agente": "creativo",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs",
+        "validar.mjs"
+      ],
+      "instrucciones": "reset/agentes/guionista.md",
+      "rol_hive": "Guionista. Antes de cada turno lee y sigue reset/agentes/guionista.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "copywriter",
+      "nombre": "Copywriter",
+      "rol": "especialista",
+      "depto": "creatividad",
+      "dept_hive": "produccion-creativa",
+      "agente": "creativo",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/copywriter.md",
+      "rol_hive": "Copywriter. Antes de cada turno lee y sigue reset/agentes/copywriter.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "director-arte",
+      "nombre": "Director de Arte",
+      "rol": "especialista",
+      "depto": "creatividad",
+      "dept_hive": "produccion-creativa",
+      "agente": "creativo",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/director-arte.md",
+      "rol_hive": "Director de Arte. Antes de cada turno lee y sigue reset/agentes/director-arte.md del repo (tu carpeta de trabajo)."
+    },
+    {
       "id": "jefe-tecnologia",
       "nombre": "Jefe de Tecnología",
       "rol": "jefe",
@@ -162,6 +301,82 @@
       ],
       "instrucciones": "reset/agentes/generador-landing.md",
       "rol_hive": "Generador de Landing. Antes de cada turno lee y sigue reset/agentes/generador-landing.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "arquitecto-web",
+      "nombre": "Arquitecto Web",
+      "rol": "especialista",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/arquitecto-web.md",
+      "rol_hive": "Arquitecto Web. Antes de cada turno lee y sigue reset/agentes/arquitecto-web.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "redactor-web-seo",
+      "nombre": "Redactor Web SEO",
+      "rol": "especialista",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/redactor-web-seo.md",
+      "rol_hive": "Redactor Web SEO. Antes de cada turno lee y sigue reset/agentes/redactor-web-seo.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "especialista-integraciones",
+      "nombre": "Especialista en Integraciones",
+      "rol": "especialista",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/especialista-integraciones.md",
+      "rol_hive": "Especialista en Integraciones. Antes de cada turno lee y sigue reset/agentes/especialista-integraciones.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "revisor-codigo",
+      "nombre": "Revisor de Código",
+      "rol": "especialista",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/revisor-codigo.md",
+      "rol_hive": "Revisor de Código. Antes de cada turno lee y sigue reset/agentes/revisor-codigo.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "qa-web",
+      "nombre": "QA Web",
+      "rol": "especialista",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "conocimiento.mjs",
+        "verificar.mjs"
+      ],
+      "instrucciones": "reset/agentes/qa-web.md",
+      "rol_hive": "QA Web. Antes de cada turno lee y sigue reset/agentes/qa-web.md del repo (tu carpeta de trabajo)."
     }
   ]
 }
