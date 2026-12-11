@@ -3,7 +3,7 @@ import './electronStub';
 import { pathToFileURL } from 'node:url';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -271,6 +271,8 @@ async function startJobGate(
     hostPublico: process.env.RESET_HOST_PUBLICO,
     raizWeb: join(repoRoot, 'reset', 'web'),
     raizRecursosDemo: join(repoRoot, 'reset', 'recursos-demo'),
+    // Step-3 uploads, next to misiones/ and outside the repo; kept 24 h.
+    raizSubidas: process.env.RESET_SUBIDAS || join(dirname(missionsRoot()), 'subidas'),
     validarPedido,
     enviarCorreoAlCeo: (id, ruta, resumen) => {
       if (!core.hive.enabled()) throw new Error('hive disabled');

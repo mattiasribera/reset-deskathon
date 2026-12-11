@@ -20,6 +20,7 @@ El cargador de [la organización](reset/agentes/organizacion.json) registra a GO
 | `RESET_AGENTES_CWD` | Carpeta de trabajo del agente | Ruta absoluta a la raíz del repo para que las identidades encuentren sus instrucciones y herramientas. |
 | `RESET_MISIONES` | `$HARNESS_HOME/misiones` | Carpeta de las misiones. |
 | `RESET_EMPRESAS` | `$HARNESS_HOME/empresas` | Carpeta de las empresas y sus bóvedas de Obsidian. |
+| `RESET_SUBIDAS` | `subidas/` junto a la carpeta de misiones | Imágenes que sube la web en el paso 3. Se borran a las 24 horas, con un tope de 200 MB. |
 | `RESET_MISIONES_ACTIVAS` | `2` | De 1 a 4 misiones concurrentes. Con una sola organización compartida, la demo usa 1. |
 | `RESET_IDLE_SEGUNDOS` | `45` | Tiempo de inactividad tras terminar un turno o vaciar la bandeja antes de liberar el proceso. |
 | `RESET_TIMEOUT_ACTIVACION_MIN` | `15` | Tiempo máximo de una activación de un jefe o especialista. |
@@ -40,6 +41,7 @@ Cada identidad del contrato tiene una memoria por empresa (BE-009, D32), para qu
 | Ruta | Función |
 | --- | --- |
 | `GET /app/` | Formulario y seguimiento de la campaña. |
+| `POST /api/recursos` | Sube una imagen jpg, png o webp de hasta 3 MB en el campo `archivo` de un formulario. Responde `201` con `id` (`rec_…`), `url`, `nombre`, `tipo` y `bytes`. Ese `id` se usa en `recursos` del pedido. Máximo 20 por hora por IP. |
 | `POST /api/trabajos` | Crea el pedido, envía correo a GOD y responde con `id` y `empresa_id`. |
 | `GET /api/trabajos/{id}` | Estado, entregables disponibles y resultado. |
 | `GET /api/trabajos/{id}/eventos` | Avance por SSE o consulta JSON con `?desde=N&formato=json`. |
