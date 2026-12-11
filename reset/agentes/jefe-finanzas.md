@@ -69,6 +69,12 @@ Copia el encabezado de misión, asigna a cada encargo su propio `TAREA=` y anót
 2. Escribe (o **reescribe**, si ya existía) `<MISION>/brief.json`. `precio_aprobado` y `moneda` se **copian** de `finanzas.json`. Los recursos son rutas `recursos/…` que existan en la misión. El resto sale de `pedido.json` y de la investigación:
    - Si existe `investigacion.json`, **1 o 2 de los `beneficios`** son diferenciación sacada de ella: algo que el negocio ofrece y los competidores no muestran (formato, entrega local, origen), sin inventar nada que no esté en `pedido.json`.
    - `restricciones` no puede contradecir la investigación. Si `investigacion.json` tiene precios, no escribas "no hay precios de competencia". Ningún número del brief sale de otro lado que `finanzas.json`.
+   - Cada texto dice una sola cosa, porque la landing y el video los muestran juntos:
+     - `producto`: el nombre, máximo 40 caracteres ("Perfume floral de 50 ml"). El detalle va en los beneficios.
+     - `mensaje_principal`: la promesa, **sin el precio**. El precio ya aparece en la etiqueta de la landing y en el cierre del video.
+     - `oferta`: qué se ofrece además del producto (precio de lanzamiento, plazo, regalo, envío gratis, condición). **No repite los beneficios.**
+     - Mal: `"oferta": "Perfume floral de larga duración, hecho en Bolivia, con entrega en Santa Cruz"` cuando esas tres frases ya son beneficios.
+     - Bien: `"oferta": "Envío gratis en Santa Cruz hasta el Día de la Madre"`.
    ```json
    { "negocio": "…", "producto": "…", "mercado": "…", "moneda": "BOB",
      "precio_aprobado": 149, "oferta": "…", "beneficios": ["…"],

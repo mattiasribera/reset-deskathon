@@ -516,3 +516,43 @@ test('identidades: 23 en total, con un jefe y al menos cuatro especialistas por 
     else assert.ok(especialistas >= 4, `${depto}: ${especialistas} especialistas`);
   }
 });
+
+// ── Textos del brief que se ven bien en la landing y el video ──
+function briefConFinanzas(cambios) {
+  const fin = calcularFinanzas(pedidoDemo(), investigacionDemo());
+  const dir = misionTemporal({ 'finanzas.json': fin, 'brief.json': { ...briefDemo(fin.precio_propuesto), ...cambios } });
+  try { return correr('validar.mjs', [dir, 'brief.json']); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('brief: el mensaje principal no repite el precio (la etiqueta y el cierre del video ya lo muestran)', () => {
+  for (const mensaje of ['Tu aroma, todo el día. 149 Bs.', 'Tu aroma por Bs 149 en Santa Cruz', 'Solo 149 bolivianos']) {
+    const r = briefConFinanzas({ mensaje_principal: mensaje });
+    assert.equal(r.status, 1, mensaje);
+    assert.match(r.stderr, /mensaje_principal: no repitas el precio \(149\): la etiqueta de la landing y el cierre del video ya lo muestran/);
+  }
+  // otros números no son el precio: 50 ml, 1490, 14,9
+  for (const mensaje of ['Tu aroma de 50 ml, todo el día', 'Más de 1490 clientas', 'Dura 14,9 horas']) {
+    assert.equal(briefConFinanzas({ mensaje_principal: mensaje }).status, 0, mensaje);
+  }
+});
+
+test('brief: la oferta no repite la lista de beneficios', () => {
+  const r = briefConFinanzas({
+    beneficios: ['Perfume floral de larga duración', 'Hecho en Bolivia', 'Entrega en Santa Cruz'],
+    oferta: 'Perfume floral de larga duración, hecho en Bolivia, con entrega en Santa Cruz.'
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /oferta: repite los beneficios \(«Perfume floral de larga duración», «Hecho en Bolivia», «Entrega en Santa Cruz»\); di qué se ofrece: precio, plazo, regalo o condición/);
+  // compartir una sola idea con un beneficio está bien
+  assert.equal(briefConFinanzas({
+    beneficios: ['Perfume floral de larga duración', 'Hecho en Bolivia'],
+    oferta: 'Envío gratis en Santa Cruz hasta el 27 de mayo, hecho en Bolivia'
+  }).status, 0);
+});
+
+test('brief: el nombre del producto cabe en el título de la landing (40 caracteres)', () => {
+  const r = briefConFinanzas({ producto: 'Perfume floral artesanal de larga duración con notas de jazmín' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /producto: máximo 40 caracteres \(tiene 62\); deja el detalle para los beneficios/);
+  assert.equal(briefConFinanzas({ producto: 'Perfume floral de 50 ml' }).status, 0);
+});
