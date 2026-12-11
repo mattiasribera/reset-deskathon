@@ -40,6 +40,10 @@ export interface OpcionesTrabajos {
   validarPedido: (p: unknown) => ResultadoValidacion;
   /** Server-wide agent slots (§10). Omitted: the GET has no `slots`. */
   slots?: () => SlotsVista | null;
+  /** Public hostname (e.g. reset.stupdsscz.com). Requests for it get only the
+   *  public routes: / redirects to /app/ and anything else is 404, so the admin
+   *  console never answers on that host even if the tunnel is misconfigured. */
+  hostPublico?: string;
   maxActivos?: number;
   maxPorHora?: number;
   tiempoMaxMs?: number;
@@ -518,11 +522,24 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     app(req, res, ruta === '/app' ? [] : segs);
   };
 
+  const hostPublico = o.hostPublico?.trim().toLowerCase() || '';
+  const esHostPublico = (req: IncomingMessage): boolean =>
+    hostPublico !== '' && String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '') === hostPublico;
+
   return (req, res) => {
     const crudo = (req.url ?? '/').split('?')[0];
     const nuestra = crudo === '/api/trabajos' || crudo.startsWith('/api/trabajos/') ||
       crudo.startsWith('/resultados/') || crudo === '/app' || crudo.startsWith('/app/');
-    if (!nuestra) return false;
+    if (!nuestra) {
+      if (!esHostPublico(req)) return false;
+      if (crudo === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(302, { location: '/app/' });
+        res.end();
+      } else {
+        enviarError(res, noEncontrado());
+      }
+      return true;
+    }
     const url = new URL(req.url ?? '/', 'http://x');
     atender(req, res, crudo, url).catch((e: unknown) => {
       if (e instanceof ErrorHttp) { enviarError(res, e); return; }

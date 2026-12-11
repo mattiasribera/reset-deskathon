@@ -223,6 +223,7 @@ async function startJobGate(
   console.log(`[trabajos] job gate on: missions in ${missionsRoot()}`);
   return crearManejadorTrabajos({
     raizMisiones: missionsRoot(),
+    hostPublico: process.env.RESET_HOST_PUBLICO,
     raizWeb: join(repoRoot, 'reset', 'web'),
     raizRecursosDemo: join(repoRoot, 'reset', 'recursos-demo'),
     validarPedido,
