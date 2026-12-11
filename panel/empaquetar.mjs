@@ -31,14 +31,14 @@ const indexConSdk = reemplazar(
 // El iframe de Deska requiere un clic para abrir la página pública de resultados.
 const index = reemplazar(
   indexConSdk,
-  '<p id="mensaje-estado">Iniciando...</p>',
-  `<p id="mensaje-estado">Iniciando...</p>
-        <button id="abrir-resultados" class="btn btn-primary" type="button" hidden>Ver resultados</button>`,
+  '<p id="mensaje-estado" aria-live="polite">Pedido recibido; asignando el equipo</p>',
+  `<p id="mensaje-estado" aria-live="polite">Pedido recibido; asignando el equipo</p>
+          <button id="abrir-resultados" class="btn btn-primary" type="button" hidden>Ver resultados</button>`,
   'index.html',
 );
 const app = reemplazar(
   readFileSync(join(origen, 'app.js'), 'utf8'),
-  'window.location.href = `${API_BASE}/resultados/${trabajoId}/`;',
+  'window.location.assign(urlPaqueteActual());',
   `const mensajes = {
       listo: 'Tu campaña está lista.',
       error: 'No se pudo completar la campaña.',
@@ -46,11 +46,11 @@ const app = reemplazar(
     };
     $('progreso').querySelector('h2').textContent = 'Tu campaña';
     $('estado-general').querySelector('.spinner').hidden = true;
-    $('mensaje-estado').textContent = data.error?.mensaje || data.resultado?.resumen || mensajes[data.estado];
+    $('mensaje-estado').textContent = detalle.error?.mensaje || detalle.resultado?.resumen || mensajes[detalle.estado];
 
     const boton = $('abrir-resultados');
-    if (data.resultado?.url) {
-      boton.onclick = () => abrirEnlace(\`\${API_BASE}/resultados/\${trabajoId}/\`);
+    if (detalle.resultado?.url) {
+      boton.onclick = () => abrirEnlace(urlPaqueteActual());
       boton.hidden = false;
     }`,
   'app.js',
