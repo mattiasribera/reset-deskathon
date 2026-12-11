@@ -144,7 +144,9 @@ function dentroDe(base: string, rel: string[]): string | null {
 function servirArchivo(req: IncomingMessage, res: ServerResponse, archivo: string, extra: Record<string, string> = {}): void {
   const st = statSync(archivo);
   const tipo = TIPOS[extname(archivo).toLowerCase()] ?? 'application/octet-stream';
-  const base = { 'content-type': tipo, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', ...CORS, ...extra };
+  // no-cache: browsers and the Cloudflare edge revalidate, so a deploy or a
+  // regenerated landing shows at once (the edge kept app.js for 4 h otherwise).
+  const base = { 'content-type': tipo, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache', ...CORS, ...extra };
   const rango = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
   if (rango && (rango[1] || rango[2])) {
     let ini = rango[1] ? Number(rango[1]) : st.size - Number(rango[2]);
