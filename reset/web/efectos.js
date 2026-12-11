@@ -1,7 +1,7 @@
 // ============================================================
 // Reset Enterprise — Efectos visuales (efectos.js)
 // Estilo editorial: verde bosque #0D2318, crema #F9F7F2, dorado #C5A059
-// Efectos: partículas canvas, reveal on scroll, hover feedback, accesibilidad.
+// Efectos: Orb (partículas), BlurText, SpotlightCard, ClickSpark, Reveal, Focus.
 // Sin dependencias externas, carga diferida (defer).
 // ============================================================
 
@@ -10,13 +10,29 @@
 
   // Configuración
   const CONFIG = {
-    particulas: {
-      cantidad: 30,
-      color: 'rgba(197, 160, 89, 0.15)', // dorado con transparencia
+    orb: {
+      cantidad: 25,
+      color: 'rgba(197, 160, 89, 0.18)', // dorado con transparencia
       colorHover: 'rgba(197, 160, 89, 0.4)',
-      minRadio: 1,
-      maxRadio: 3,
-      velocidad: 0.3
+      minRadio: 1.5,
+      maxRadio: 4,
+      velocidad: 0.4,
+      conexionDistancia: 140
+    },
+    blurText: {
+      intensidadInicial: 8,
+      intensidadFinal: 0,
+      duracion: 800
+    },
+    spotlight: {
+      radio: 180,
+      color: 'rgba(197, 160, 89, 0.08)',
+      colorHover: 'rgba(197, 160, 89, 0.15)'
+    },
+    spark: {
+      particulas: 8,
+      color: 'rgba(197, 160, 89, 0.9)',
+      duracion: 500
     },
     reveal: {
       threshold: 0.1,
@@ -29,12 +45,14 @@
   };
 
   // Estado
-  let canvas = null;
-  let ctx = null;
-  let particulas = [];
-  let animationId = null;
+  let orbCanvas = null;
+  let orbCtx = null;
+  let orbs = [];
+  let orbAnimationId = null;
   let observer = null;
   let prefiereReducido = false;
+  let mouseX = -9999;
+  let mouseY = -9999;
 
   // --- Utilidades ---
 
@@ -51,85 +69,254 @@
     return window.innerWidth < 768;
   }
 
-  // --- Partículas de fondo (canvas) ---
+  // ============================================================
+  // EFECTO 1: ORB — Partículas conectadas con líneas sutiles
+  // ============================================================
 
-  function crearParticula() {
+  function crearOrb() {
     return {
       x: aleatorio(0, window.innerWidth),
       y: aleatorio(0, window.innerHeight),
-      radio: aleatorio(CONFIG.particulas.minRadio, CONFIG.particulas.maxRadio),
-      vx: aleatorio(-CONFIG.particulas.velocidad, CONFIG.particulas.velocidad),
-      vy: aleatorio(-CONFIG.particulas.velocidad, CONFIG.particulas.velocidad),
-      color: CONFIG.particulas.color,
-      colorOriginal: CONFIG.particulas.color
+      radio: aleatorio(CONFIG.orb.minRadio, CONFIG.orb.maxRadio),
+      vx: aleatorio(-CONFIG.orb.velocidad, CONFIG.orb.velocidad),
+      vy: aleatorio(-CONFIG.orb.velocidad, CONFIG.orb.velocidad),
+      color: CONFIG.orb.color,
+      colorOriginal: CONFIG.orb.color
     };
   }
 
-  function inicializarCanvas() {
+  function inicializarOrb() {
     if (detectarPreferencias() || (CONFIG.performance.reducirEnMovil && esMovil())) {
       return false;
     }
 
-    canvas = document.createElement('canvas');
-    canvas.className = 'efectos-canvas';
-    canvas.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(canvas);
-    ctx = canvas.getContext('2d');
+    // Solo inicializar si hay elementos con data-efecto="orb"
+    if (!document.querySelector('[data-efecto="orb"]')) {
+      return false;
+    }
 
-    redimensionarCanvas();
-    window.addEventListener('resize', redimensionarCanvas, { passive: true });
+    orbCanvas = document.createElement('canvas');
+    orbCanvas.className = 'efectos-canvas orb-canvas';
+    orbCanvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(orbCanvas);
+    orbCtx = orbCanvas.getContext('2d');
 
-    particulas = Array.from({ length: CONFIG.particulas.cantidad }, crearParticula);
-    animarParticulas();
+    redimensionarOrbCanvas();
+    window.addEventListener('resize', redimensionarOrbCanvas, { passive: true });
+
+    // Track mouse for hover attraction
+    document.addEventListener('mousemove', e => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    }, { passive: true });
+
+    orbs = Array.from({ length: CONFIG.orb.cantidad }, crearOrb);
+    animarOrbs();
 
     return true;
   }
 
-  function redimensionarCanvas() {
-    if (!canvas) return;
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+  function redimensionarOrbCanvas() {
+    if (!orbCanvas) return;
+    orbCanvas.width = window.innerWidth;
+    orbCanvas.height = window.innerHeight;
   }
 
-  function animarParticulas() {
-    if (!ctx || detectarPreferencias()) return;
+  function animarOrbs() {
+    if (!orbCtx || detectarPreferencias()) return;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    orbCtx.clearRect(0, 0, orbCanvas.width, orbCanvas.height);
 
-    particulas.forEach(p => {
-      p.x += p.vx;
-      p.y += p.vy;
+    // Dibujar conexiones entre orbs cercanos
+    orbCtx.strokeStyle = 'rgba(197, 160, 89, 0.06)';
+    orbCtx.lineWidth = 0.5;
+
+    for (let i = 0; i < orbs.length; i++) {
+      const a = orbs[i];
+      for (let j = i + 1; j < orbs.length; j++) {
+        const b = orbs[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < CONFIG.orb.conexionDistancia) {
+          orbCtx.globalAlpha = 1 - dist / CONFIG.orb.conexionDistancia;
+          orbCtx.beginPath();
+          orbCtx.moveTo(a.x, a.y);
+          orbCtx.lineTo(b.x, b.y);
+          orbCtx.stroke();
+        }
+      }
+    }
+    orbCtx.globalAlpha = 1;
+
+    // Actualizar y dibujar orbs
+    orbs.forEach(o => {
+      // Atracción suave hacia el mouse
+      const dx = mouseX - o.x;
+      const dy = mouseY - o.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 300 && dist > 0) {
+        const fuerza = (300 - dist) / 300 * 0.02;
+        o.vx += (dx / dist) * fuerza;
+        o.vy += (dy / dist) * fuerza;
+      }
+
+      o.x += o.vx;
+      o.y += o.vy;
 
       // Rebote en bordes
-      if (p.x <= p.radio || p.x >= canvas.width - p.radio) p.vx *= -1;
-      if (p.y <= p.radio || p.y >= canvas.height - p.radio) p.vy *= -1;
+      if (o.x <= o.radio || o.x >= orbCanvas.width - o.radio) o.vx *= -1;
+      if (o.y <= o.radio || o.y >= orbCanvas.height - o.radio) o.vy *= -1;
 
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radio, 0, Math.PI * 2);
-      ctx.fillStyle = p.color;
-      ctx.fill();
+      // Amortiguamiento
+      o.vx *= 0.995;
+      o.vy *= 0.995;
+
+      orbCtx.beginPath();
+      orbCtx.arc(o.x, o.y, o.radio, 0, Math.PI * 2);
+      orbCtx.fillStyle = o.color;
+      orbCtx.fill();
     });
 
-    animationId = requestAnimationFrame(animarParticulas);
+    orbAnimationId = requestAnimationFrame(animarOrbs);
   }
 
-  function limpiarParticulas() {
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      animationId = null;
+  function limpiarOrb() {
+    if (orbAnimationId) {
+      cancelAnimationFrame(orbAnimationId);
+      orbAnimationId = null;
     }
-    if (canvas) {
-      canvas.remove();
-      canvas = null;
-      ctx = null;
+    if (orbCanvas) {
+      orbCanvas.remove();
+      orbCanvas = null;
+      orbCtx = null;
     }
   }
 
-  // --- Reveal on scroll (IntersectionObserver) ---
+  // ============================================================
+  // EFECTO 2: BLURTEXT — Texto que se desenfoca al hacer hover
+  // ============================================================
+
+  function inicializarBlurText() {
+    const elementos = document.querySelectorAll('[data-efecto="blur-text"]');
+    if (!elementos.length) return;
+
+    elementos.forEach(el => {
+      el.style.transition = `filter ${CONFIG.blurText.duracion}ms cubic-bezier(0.16, 1, 0.3, 1)`;
+      el.style.filter = `blur(0px)`;
+
+      el.addEventListener('mouseenter', () => {
+        if (detectarPreferencias()) return;
+        el.style.filter = `blur(${CONFIG.blurText.intensidadInicial}px)`;
+      });
+
+      el.addEventListener('mouseleave', () => {
+        el.style.filter = `blur(0px)`;
+      });
+    });
+  }
+
+  // ============================================================
+  // EFECTO 3: SPOTLIGHTCARD — Brillo radial que sigue al cursor
+  // ============================================================
+
+  function inicializarSpotlight() {
+    const tarjetas = document.querySelectorAll('[data-efecto="spotlight"]');
+    if (!tarjetas.length) return;
+
+    tarjetas.forEach(tarjeta => {
+      tarjeta.style.position = 'relative';
+      tarjeta.style.overflow = 'hidden';
+
+      // Crear capa de spotlight
+      const spotlight = document.createElement('div');
+      spotlight.className = 'spotlight-layer';
+      spotlight.style.cssText = `
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), ${CONFIG.spotlight.colorHover} 0%, transparent 70%);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        border-radius: inherit;
+      `;
+      tarjeta.appendChild(spotlight);
+
+      tarjeta.addEventListener('mousemove', e => {
+        if (detectarPreferencias()) return;
+        const rect = tarjeta.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        spotlight.style.setProperty('--mx', x + 'px');
+        spotlight.style.setProperty('--my', y + 'px');
+        spotlight.style.opacity = '1';
+      });
+
+      tarjeta.addEventListener('mouseleave', () => {
+        spotlight.style.opacity = '0';
+      });
+    });
+  }
+
+  // ============================================================
+  // EFECTO 4: CLICKSPARK — Chispas al hacer click en botones
+  // ============================================================
+
+  function inicializarClickSpark() {
+    document.addEventListener('click', e => {
+      const boton = e.target.closest('[data-efecto="spark"], .btn, button, .btn-primary, .btn-secondary, .cta-sticky');
+      if (!boton || boton.disabled || !boton.matches('[data-efecto="spark"], .btn, button, .btn-primary, .btn-secondary, .cta-sticky')) return;
+
+      for (let i = 0; i < CONFIG.spark.particulas; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'click-spark';
+        const angle = (Math.PI * 2 * i) / CONFIG.spark.particulas + Math.random() * 0.5;
+        const velocity = 30 + Math.random() * 40;
+        const size = 3 + Math.random() * 4;
+
+        spark.style.cssText = `
+          position: absolute;
+          width: ${size}px;
+          height: ${size}px;
+          border-radius: 50%;
+          background: ${CONFIG.spark.color};
+          pointer-events: none;
+          left: ${e.clientX - boton.getBoundingClientRect().left}px;
+          top: ${e.clientY - boton.getBoundingClientRect().top}px;
+          transform: translate(-50%, -50%);
+          animation: spark-anim ${CONFIG.spark.duracion}ms ease-out forwards;
+          --angle: ${angle}rad;
+          --velocity: ${velocity}px;
+        `;
+
+        boton.style.position = 'relative';
+        boton.style.overflow = 'visible';
+        boton.appendChild(spark);
+
+        spark.addEventListener('animationend', () => spark.remove());
+      }
+    });
+
+    // Estilos para spark animation
+    if (!document.getElementById('efectos-spark-style')) {
+      const style = document.createElement('style');
+      style.id = 'efectos-spark-style';
+      style.textContent = `
+        @keyframes spark-anim {
+          0% { transform: translate(-50%, -50%) rotate(var(--angle)) translateX(0); opacity: 1; }
+          100% { transform: translate(-50%, -50%) rotate(var(--angle)) translateX(var(--velocity)); opacity: 0; }
+        }
+      `;
+      document.head.appendChild(style);
+    }
+  }
+
+  // ============================================================
+  // REVEAL ON SCROLL (IntersectionObserver)
+  // ============================================================
 
   function inicializarReveal() {
     if (detectarPreferencias()) {
-      // Si prefiere movimiento reducido, mostrar todo directamente
       document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
       return;
     }
@@ -158,55 +345,12 @@
     }
   }
 
-  // --- Hover feedback para tarjetas y botones ---
-
-  function inicializarHoverFeedback() {
-    // Efecto de "ripple" en botones
-    document.addEventListener('click', e => {
-      const boton = e.target.closest('.btn, button, .cta-sticky, .btn-primary, .btn-secondary');
-      if (!boton || boton.disabled) return;
-
-      const ripple = document.createElement('span');
-      ripple.className = 'ripple';
-      ripple.style.cssText = `
-        position: absolute;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.3);
-        transform: scale(0);
-        animation: ripple-anim 0.5s ease-out;
-        pointer-events: none;
-      `;
-
-      const rect = boton.getBoundingClientRect();
-      const size = Math.max(rect.width, rect.height);
-      ripple.style.width = ripple.style.height = size + 'px';
-      ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
-      ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
-
-      boton.style.position = 'relative';
-      boton.style.overflow = 'hidden';
-      boton.appendChild(ripple);
-
-      ripple.addEventListener('animationend', () => ripple.remove());
-    });
-
-    // Estilos para ripple
-    if (!document.getElementById('efectos-ripple-style')) {
-      const style = document.createElement('style');
-      style.id = 'efectos-ripple-style';
-      style.textContent = `
-        @keyframes ripple-anim {
-          to { transform: scale(2.5); opacity: 0; }
-        }
-      `;
-      document.head.appendChild(style);
-    }
-  }
-
-  // --- Focus visible polyfill para navegadores antiguos ---
+  // ============================================================
+  // FOCUS VISIBLE POLYFILL
+  // ============================================================
 
   function inicializarFocusVisible() {
-    if ('focusVisible' in document.documentElement) return; // Nativo soportado
+    if ('focusVisible' in document.documentElement) return;
 
     let hadKeyboardEvent = true;
     let hadFocusVisibleRecently = false;
@@ -229,30 +373,20 @@
     }
 
     function handleKeyDown(e) {
-      if (focusTriggersKeyboardModality(e)) {
-        hadKeyboardEvent = true;
-      }
+      if (focusTriggersKeyboardModality(e)) hadKeyboardEvent = true;
     }
 
-    function handlePointerDown() {
-      hadKeyboardEvent = false;
-    }
+    function handlePointerDown() { hadKeyboardEvent = false; }
 
     function handleFocus(e) {
-      if (hadKeyboardEvent || hadFocusVisibleRecently) {
-        e.target.classList.add('focus-visible');
-      }
+      if (hadKeyboardEvent || hadFocusVisibleRecently) e.target.classList.add('focus-visible');
     }
 
-    function handleBlur(e) {
-      e.target.classList.remove('focus-visible');
-    }
+    function handleBlur(e) { e.target.classList.remove('focus-visible'); }
 
     function handleFocusVisible(e) {
       hadFocusVisibleRecently = true;
-      hadFocusVisibleRecentlyTimeout = setTimeout(() => {
-        hadFocusVisibleRecently = false;
-      }, 100);
+      hadFocusVisibleRecentlyTimeout = setTimeout(() => { hadFocusVisibleRecently = false; }, 100);
       e.target.classList.add('focus-visible');
     }
 
@@ -264,7 +398,6 @@
     document.addEventListener('blur', handleBlur, true);
     document.addEventListener('focus-visible', handleFocusVisible, true);
 
-    // Cleanup en unload
     window.addEventListener('beforeunload', () => {
       document.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('mousedown', handlePointerDown, true);
@@ -276,7 +409,9 @@
     });
   }
 
-  // --- Inicialización principal ---
+  // ============================================================
+  // INICIALIZACIÓN PRINCIPAL
+  // ============================================================
 
   function init() {
     if (document.readyState === 'loading') {
@@ -286,10 +421,12 @@
 
     detectarPreferencias();
 
-    // Inicializar efectos
-    inicializarCanvas();
+    // Inicializar los 4 efectos + reveal + focus
+    inicializarOrb();
+    inicializarBlurText();
+    inicializarSpotlight();
+    inicializarClickSpark();
     inicializarReveal();
-    inicializarHoverFeedback();
     inicializarFocusVisible();
 
     // Manejar cambio de preferencia de movimiento reducido
@@ -297,30 +434,26 @@
     mediaQuery.addEventListener?.('change', e => {
       prefiereReducido = e.matches;
       if (prefiereReducido) {
-        limpiarParticulas();
+        limpiarOrb();
+        limpiarReveal();
         document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
       } else {
-        inicializarCanvas();
+        inicializarOrb();
         inicializarReveal();
       }
     });
 
-    // Limpiar al salir
     window.addEventListener('beforeunload', () => {
-      limpiarParticulas();
+      limpiarOrb();
       limpiarReveal();
     });
   }
 
-  // Exponer API pública para testing/debugging
+  // API pública
   window.RESET_EFECTOS = {
-    reiniciar: () => {
-      limpiarParticulas();
-      limpiarReveal();
-      init();
-    },
-    desactivarParticulas: limpiarParticulas,
-    activarParticulas: inicializarCanvas
+    reiniciar: () => { limpiarOrb(); limpiarReveal(); init(); },
+    desactivarOrb: limpiarOrb,
+    activarOrb: inicializarOrb
   };
 
   init();
