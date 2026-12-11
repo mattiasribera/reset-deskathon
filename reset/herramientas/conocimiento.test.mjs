@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { registrar, leerVersiones } from './plan.mjs';
 import { leerZip } from './zip.mjs';
-import { leerFrontmatter } from './conocimiento.mjs';
+import { crear, init, leer, leerFrontmatter } from './conocimiento.mjs';
 import { MAX_VERSIONES_PLAN } from '../contratos/esquemas.mjs';
 
 const HERR = path.dirname(fileURLToPath(import.meta.url));
@@ -95,6 +95,22 @@ test('conocimiento: permisos por rol y por departamento', () => {
   assert.equal(km(env, 'crear', EMP, '--agente', 'intruso', '--tipo', 'fuente', '--titulo', 'x', '--texto', 'x', '--mision', mision).status, 1);
   const decision = km(env, 'crear', EMP, '--agente', 'jefe-finanzas', '--tipo', 'decision', '--titulo', 'Precio aprobado 149 BOB', '--texto', 'Aprobado.', '--mision', mision);
   assert.match(decision.stdout, /02_departamentos\/finanzas\/decisiones\//);
+});
+
+test('conocimiento: analista-costos puede escribir investigaciones en Finanzas y los informes quedan reservados al jefe', () => {
+  const { mision, env } = entorno();
+  init(EMP, mision, env);
+  const opciones = {
+    agente: 'analista-costos', titulo: 'Costos y faltantes', texto: 'Falta confirmar el costo de envío.', mision
+  };
+  const ruta = crear(EMP, { ...opciones, tipo: 'investigacion' }, env);
+  assert.match(ruta, /^02_departamentos\/finanzas\/investigaciones\/[^/]+\.md$/);
+  const { meta } = leerFrontmatter(leer(EMP, ruta, env));
+  assert.equal(meta.agent_id, 'analista-costos');
+  assert.equal(meta.department_id, 'finanzas');
+  assert.equal(meta.type, 'investigacion');
+
+  assert.throws(() => crear(EMP, { ...opciones, tipo: 'informe' }, env), /los informes de departamento los escribe el jefe/);
 });
 
 test('conocimiento: no sobrescribe, rechaza secretos, rutas con .. y archivos fuera de la misión', () => {

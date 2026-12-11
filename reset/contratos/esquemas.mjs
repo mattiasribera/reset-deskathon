@@ -22,7 +22,7 @@ export const REGISTRO = Object.freeze({
 });
 
 /**
- * v2 (constitución, 2026-12-11): las 9 identidades del MVP. `agente` es la clave de
+ * v2 (constitución, 2026-12-11): las 23 identidades de la organización. `agente` es la clave de
  * departamento que usan los eventos de la API (compatibilidad con v1); `depto` es la
  * carpeta del vault corporativo; `dept_hive` es el id del departamento en el hive (PR #1:
  * sale del nombre en español del sembrado; su director ★ es el jefe y recibe `dept:<id>`).
@@ -32,12 +32,26 @@ export const IDENTIDADES = Object.freeze({
   god: { rol: 'god', agente: 'ceo', depto: 'direccion', dept_hive: null, herramientas: ['plan.mjs', 'verificar.mjs', ...H] },
   'jefe-mercado': { rol: 'jefe', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: [...H] },
   'investigador-mercado': { rol: 'especialista', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: ['websearch', 'webfetch', ...H] },
+  'analista-consumidor': { rol: 'especialista', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: ['conocimiento.mjs'] },
+  'analista-tendencias': { rol: 'especialista', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: ['conocimiento.mjs'] },
+  'analista-resenas': { rol: 'especialista', agente: 'mercado', depto: 'mercado', dept_hive: 'inteligencia-de-mercado', herramientas: ['conocimiento.mjs'] },
   'jefe-finanzas': { rol: 'jefe', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: [...H] },
   'especialista-precios': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: ['finanzas.mjs', ...H] },
+  'analista-costos': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: ['conocimiento.mjs', 'finanzas.mjs'] },
+  'analista-presupuesto-publicitario': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: ['conocimiento.mjs', 'finanzas.mjs'] },
+  'analista-escenarios': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', dept_hive: 'finanzas', herramientas: ['conocimiento.mjs', 'finanzas.mjs'] },
   'jefe-creatividad': { rol: 'jefe', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: [...H] },
   'productor-audiovisual': { rol: 'especialista', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: ['video.mjs', ...H] },
+  guionista: { rol: 'especialista', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: ['conocimiento.mjs', 'validar.mjs'] },
+  copywriter: { rol: 'especialista', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: ['conocimiento.mjs'] },
+  'director-arte': { rol: 'especialista', agente: 'creativo', depto: 'creatividad', dept_hive: 'produccion-creativa', herramientas: ['conocimiento.mjs'] },
   'jefe-tecnologia': { rol: 'jefe', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: [...H] },
-  'generador-landing': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['landing.mjs', ...H] }
+  'generador-landing': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['landing.mjs', ...H] },
+  'arquitecto-web': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['conocimiento.mjs'] },
+  'redactor-web-seo': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['conocimiento.mjs'] },
+  'especialista-integraciones': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['conocimiento.mjs'] },
+  'revisor-codigo': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['conocimiento.mjs'] },
+  'qa-web': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['conocimiento.mjs', 'verificar.mjs'] }
 });
 export const ROLES = ['god', 'jefe', 'especialista', 'sistema'];
 export const ACCIONES_GOD = ['DELEGATE', 'DELEGATE_PARALLEL', 'REQUEST_INFORMATION', 'REQUEST_DEPARTMENT_REPORT', 'REVIEW', 'REPLAN', 'CHANGE_PRIORITY', 'CANCEL_TASK', 'REQUEST_APPROVAL', 'WAIT', 'COMPLETE', 'FAIL'];
