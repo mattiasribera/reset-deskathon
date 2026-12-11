@@ -70,8 +70,8 @@ test('los textos nunca van dentro del filtro: solo textfile=', () => {
   const { args, textos } = argumentosFfmpeg(plan, cargarPlantilla(), 'salida.mp4');
   const filtro = args[args.indexOf('-filter_complex') + 1];
   assert.ok(!filtro.includes('comillas'), 'el texto apareció dentro del filtro');
-  assert.ok(filtro.includes('textfile=t0.txt'));
-  assert.match(textos['t0.txt'], /comillas/);
+  assert.ok(filtro.includes('textfile=t0-0.txt'));
+  assert.match(Object.entries(textos).filter(([k]) => k.startsWith('t0-')).map(([, v]) => v).join(' '), /comillas/);
   assert.equal(textos['precio.txt'], 'Bs 149');
 });
 
@@ -187,4 +187,30 @@ test('el fundido no pasa de un tercio de una escena corta', () => {
   const f = args[args.indexOf('-filter_complex') + 1];
   assert.match(f, /fade=t=in:st=0:d=0\.1,/);
   assert.ok(args.includes('-nostdin'));
+});
+
+test('ningún archivo de texto lleva saltos de línea: cada línea es su propio drawtext (AG-012)', () => {
+  const largo = 'Un aroma intenso que acompaña todo tu día en Santa Cruz';
+  const plan = {
+    escenas: [{ texto: largo, segundos: 4, imagen: null }, { texto: largo, segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+    cierre: { texto: 'Disponible en Santa Cruz de la Sierra para envío', precio_texto: 'Bs 149', segundos: 2, negocio: 'Aroma Oriente Perfumería Fina', cta: 'Compra tu perfume de 50 ml hoy' }, color: '#112233', secundario: '#445566'
+  };
+  const { args, textos } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  for (const [k, v] of Object.entries(textos)) assert.ok(!/[\r\n]/.test(v), `${k} tiene un salto de línea`);
+  const f = args[args.indexOf('-filter_complex') + 1];
+  const t0 = Object.keys(textos).filter((k) => k.startsWith('t0-'));
+  assert.ok(t0.length > 1, 'el texto largo debería ocupar más de una línea');
+  for (const k of t0) assert.ok(f.includes(`textfile=${k}`), `falta el drawtext de ${k}`);
+});
+
+test('si el texto del cierre repite la llamada a la acción, se dibuja una sola vez', () => {
+  const plan = (texto) => ({
+    escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+    cierre: { texto, precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: 'Pide por WhatsApp' }, color: '#112233', secundario: '#445566'
+  });
+  const repetido = argumentosFfmpeg(plan('pide  por whatsapp'), cargarPlantilla(), 's.mp4').textos;
+  assert.ok(!Object.keys(repetido).some((k) => k.startsWith('cierre-')));
+  assert.ok(Object.keys(repetido).some((k) => k.startsWith('cta-')));
+  const distinto = argumentosFfmpeg(plan('Envíos a todo Bolivia'), cargarPlantilla(), 's.mp4').textos;
+  assert.ok(Object.keys(distinto).some((k) => k.startsWith('cierre-')));
 });

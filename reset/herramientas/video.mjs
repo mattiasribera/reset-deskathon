@@ -112,10 +112,16 @@ export function argumentosFfmpeg(plan, p, salida) {
   const fundido = (dur) => fmt(Math.min(p.fundido_segundos, dur / 3));
   const caja = `box=1:boxcolor=${p.colores.caja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
   // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
-  const dt = (archivo, tam, y) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}:line_spacing=${p.margenes.interlineado}:${caja}:x=(w-text_w)/2:y=${y}`;
+  const dt = (archivo, tam, y) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}:${caja}:x=(w-text_w)/2:y=${y}`;
   const args = ['-nostdin', '-y', '-hide_banner', '-loglevel', 'error'];
   const filtros = [];
   const textos = {};
+  // Un drawtext por línea, sin saltos en el archivo: FFmpeg 8 dibuja el \n de un
+  // textfile como un glifo (▯). Las cajas de líneas seguidas se tocan sin encimarse.
+  const lineas = (nombre, texto, max, tam, y) => envolver(texto, max).split('\n').map((l, j) => {
+    textos[`${nombre}-${j}.txt`] = l;
+    return dt(`${nombre}-${j}.txt`, tam, j ? `${y}+${j * (tam + 2 * p.margenes.caja_borde)}` : y);
+  }).join(',');
 
   // Cuadros enteros por escena; el cierre absorbe el redondeo para que el total sea exacto.
   const cuadros = plan.escenas.map((e) => Math.max(1, Math.round(e.segundos * fps)));
@@ -125,7 +131,6 @@ export function argumentosFfmpeg(plan, p, salida) {
   plan.escenas.forEach((e, i) => {
     const frames = cuadros[i];
     const dur = frames / fps;
-    textos[`t${i}.txt`] = envolver(e.texto, p.caracteres_por_linea);
     let base;
     if (e.imagen) {
       args.push('-f', 'image2', '-i', e.imagen);
@@ -136,7 +141,7 @@ export function argumentosFfmpeg(plan, p, salida) {
       base = `[${i}:v]null`;
     }
     filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,`
-      + `${dt(`t${i}.txt`, p.tamanos.escena, `h*${p.margenes.texto_escena_y}`)},`
+      + `${lineas(`t${i}`, e.texto, p.caracteres_por_linea, p.tamanos.escena, `h*${p.margenes.texto_escena_y}`)},`
       + `fade=t=in:st=0:d=${fundido(dur)},fade=t=out:st=${fmt(Math.max(0, dur - Number(fundido(dur))))}:d=${fundido(dur)}[v${i}]`);
   });
 
@@ -145,17 +150,17 @@ export function argumentosFfmpeg(plan, p, salida) {
   const durC = cuadrosCierre / fps;
   const fondo = p.colores.fondo_cierre === 'secundario' ? plan.secundario : plan.color;
   args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(fondo)}:s=${W}x${H}:r=${fps}:d=${fmt(durC + 1)}`);
-  textos['negocio.txt'] = envolver(c.negocio, p.caracteres_por_linea);
-  textos['cierre.txt'] = envolver(c.texto, p.caracteres_por_linea + 6);
   textos['precio.txt'] = c.precio_texto;
-  textos['cta.txt'] = envolver(c.cta, p.caracteres_por_linea);
+  // si el texto del cierre repite la llamada a la acción, se dibuja una sola vez
+  const igual = (a, b) => String(a).toLowerCase().replace(/\s+/g, '') === String(b).toLowerCase().replace(/\s+/g, '');
+  const conCierre = !igual(c.texto, c.cta);
   // el precio se achica si es largo, para que no se salga del ancho
   const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
   filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,`
-    + `${dt('negocio.txt', p.tamanos.nombre, 'h*0.18')},`
-    + `${dt('cierre.txt', p.tamanos.cierre_texto, 'h*0.32')},`
+    + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18')},`
+    + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32')},` : '')
     + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40')},`
-    + `${dt('cta.txt', p.tamanos.llamada_accion, 'h*0.72')},`
+    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, 'h*0.72')},`
     + `fade=t=in:st=0:d=${fundido(durC)}[v${k}]`);
 
   const total = (cuadros.reduce((a, b) => a + b, 0) + cuadrosCierre) / fps;
