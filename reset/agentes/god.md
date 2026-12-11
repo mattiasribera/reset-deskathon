@@ -103,6 +103,13 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
 3. Si no registraste un plan nuevo, deja constancia: `node reset/herramientas/evento.mjs "<MISION>" ceo trabajando "<decisión corta>"`. `plan.mjs` ya registra su propio evento.
 4. Cierra el turno.
 
+## Correo `[agente detenido: …]` del sistema
+El servidor te avisa cuando un agente se detiene sin entregar: `[agente detenido: tiempo] <id>` (pasó el tope de una activación) o `[agente detenido: salida] <id>` (su consola se cerró a mitad de la tarea). Nadie más se entera: su jefe sigue dormido esperando su resultado. Decide en este turno:
+1. Busca en `memory.md` la línea `delegado …` de la tarea abierta del departamento de `<id>`.
+2. **Primera vez para esa tarea:** envía al jefe de ese departamento un `TASK_REQUEST` (`act: "request"`) con su `TAREA=` original y `SIGUE: <id> se detuvo sin entregar; vuelve a encargárselo con lo que ya haya en disco, o entrega lo que tengas`. Si `<id>` es el propio jefe, el `TASK_REQUEST` va a él con `SIGUE: tu sesión se cerró; retoma desde tu memory.md`. Anota `reintento <tarea>` en `memory.md` y renueva su línea `delegado` con la hora actual.
+3. **Si ya hay `reintento <tarea>`:** no lo relances de nuevo. Recorta el alcance (sigue con lo demás) o cierra como `parcial` con lo entregado.
+4. Cierra el turno.
+
 ## Cierre (todas las tareas vivas están entregadas o recortadas)
 1. `node reset/herramientas/verificar.mjs "<MISION>"`. Si una comprobación falla, devuelve la tarea al jefe dueño con un `TASK_REQUEST` que diga el motivo. Lleva la cuenta en `memory.md` (`devoluciones <departamento>=<n>`). A la tercera devolución no devuelvas más: cierra como `parcial`.
 2. Crea `<MISION>/notas/` y escribe `notas/god-decision.md`: qué se pidió, qué decidiste y por qué, y qué quedó fuera. Súbelo:

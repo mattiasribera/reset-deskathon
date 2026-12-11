@@ -192,6 +192,62 @@ test('a terminal that exits by itself frees its slot', async () => {
   assert.deepEqual(w.kills, []);
 });
 
+test('an agent whose terminal dies before delivering is reported to god once', async () => {
+  // Live mission trb_vwl4q76ifv: investigador-mercado's console was closed mid-task;
+  // nobody was told, so its sleeping head and god waited 45 minutes.
+  const w = fakeWorld(nine);
+  w.mail.set('investigador-mercado', w.now);
+  await w.pm.tick();
+  w.now += 10 * 60_000;
+  w.procs.delete('investigador-mercado'); // closed with its task unfinished
+  await w.pm.tick();
+  assert.equal(w.pm.state().used, 0);
+  const ev = w.changes.find((c) => c.change.kind === 'released');
+  assert.equal(ev.change.reason, 'exited');
+  assert.equal(w.godMail.length, 1);
+  assert.match(w.godMail[0].subject, /^\[agente detenido: salida\] investigador-mercado$/);
+  assert.match(w.godMail[0].body, /investigador-mercado se cerró sin avisar que terminó su tarea/);
+  assert.match(w.godMail[0].body, /Su memoria y sus archivos se conservan/);
+
+  // If it keeps dying on every relaunch, god is not woken again every minute.
+  w.now += 61_000;
+  await w.pm.tick(); // relaunched: its mail is still unread
+  assert.ok(w.procs.has('investigador-mercado'));
+  w.procs.delete('investigador-mercado');
+  await w.pm.tick();
+  assert.equal(w.godMail.length, 1, 'one notice per 10 minutes for the same agent');
+
+  // Later on, a new death is news again.
+  w.now += 10 * 60_000;
+  await w.pm.tick();
+  w.procs.delete('investigador-mercado');
+  await w.pm.tick();
+  assert.equal(w.godMail.length, 2);
+});
+
+test('an agent that delivered before its terminal closed is not reported', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('especialista-precios', w.now);
+  await w.pm.tick();
+  w.now += 60_000;
+  w.done.set('especialista-precios', w.now); // posted act:"done"
+  w.mail.delete('especialista-precios');
+  w.procs.delete('especialista-precios');
+  await w.pm.tick();
+  assert.equal(w.pm.state().used, 0);
+  assert.deepEqual(w.godMail, []);
+});
+
+test('god closing its own terminal is not mailed to god', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('god', w.now);
+  await w.pm.tick();
+  w.procs.delete('god');
+  await w.pm.tick();
+  assert.equal(w.pm.state().used, 0);
+  assert.deepEqual(w.godMail, []);
+});
+
 test('after a restart everyone is asleep and those with mail go back to the queue', async () => {
   const w = fakeWorld(nine);
   w.mail.set('god', w.now);

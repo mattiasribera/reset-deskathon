@@ -67,6 +67,9 @@ const AGING_MS = 120_000;
 /** A failed or timed-out identity is not relaunched for this long, so a broken
  *  CLI or a looping agent cannot spin every tick. */
 const RETRY_AFTER_MS = 60_000;
+/** A terminal that keeps dying on every relaunch tells god once per this span,
+ *  not once per relaunch. */
+const EXIT_NOTICE_EVERY_MS = 10 * 60_000;
 const BASE_PRIORITY: Record<Role, number> = { god: 0, jefe: 1, especialista: 2 };
 
 /** Reads the slot settings. Throws (and the server refuses to start) when the
@@ -227,6 +230,8 @@ export class ProcessManager {
   private readonly occupants = new Map<string, { slot: number; role: Role; since: number }>();
   private readonly queue = new Map<string, { role: Role; since: number }>();
   private readonly cooldownUntil = new Map<string, number>();
+  /** When god was last told that this identity's terminal died mid-task. */
+  private readonly exitNoticeAt = new Map<string, number>();
   /** When the last finished activation of each identity started. Mail older
    *  than that was in its inbox at boot, so it was seen; only newer mail (which
    *  may have arrived while it worked) wakes it again. */
@@ -316,8 +321,19 @@ export class ProcessManager {
       if (idle === undefined) {
         // The terminal exited on its own (or never started): free the slot, and
         // back off so a CLI that dies at boot cannot be relaunched every tick.
+        const delivered = this.deps.signaledDone(id, o.since);
         this.releaseSlot(id, 'exited');
         this.cooldownUntil.set(id, now + RETRY_AFTER_MS);
+        // Whoever waits on it (its head, god) sleeps until mail arrives: without
+        // this notice a closed console stalls the mission until its time cap.
+        if (o.role !== 'god' && !delivered && now - (this.exitNoticeAt.get(id) ?? -Infinity) >= EXIT_NOTICE_EVERY_MS) {
+          this.exitNoticeAt.set(id, now);
+          this.deps.tellGod(
+            `[agente detenido: salida] ${id}`,
+            `${id} se cerró sin avisar que terminó su tarea (no envió su resultado). Su memoria y sus archivos se conservan; `
+              + 'vuelve a escribirle a su jefe o a él si debe continuar, o recorta el alcance.'
+          );
+        }
         continue;
       }
       // GOD coordinates the whole mission and already has a reserved slot: it is
