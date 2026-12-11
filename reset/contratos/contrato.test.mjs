@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
-  validarPedido, validarPlan, validarInvestigacion, validarBrief, validarGuion,
+  IDENTIDADES, validarPedido, validarPlan, validarInvestigacion, validarBrief, validarGuion,
   validarRevision, validarResultado, validarEvento, textoContienePrecio
 } from './esquemas.mjs';
 import { calcularFinanzas, precioPorRegla, precioMinimoCentavos } from '../herramientas/finanzas.mjs';
@@ -250,8 +250,7 @@ test('CLI: brief sin finanzas.json no valida', () => {
   assert.equal(correr('validar.mjs', [dir, 'brief.json']).status, 1);
 });
 
-test('identidades: dept_hive coincide con los ids que genera el hive para el sembrado en español', async () => {
-  const { IDENTIDADES } = await import('./esquemas.mjs');
+test('identidades: dept_hive coincide con los ids que genera el hive para el sembrado en español', () => {
   // misma regla que saveDepartment en src/main/hive.ts
   const slugHive = (n) => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const es = JSON.parse(fs.readFileSync(path.join(RAIZ, 'src/renderer/src/i18n/locales/es.json'), 'utf8'));
@@ -260,7 +259,20 @@ test('identidades: dept_hive coincide con los ids que genera el hive para el sem
     if (i.rol === 'god') assert.equal(i.dept_hive, null);
     else assert.ok(sembrado.includes(i.dept_hive), `${id}: ${i.dept_hive} no está en el sembrado`);
   }
-  // un jefe por departamento
-  const jefes = Object.values(IDENTIDADES).filter((i) => i.rol === 'jefe').map((i) => i.dept_hive);
-  assert.equal(new Set(jefes).size, jefes.length);
+});
+
+test('identidades: 23 en total, con un jefe y al menos cuatro especialistas por departamento', () => {
+  const identidades = Object.values(IDENTIDADES);
+  const departamentos = ['inteligencia-de-mercado', 'finanzas', 'produccion-creativa', 'tecnologia'];
+  assert.equal(identidades.length, 23);
+  assert.equal(identidades.filter((i) => i.rol === 'god').length, 1);
+  assert.deepEqual(new Set(identidades.map((i) => i.dept_hive)), new Set([null, ...departamentos]));
+
+  for (const depto of departamentos) {
+    const miembros = identidades.filter((i) => i.dept_hive === depto);
+    assert.equal(miembros.filter((i) => i.rol === 'jefe').length, 1, depto);
+    const especialistas = miembros.filter((i) => i.rol === 'especialista').length;
+    if (depto === 'tecnologia') assert.equal(especialistas, 6, depto);
+    else assert.ok(especialistas >= 4, `${depto}: ${especialistas} especialistas`);
+  }
 });
