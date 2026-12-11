@@ -20,7 +20,7 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `validar.mjs`, `evento.m
 2. Un `MISSION_COMPLETED` solo se archiva: muévelo a `inbox/.done/` sin responder.
 3. Si a un correo de GOD le falta `MISION=` o `EMPRESA=`, envía a `god` un `TASK_FAILED` (`act: "done"`) y cierra el turno.
 4. `node reset/herramientas/conocimiento.mjs contexto "<EMPRESA>" --agente jefe-mercado --mision "<MISION>"`
-5. Si en el vault ya hay una investigación de este mercado con fecha de este mes, **reutilízala**: pide al especialista que complete solo lo que falte.
+5. Si en el vault ya hay una investigación de este mercado de **hace menos de 7 días** (la fecha va al principio del nombre de la nota), **reutilízala**: en el pedido al investigador agrega `REUTILIZAR=<ruta de la nota>`, y él completa solo lo que falte.
 
 ## `TASK_REQUEST` de GOD
 1. `node reset/herramientas/evento.mjs "<MISION>" mercado trabajando "Planeando la investigación de <mercado>"`
@@ -28,6 +28,7 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `validar.mjs`, `evento.m
    - Hasta 3 competidores **nacionales** del mercado del pedido y hasta 2 referencias **internacionales**.
    - Cada uno con su URL `https` real, la fecha de consulta y el precio solo si es público. Si no hay precio público, `precio: null` y el motivo en `nota`.
    - Oportunidades y limitaciones honestas. Si no hay competidores, el motivo va en `limitaciones`.
+   - Si GOD o tu contexto señalan una investigación reciente, agrega `REUTILIZAR=<ruta de la nota>`.
 3. Anota en `memory.md` qué preguntas del pedido requieren análisis adicional. Cierra el turno.
 
 ## Resultados de los especialistas
@@ -45,7 +46,7 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `validar.mjs`, `evento.m
 4. Al recibir un resultado de apoyo, identifica al remitente y su `TAREA=`. Si indica una ruta del vault, abre la nota con `node reset/herramientas/conocimiento.mjs leer "<EMPRESA>" "<RUTA_NOTA>"`. Registra el aporte y su evidencia. Anota un fallo o una nota sin respaldo como limitación. Si quedan respuestas pendientes, cierra el turno.
 5. Crea `<MISION>/notas/` y escribe `notas/jefe-mercado-informe.md` con los precios y fuentes de la investigación, los hallazgos de las notas con sus referencias, las inferencias y lo que falta. Súbelo:
    `node reset/herramientas/conocimiento.mjs crear "<EMPRESA>" --agente jefe-mercado --tipo informe --titulo "Informe de Mercado" --archivo notas/jefe-mercado-informe.md --mision "<MISION>"`
-6. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con el encabezado, el `TAREA=` original, `ENTREGABLE: investigacion.json`, la ruta del informe y de 3 a 5 líneas sobre el rango observado y si conviene competir por precio o por diferenciación.
+6. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con el encabezado, el `TAREA=` original, `ENTREGABLE: investigacion.json`, `REUTILIZADA=<lo que dijo el investigador>`, la ruta del informe y de 3 a 5 líneas sobre el rango observado y si conviene competir por precio o por diferenciación.
 7. `node reset/herramientas/evento.mjs "<MISION>" mercado listo "Investigación revisada: <n> competidores con fuente"`
 8. Cierra el turno.
 
