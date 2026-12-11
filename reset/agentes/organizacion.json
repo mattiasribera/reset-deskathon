@@ -1,0 +1,159 @@
+{
+  "version": 2,
+  "fuente": "reset/contratos/esquemas.mjs (IDENTIDADES) y wiki/arquitectura.md §9",
+  "modelo": "del entorno del servidor (LOCAL_LLM_MODEL); nunca se fija aquí",
+  "identidades": [
+    {
+      "id": "god",
+      "nombre": "GOD",
+      "rol": "god",
+      "agente_evento": "ceo",
+      "departamento": null,
+      "carpeta_vault": "direccion",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "plan.mjs",
+        "verificar.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/god.md"
+    },
+    {
+      "id": "jefe-mercado",
+      "nombre": "Jefe de Mercado",
+      "rol": "jefe",
+      "agente_evento": "mercado",
+      "departamento": "inteligencia-de-mercado",
+      "carpeta_vault": "mercado",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-mercado.md"
+    },
+    {
+      "id": "investigador-mercado",
+      "nombre": "Investigador de Mercado",
+      "rol": "especialista",
+      "agente_evento": "mercado",
+      "departamento": "inteligencia-de-mercado",
+      "carpeta_vault": "mercado",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "websearch",
+        "webfetch",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/investigador-mercado.md"
+    },
+    {
+      "id": "jefe-finanzas",
+      "nombre": "Jefe de Finanzas",
+      "rol": "jefe",
+      "agente_evento": "finanzas",
+      "departamento": "finanzas",
+      "carpeta_vault": "finanzas",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-finanzas.md"
+    },
+    {
+      "id": "especialista-precios",
+      "nombre": "Especialista en Precios",
+      "rol": "especialista",
+      "agente_evento": "finanzas",
+      "departamento": "finanzas",
+      "carpeta_vault": "finanzas",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "finanzas.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/especialista-precios.md"
+    },
+    {
+      "id": "jefe-creatividad",
+      "nombre": "Jefe de Creatividad",
+      "rol": "jefe",
+      "agente_evento": "creativo",
+      "departamento": "produccion-creativa",
+      "carpeta_vault": "creatividad",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-creatividad.md"
+    },
+    {
+      "id": "productor-audiovisual",
+      "nombre": "Productor Audiovisual",
+      "rol": "especialista",
+      "agente_evento": "creativo",
+      "departamento": "produccion-creativa",
+      "carpeta_vault": "creatividad",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "video.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs",
+        "leer recursos/"
+      ],
+      "instrucciones": "reset/agentes/productor-audiovisual.md"
+    },
+    {
+      "id": "jefe-tecnologia",
+      "nombre": "Jefe de Tecnología",
+      "rol": "jefe",
+      "agente_evento": "tecnologia",
+      "departamento": "tecnologia",
+      "carpeta_vault": "tecnologia",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-tecnologia.md"
+    },
+    {
+      "id": "generador-landing",
+      "nombre": "Generador de Landing",
+      "rol": "especialista",
+      "agente_evento": "tecnologia",
+      "departamento": "tecnologia",
+      "carpeta_vault": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "landing.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/generador-landing.md"
+    }
+  ]
+}
