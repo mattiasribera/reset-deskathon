@@ -177,11 +177,13 @@ export function argumentosFfmpeg(plan, p, salida) {
 
   // Barra de marca: el nombre del negocio sobre su color principal, en todas las escenas.
   const barra = mov.barra_alto ?? 96;
+  // la interfaz de TikTok y Reels tapa el 14 % superior: la barra empieza debajo
+  const barraY = Math.round(H * (mov.barra_y ?? 0.14));
   textos['marca.txt'] = plan.cierre.negocio.length > 34 ? `${plan.cierre.negocio.slice(0, 33).trimEnd()}…` : plan.cierre.negocio;
   // 0,7 × tamaño por carácter cubre DejaVuSans (más ancha que Arial) con 40 px de margen
   const tamMarca = Math.min(mov.marca_tamano ?? 36, Math.floor((W - 40) / (Math.max(1, [...textos['marca.txt']].length) * 0.7)));
-  const capaMarca = `drawbox=x=0:y=0:w=iw:h=${barra}:color=${colorFfmpeg(plan.color)}@0.92:t=fill,`
-    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${tamMarca}:fontcolor=${colorSobre(plan.color, p.colores.texto)}:x=(w-text_w)/2:y=(${barra}-text_h)/2`;
+  const capaMarca = `drawbox=x=0:y=${barraY}:w=iw:h=${barra}:color=${colorFfmpeg(plan.color)}@0.92:t=fill,`
+    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${tamMarca}:fontcolor=${colorSobre(plan.color, p.colores.texto)}:x=(w-text_w)/2:y=${barraY}+(${barra}-text_h)/2`;
 
   // Cuadros enteros por escena; el cierre absorbe el redondeo para que el total sea exacto.
   const cuadros = plan.escenas.map((e) => Math.max(1, Math.round(e.segundos * fps)));
@@ -219,14 +221,17 @@ export function argumentosFfmpeg(plan, p, salida) {
   textos['precio.txt'] = c.precio_texto;
   // si el texto del cierre repite la llamada a la acción, se dibuja una sola vez
   const igual = (a, b) => String(a).toLowerCase().replace(/\s+/g, '') === String(b).toLowerCase().replace(/\s+/g, '');
-  const conCierre = !igual(c.texto, c.cta);
+  // tampoco si ya trae el precio: el precio se dibuja una sola vez, en grande
+  const numPrecio = (String(c.precio_texto).match(/\d+(?:[.,]\d+)?/) ?? [])[0];
+  const repitePrecio = numPrecio && new RegExp(`(^|[^\\d])${numPrecio.replace('.', '\\.')}([^\\d]|$)`).test(String(c.texto));
+  const conCierre = !igual(c.texto, c.cta) && !repitePrecio;
   // el precio se achica si es largo, para que no se salga del ancho
   const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
   filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},`
     + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18', 0.1)},`
     + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32', 0.3)},` : '')
     + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40', 0.5)},`
-    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, 'h*0.72', 0.8)},`
+    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, `h*${mov.cta_y ?? 0.68}`, 0.8)},`
     // el anuncio no corta en seco: los últimos 0,4 s (o un tercio del cierre) se funden a negro
     + `fade=t=out:st=${fmt(durC - Math.min(0.4, durC / 3))}:d=${fmt(Math.min(0.4, durC / 3))}[v${k}]`);
 

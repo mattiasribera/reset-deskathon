@@ -308,3 +308,26 @@ test('el anuncio termina con fundido y cada parte fija su cadencia antes de xfad
   assert.match(f, /fade=t=out:st=2\.6:d=0\.4\[v3\]/);
   assert.equal((f.match(/setpts=PTS-STARTPTS,fps=30,/g) ?? []).length, 4);
 });
+
+test('el precio sale una sola vez en el cierre: si cierre.texto ya lo trae, no se dibuja', () => {
+  const base = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const con = (texto) => argumentosFfmpeg({ ...base, cierre: { ...base.cierre, texto } }, cargarPlantilla(), 's.mp4').textos;
+  assert.ok(!('cierre-0.txt' in con('Llévalo a 189 Bs hoy')));
+  assert.ok(!('cierre-0.txt' in con('Solo Bs 189')));
+  assert.equal(con('Envíos en 1890 minutos')['cierre-0.txt'], 'Envíos en 1890 minutos');
+  assert.equal(con('Envíos a todo Santa Cruz')['cierre-0.txt'], 'Envíos a todo Santa Cruz');
+});
+
+test('zona segura: la barra empieza debajo del 14 % superior y los textos terminan antes del 80 %', () => {
+  const p = cargarPlantilla();
+  const plan = planAg016([{ texto: 'Un aroma intenso que acompaña todo tu día', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const f = filtroDe(argumentosFfmpeg(plan, p, 's.mp4').args);
+  assert.match(f, /drawbox=x=0:y=179:/);
+  // dos líneas de escena: la segunda termina antes del 80 % de 1280 px
+  const fin = p.alto * p.margenes.texto_escena_y + 2 * (p.tamanos.escena + 2 * p.margenes.caja_borde);
+  assert.ok(fin <= p.alto * 0.8, `termina en ${fin}`);
+  // contraste: blanco sobre caja negra con la opacidad de la plantilla, sobre fondo blanco, ≥ 4,5:1
+  const g = 1 - p.colores.caja_opacidad;
+  const lin = g <= 0.04045 ? g / 12.92 : ((g + 0.055) / 1.055) ** 2.4;
+  assert.ok(1.05 / (lin + 0.05) >= 4.5, `contraste ${(1.05 / (lin + 0.05)).toFixed(2)}`);
+});
