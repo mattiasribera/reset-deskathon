@@ -55,3 +55,7 @@ Inferencia: el paso 2 todavía es manual desde la interfaz (o con el registro de
 - El plan por defecto de `god.md` y una versión 2 con `REPLAN` se registraron con `plan.mjs`. El `resultado.json` de error y el parcial pasan `validar.mjs`.
 - La cadena de herramientas (validar pedido → init → plan → finanzas → brief → guion → video → crear notas → exportar) corrió entera en una misión de prueba.
 - La revisaron Codex (gpt, xhigh) y Gemini (neon-medium). Sus hallazgos están corregidos.
+- Turno real con Qwen (`dgx/qwen4-35b#high`) como `especialista-precios`, leyendo solo su `.md`: ejecutó la herramienta, validó, subió la nota, registró los eventos, escribió el `TASK_RESULT` correcto, actualizó `memory.md` y archivó el correo.
+
+## Dependencias
+`verificar.mjs` (PR #3) y `landing.mjs` (UI-005) siguen la interfaz del contrato §6 y entran a `develop` por sus propios PRs. El servidor tiene que escribir a `god` el primer correo con `MISION=` y `EMPRESA=`.
