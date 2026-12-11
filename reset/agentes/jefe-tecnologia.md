@@ -20,6 +20,7 @@ En los eventos, tu `agente` es `tecnologia`. Herramientas: `validar.mjs`, `event
 2. Un `MISSION_COMPLETED` solo se archiva: muévelo a `inbox/.done/` sin responder.
 3. Si a un correo de GOD le falta `MISION=` o `EMPRESA=`, envía a `god` un `TASK_FAILED` (`act: "done"`) y cierra el turno.
 4. **Regla fija:** `node reset/herramientas/validar.mjs "<MISION>" brief.json`. Si no existe o no pasa, envía a `god` un `TASK_FAILED` (`act: "done"`, "falta brief.json válido") y cierra el turno sin hacer nada más.
+   Si existe `investigacion.json`, el brief tiene que ser **posterior** a ella (el que trae la diferenciación). Compruébalo con `node -e "const f=require('fs'),d=process.argv[1];process.exit(f.statSync(d+'/brief.json').mtimeMs>=f.statSync(d+'/investigacion.json').mtimeMs?0:1)" "<MISION>"`. Si sale con 1, envía a `god` un `TASK_FAILED` ("brief anterior a la investigación") y cierra el turno.
 5. `node reset/herramientas/conocimiento.mjs contexto "<EMPRESA>" --agente jefe-tecnologia --mision "<MISION>"`
 
 ## `TASK_REQUEST` de GOD

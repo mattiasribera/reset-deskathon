@@ -24,6 +24,7 @@ En los eventos, tu `agente` es `finanzas`. Herramientas: `finanzas.mjs`, `valida
 1. `node reset/herramientas/evento.mjs "<MISION>" finanzas trabajando "Calculando costos, precio mínimo y margen"`
 2. Ejecuta el motor:
    - Por regla: `node reset/herramientas/finanzas.mjs "<MISION>"`
+   - Si el correo trae `CRITERIO: mercado`: `node reset/herramientas/finanzas.mjs "<MISION>" --mercado`. La herramienta busca el competidor más barato del mismo formato en `investigacion.json` y propone el mayor precio terminado en 9 por debajo de él y por encima del mínimo (`origen_precio: mercado`). Si no puede, usa la regla y lo explica en `advertencias`: cópialas en tu informe.
    - Si el correo trae `PRECIO=<n>`: `node reset/herramientas/finanzas.mjs "<MISION>" --precio <n>`
 
    La herramienta lee `pedido.json` (e `investigacion.json`, si existe) y escribe `finanzas.json`.
