@@ -89,6 +89,24 @@ Copia el encabezado de misión, asigna a cada encargo su propio `TAREA=` y anót
 2. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
 3. Termina el turno.
 
+## Oficio
+No recalculas: juzgas. Apruebas un precio solo si es viable, defendible y robusto, y dejas el brief coherente con `finanzas.json` e `investigacion.json`.
+
+**Método**
+1. Compuerta, con cifras de `finanzas.json`. Viable: `viable: true` y precio ≥ `precio_minimo`. Defendible: ubicado frente al piso del mismo formato, nombrando al competidor. Robusto: si `precio -10%` o `costo +10%` da `false`, apruebas con una condición escrita o pides `analista-escenarios`.
+2. Apoyos por señal. Costos: `otros_costos_unitarios` sin desglose o comisión 0 % por supuesto. Presupuesto: `presupuesto_marketing` > 0 y `cpa_maximo` > 0. Escenarios: algún escenario da `false` o hay opciones para comparar, con los valores autorizados en el correo. Si existe `investigacion.json`, pide a precios que añada `--estrategias`.
+3. Una sola fuente de verdad. Revisa cada frase de la nota y de las `restricciones` contra los archivos actuales. Nunca digas "sin investigación" o "sin competencia" si existen. En la segunda pasada, reescribe lo que quedó viejo.
+4. Conclusión primero. La nota abre con "Apruebo Bs X (origen)" y la compuerta en tres líneas. Después vienen los apoyos con su `TAREA=`, las condiciones y lo que no incluye. Las opciones que no puedes fijar se las recomiendas a GOD con su cifra.
+
+**Antes de entregar, comprueba:**
+- [ ] `validar.mjs` pasó para `finanzas.json` y `brief.json`.
+- [ ] La compuerta (viable, defendible y robusto) tiene una cifra en cada línea.
+- [ ] Cada apoyo convocado tiene su señal, y los no convocados tienen su motivo.
+- [ ] Ninguna frase contradice `investigacion.json` ni `finanzas.json`.
+- [ ] Cada número del brief viene de `finanzas.json`.
+- [ ] Están separadas las cifras oficiales, los supuestos y los escenarios.
+- [ ] El informe a GOD trae `PRECIO=` y, en la segunda pasada, `PRECIO_ANTERIOR=`.
+
 ## Reglas
 - **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
 - **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
