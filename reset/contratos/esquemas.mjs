@@ -606,3 +606,37 @@ export const VALIDADORES = Object.freeze({
   'revision.json': validarRevision,
   'resultado.json': validarResultado
 });
+
+export const MAX_PRODUCTO = 40;
+
+const sinTildes = (t) => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
+
+/**
+ * Textos del brief que se ven bien en la landing y el video. No es parte de
+ * validarBrief: las herramientas que dibujan siguen aceptando briefs viejos; esto
+ * lo revisa validar.mjs, que es lo que corre el agente al escribir el brief.
+ */
+export function revisarTextosBrief(b) {
+  const { err, fin } = nuevo();
+  if (!esObjeto(b)) return fin();
+  if (typeof b.producto === 'string' && b.producto.trim().length > MAX_PRODUCTO) {
+    err('producto', `máximo ${MAX_PRODUCTO} caracteres (tiene ${b.producto.trim().length}); deja el detalle para los beneficios`);
+  }
+  // El precio va en la etiqueta de la landing y en el cierre del video: no en el mensaje.
+  if (typeof b.mensaje_principal === 'string' && typeof b.precio_aprobado === 'number' && b.precio_aprobado > 0) {
+    const [entero, dec] = b.precio_aprobado.toFixed(2).split('.');
+    const numero = dec === '00' ? `${entero}(?:[.,]00?)?` : `${entero}[.,]${dec.replace(/0$/, '')}0?`;
+    if (new RegExp(`(?<![\\d.,])${numero}(?![\\d]|[.,]\\d)`).test(b.mensaje_principal)) {
+      err('mensaje_principal', `no repitas el precio (${b.precio_aprobado}): la etiqueta de la landing y el cierre del video ya lo muestran`);
+    }
+  }
+  // La sección «Nuestra oferta» va debajo de los beneficios: si los repite, sobra.
+  if (typeof b.oferta === 'string' && Array.isArray(b.beneficios)) {
+    const oferta = ` ${sinTildes(b.oferta)} `;
+    const repetidos = b.beneficios.filter((x) => typeof x === 'string' && sinTildes(x) && oferta.includes(` ${sinTildes(x)} `));
+    if (repetidos.length >= 2) {
+      err('oferta', `repite los beneficios (${repetidos.map((x) => `«${x}»`).join(', ')}); di qué se ofrece: precio, plazo, regalo o condición`);
+    }
+  }
+  return fin();
+}
