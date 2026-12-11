@@ -288,11 +288,20 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
     { semanticMemory: core.memory.active(), theme: 'dark' }
   );
   const ptyId = `pty-${id}`;
+  // D19: the ProcessManager (re)launches identities here, not through pty.spawn,
+  // so the read-only sandbox must wrap this path too. A bad setting or a missing
+  // bwrap refuses the launch instead of starting the agent unprotected.
+  let launch: { command: string; args: string[] };
+  try {
+    launch = sandboxSpawn(id, bin, [...extraArgs, ...inj.args], identityCwd(id, agent.cwd));
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
   // An open terminal for this id was latched by the "process exited" of its last
   // sleep; this re-arms it for the new process.
   broadcast(`pty:relaunch:${ptyId}`, undefined);
   const res = core.pty.spawn(
-    { id: ptyId, cwd: agent.cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
+    { id: ptyId, cwd: agent.cwd, command: launch.command, args: launch.args, env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
     null
   );
   if (!res.ok) return { ok: false, error: res.error ?? 'spawn failed' };
