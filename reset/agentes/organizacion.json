@@ -1,0 +1,167 @@
+{
+  "version": 2,
+  "fuente": "reset/contratos/esquemas.mjs (IDENTIDADES) y wiki/arquitectura.md §9",
+  "modelo": "del entorno del servidor (LOCAL_LLM_MODEL); nunca se fija aquí",
+  "identidades": [
+    {
+      "id": "god",
+      "nombre": "GOD",
+      "rol": "god",
+      "depto": "direccion",
+      "dept_hive": null,
+      "agente": "ceo",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "plan.mjs",
+        "verificar.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/god.md",
+      "rol_hive": "GOD. Antes de cada turno lee y sigue reset/agentes/god.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "jefe-mercado",
+      "nombre": "Jefe de Mercado",
+      "rol": "jefe",
+      "depto": "mercado",
+      "dept_hive": "inteligencia-de-mercado",
+      "agente": "mercado",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-mercado.md",
+      "rol_hive": "Jefe de Mercado. Antes de cada turno lee y sigue reset/agentes/jefe-mercado.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "investigador-mercado",
+      "nombre": "Investigador de Mercado",
+      "rol": "especialista",
+      "depto": "mercado",
+      "dept_hive": "inteligencia-de-mercado",
+      "agente": "mercado",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "websearch",
+        "webfetch",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/investigador-mercado.md",
+      "rol_hive": "Investigador de Mercado. Antes de cada turno lee y sigue reset/agentes/investigador-mercado.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "jefe-finanzas",
+      "nombre": "Jefe de Finanzas",
+      "rol": "jefe",
+      "depto": "finanzas",
+      "dept_hive": "finanzas",
+      "agente": "finanzas",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-finanzas.md",
+      "rol_hive": "Jefe de Finanzas. Antes de cada turno lee y sigue reset/agentes/jefe-finanzas.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "especialista-precios",
+      "nombre": "Especialista en Precios",
+      "rol": "especialista",
+      "depto": "finanzas",
+      "dept_hive": "finanzas",
+      "agente": "finanzas",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "finanzas.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/especialista-precios.md",
+      "rol_hive": "Especialista en Precios. Antes de cada turno lee y sigue reset/agentes/especialista-precios.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "jefe-creatividad",
+      "nombre": "Jefe de Creatividad",
+      "rol": "jefe",
+      "depto": "creatividad",
+      "dept_hive": "produccion-creativa",
+      "agente": "creativo",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-creatividad.md",
+      "rol_hive": "Jefe de Creatividad. Antes de cada turno lee y sigue reset/agentes/jefe-creatividad.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "productor-audiovisual",
+      "nombre": "Productor Audiovisual",
+      "rol": "especialista",
+      "depto": "creatividad",
+      "dept_hive": "produccion-creativa",
+      "agente": "creativo",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "video.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/productor-audiovisual.md",
+      "rol_hive": "Productor Audiovisual. Antes de cada turno lee y sigue reset/agentes/productor-audiovisual.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "jefe-tecnologia",
+      "nombre": "Jefe de Tecnología",
+      "rol": "jefe",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": true,
+      "proveedor": "opencode",
+      "herramientas": [
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/jefe-tecnologia.md",
+      "rol_hive": "Jefe de Tecnología. Antes de cada turno lee y sigue reset/agentes/jefe-tecnologia.md del repo (tu carpeta de trabajo)."
+    },
+    {
+      "id": "generador-landing",
+      "nombre": "Generador de Landing",
+      "rol": "especialista",
+      "depto": "tecnologia",
+      "dept_hive": "tecnologia",
+      "agente": "tecnologia",
+      "director": false,
+      "proveedor": "opencode",
+      "herramientas": [
+        "landing.mjs",
+        "validar.mjs",
+        "evento.mjs",
+        "conocimiento.mjs"
+      ],
+      "instrucciones": "reset/agentes/generador-landing.md",
+      "rol_hive": "Generador de Landing. Antes de cada turno lee y sigue reset/agentes/generador-landing.md del repo (tu carpeta de trabajo)."
+    }
+  ]
+}
