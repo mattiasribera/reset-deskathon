@@ -201,6 +201,314 @@ function toggleRecurso(id, el) {
   $('recursos-seleccionados').value = JSON.stringify(actuales);
 }
 
+// ── Material para tu campaña: subida, vista previa y selección ─────────────
+// La validación vive en validacion-archivos.js (la misma librería que las
+// pruebas de Node). El servidor vuelve a validar todo: aquí solo se filtra
+// lo evidente y se muestran las vistas previas locales.
+const archivosSubidos = [];
+let contadorClave = 0;
+let focoAnteriorVisor = null;
+
+function anunciar(mensaje) {
+  const el = $('anuncio-archivos');
+  if (el) el.textContent = mensaje;
+}
+
+function agregarIdSeleccionado(id) {
+  const actuales = JSON.parse($('recursos-seleccionados').value || '[]');
+  if (!actuales.includes(id)) {
+    actuales.push(id);
+    $('recursos-seleccionados').value = JSON.stringify(actuales);
+  }
+}
+
+function quitarIdSeleccionado(id) {
+  const actuales = JSON.parse($('recursos-seleccionados').value || '[]');
+  const i = actuales.indexOf(id);
+  if (i >= 0) {
+    actuales.splice(i, 1);
+    $('recursos-seleccionados').value = JSON.stringify(actuales);
+  }
+}
+
+function etiquetaEstado(entrada) {
+  if (entrada.error) return 'Error';
+  if (entrada.estado === 'validando') return 'Revisando…';
+  if (entrada.estado === 'subiendo') return 'Subiendo…';
+  if (entrada.clase === 'documento') return 'Incluido en el pedido';
+  return entrada.seleccionado ? 'En la campaña' : 'Sin incluir';
+}
+
+function metadatos(entrada) {
+  const punto = entrada.nombre.lastIndexOf('.');
+  const ext = punto >= 0 ? entrada.nombre.slice(punto + 1).toUpperCase() : 'Archivo';
+  const V = window.ValidarArchivos;
+  return `${ext} · ${V ? V.formatearBytes(entrada.tamano) : entrada.tamano + ' B'}`;
+}
+
+/** Crea la entrada local de un archivo: valida tipo por bytes y tamaño, y
+ *  prepara la vista previa (object URL para imagen/pdf, HTML sanitizado para md). */
+async function crearEntrada(file) {
+  const V = window.ValidarArchivos;
+  const nombre = V.sanearNombre(file.name);
+  const entrada = {
+    clave: `arch_${++contadorClave}`,
+    nombre: nombre || String(file.name || ''),
+    tamano: file.size,
+    clase: 'imagen',
+    estado: 'validando',
+    seleccionado: true,
+    objectUrl: null,
+    htmlMd: null,
+    error: null,
+    id: null,
+    url: null,
+    file
+  };
+  if (!nombre) {
+    entrada.error = 'El archivo no tiene un nombre válido';
+    return entrada;
+  }
+  let tipo = null;
+  try {
+    const cabecera = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+    tipo = V.detectarTipo(cabecera);
+  } catch { tipo = null; }
+  if (!tipo) {
+    entrada.error = 'Tipo no permitido: solo jpg, png, webp, md o pdf';
+    return entrada;
+  }
+  if (file.size > V.limiteDe(tipo)) {
+    entrada.error = `Supera el límite de ${V.formatearBytes(V.limiteDe(tipo))}`;
+    return entrada;
+  }
+  if (tipo === 'imagen') {
+    entrada.objectUrl = URL.createObjectURL(file);
+  } else {
+    entrada.clase = 'documento';
+    if (tipo === 'pdf') {
+      entrada.objectUrl = URL.createObjectURL(file);
+    } else {
+      try { entrada.htmlMd = V.renderMarkdownSeguro(await file.text()); } catch { entrada.htmlMd = '<p>No se pudo leer el contenido.</p>'; }
+    }
+  }
+  return entrada;
+}
+
+async function subirEntrada(entrada) {
+  entrada.estado = 'subiendo';
+  renderMaterial();
+  try {
+    const form = new FormData();
+    form.append('archivo', entrada.file, entrada.nombre);
+    const respuesta = await fetch(`${API_BASE}/api/recursos`, { method: 'POST', body: form });
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) {
+      const mensaje = (cuerpo && cuerpo.error && cuerpo.error.mensaje) || `No se pudo subir (HTTP ${respuesta.status})`;
+      throw new Error(mensaje);
+    }
+    entrada.id = cuerpo.id;
+    entrada.url = cuerpo.url;
+    entrada.estado = 'listo';
+    agregarIdSeleccionado(entrada.id);
+    anunciar(`${entrada.nombre}: subido y listo`);
+  } catch (e) {
+    entrada.estado = 'error';
+    entrada.error = (e && e.message) || 'No se pudo subir';
+    anunciar(`No se pudo subir ${entrada.nombre}: ${entrada.error}`);
+  }
+  renderMaterial();
+}
+
+async function agregarArchivos(lista) {
+  const V = window.ValidarArchivos;
+  if (!V) { anunciar('No se cargó el validador de archivos; recarga la página e intenta de nuevo'); return; }
+  const archivos = Array.from(lista || []);
+  if (!archivos.length) return;
+  const aceptados = [];
+  for (const file of archivos) {
+    if (archivosSubidos.length + aceptados.length >= V.MAX_ARCHIVOS) {
+      anunciar(`Máximo ${V.MAX_ARCHIVOS} archivos por campaña; ${file.name} no se agregó`);
+      continue;
+    }
+    const nombre = V.sanearNombre(file.name);
+    if (archivosSubidos.some((a) => a.nombre === nombre && a.tamano === file.size)) {
+      anunciar(`${file.name} ya está agregado`);
+      continue;
+    }
+    aceptados.push(file);
+  }
+  for (const file of aceptados) {
+    const entrada = await crearEntrada(file);
+    archivosSubidos.push(entrada);
+    renderMaterial();
+    if (entrada.error) {
+      anunciar(`${entrada.nombre}: ${entrada.error}`);
+      continue;
+    }
+    await subirEntrada(entrada);
+  }
+}
+
+function quitarArchivo(entrada) {
+  if (entrada.id) quitarIdSeleccionado(entrada.id);
+  if (entrada.objectUrl) URL.revokeObjectURL(entrada.objectUrl);
+  const i = archivosSubidos.indexOf(entrada);
+  if (i >= 0) archivosSubidos.splice(i, 1);
+  anunciar(`${entrada.nombre} quitado`);
+  renderMaterial();
+}
+
+function quitarTodos() {
+  for (const entrada of archivosSubidos) {
+    if (entrada.id) quitarIdSeleccionado(entrada.id);
+    if (entrada.objectUrl) URL.revokeObjectURL(entrada.objectUrl);
+  }
+  archivosSubidos.length = 0;
+  anunciar('Se quitaron todos los archivos subidos');
+  renderMaterial();
+}
+
+function alternarSeleccionSubida(entrada) {
+  if (entrada.estado !== 'listo' || entrada.clase !== 'imagen') return;
+  entrada.seleccionado = !entrada.seleccionado;
+  if (entrada.seleccionado) agregarIdSeleccionado(entrada.id);
+  else quitarIdSeleccionado(entrada.id);
+  anunciar(entrada.seleccionado ? `${entrada.nombre} incluida en la campaña` : `${entrada.nombre} sin incluir`);
+  renderMaterial();
+}
+
+function abrirVisor(entrada) {
+  const visor = $('visor-material');
+  if (!visor || !entrada.objectUrl) return;
+  focoAnteriorVisor = document.activeElement;
+  $('visor-titulo').textContent = entrada.nombre;
+  const cuerpo = $('visor-cuerpo');
+  if (entrada.nombre.toLowerCase().endsWith('.pdf')) {
+    cuerpo.innerHTML = `<iframe src="${escapeHtml(entrada.objectUrl)}" title="Vista previa de ${escapeHtml(entrada.nombre)}"></iframe>`;
+  } else {
+    cuerpo.innerHTML = `<img src="${escapeHtml(entrada.objectUrl)}" alt="Vista previa de ${escapeHtml(entrada.nombre)}">`;
+  }
+  visor.hidden = false;
+  document.body.classList.add('visor-abierto');
+  $('visor-cerrar').focus();
+}
+
+function cerrarVisor() {
+  const visor = $('visor-material');
+  if (!visor || visor.hidden) return;
+  visor.hidden = true;
+  $('visor-cuerpo').innerHTML = '';
+  document.body.classList.remove('visor-abierto');
+  if (focoAnteriorVisor && focoAnteriorVisor.focus) focoAnteriorVisor.focus();
+  focoAnteriorVisor = null;
+}
+
+function renderGaleriaSubidas() {
+  const cont = $('galeria-subidas');
+  const imagenes = archivosSubidos.filter((a) => a.clase === 'imagen');
+  cont.hidden = imagenes.length === 0;
+  cont.innerHTML = imagenes.map((entrada) => {
+    const vista = entrada.objectUrl
+      ? `<img src="${escapeHtml(entrada.objectUrl)}" alt="${escapeHtml(entrada.nombre)}">`
+      : '<div class="item-subida-fantasma" aria-hidden="true"></div>';
+    const acciones = [];
+    if (!entrada.error && entrada.estado === 'listo') {
+      acciones.push(`<button type="button" class="enlace-accion" data-accion="ver" data-clave="${entrada.clave}">Ver</button>`);
+      acciones.push(`<button type="button" class="enlace-accion" aria-pressed="${entrada.seleccionado}" data-accion="alternar" data-clave="${entrada.clave}">${entrada.seleccionado ? 'Quitar de la campaña' : 'Incluir en la campaña'}</button>`);
+    }
+    acciones.push(`<button type="button" class="enlace-accion" data-accion="quitar" data-clave="${entrada.clave}">Quitar</button>`);
+    return `<figure class="item-subida${entrada.seleccionado && !entrada.error ? ' seleccionado' : ''}" data-clave="${entrada.clave}">
+      ${vista}
+      <figcaption>
+        <span class="nombre">${escapeHtml(entrada.nombre)}</span>
+        <span class="meta">${escapeHtml(etiquetaEstado(entrada))} · ${escapeHtml(metadatos(entrada))}</span>
+        ${entrada.error ? `<span class="error-archivo">${escapeHtml(entrada.error)}</span>` : ''}
+        <span class="acciones-archivo">${acciones.join('')}</span>
+      </figcaption>
+    </figure>`;
+  }).join('');
+  cont.querySelectorAll('[data-accion]').forEach((boton) => {
+    boton.addEventListener('click', () => {
+      const entrada = archivosSubidos.find((a) => a.clave === boton.dataset.clave);
+      if (!entrada) return;
+      if (boton.dataset.accion === 'ver') abrirVisor(entrada);
+      else if (boton.dataset.accion === 'alternar') alternarSeleccionSubida(entrada);
+      else quitarArchivo(entrada);
+    });
+  });
+}
+
+function renderListaDocumentos() {
+  const cont = $('lista-documentos');
+  const docs = archivosSubidos.filter((a) => a.clase === 'documento');
+  cont.innerHTML = docs.map((entrada) => {
+    const esPdf = entrada.nombre.toLowerCase().endsWith('.pdf');
+    const icono = esPdf ? 'PDF' : 'MD';
+    const vistaPrevias = esPdf && entrada.objectUrl
+      ? `<button type="button" class="enlace-accion" data-accion="ver" data-clave="${entrada.clave}">Ver</button>`
+      : !esPdf && entrada.htmlMd
+        ? `<details class="md-detalle"><summary>Ver contenido</summary><div class="md-cuerpo">${entrada.htmlMd}</div></details>`
+        : '';
+    return `<div class="doc-fila${entrada.error ? ' con-error' : ''}" data-clave="${entrada.clave}">
+      <span class="doc-icono" aria-hidden="true">${icono}</span>
+      <div class="doc-cuerpo">
+        <span class="nombre">${escapeHtml(entrada.nombre)}</span>
+        <span class="meta">${escapeHtml(etiquetaEstado(entrada))} · ${escapeHtml(metadatos(entrada))}</span>
+        ${entrada.error ? `<span class="error-archivo">${escapeHtml(entrada.error)}</span>` : ''}
+        ${vistaPrevias}
+      </div>
+      <div class="doc-acciones">
+        <button type="button" class="enlace-accion" data-accion="quitar" data-clave="${entrada.clave}">Quitar</button>
+      </div>
+    </div>`;
+  }).join('');
+  cont.querySelectorAll('[data-accion]').forEach((boton) => {
+    boton.addEventListener('click', () => {
+      const entrada = archivosSubidos.find((a) => a.clave === boton.dataset.clave);
+      if (!entrada) return;
+      if (boton.dataset.accion === 'ver') abrirVisor(entrada);
+      else quitarArchivo(entrada);
+    });
+  });
+}
+
+function renderMaterial() {
+  renderGaleriaSubidas();
+  renderListaDocumentos();
+  $('docs-vacio').hidden = archivosSubidos.some((a) => a.clase === 'documento');
+  $('acciones-archivos').hidden = archivosSubidos.length === 0;
+}
+
+function inicializarMaterial() {
+  const zona = $('zona-soltar');
+  const entradaArchivos = $('entrada-archivos');
+  $('btn-elegir').addEventListener('click', () => entradaArchivos.click());
+  zona.addEventListener('click', (e) => { if (e.target === zona || e.target.classList.contains('dropzone-titulo') || e.target.classList.contains('dropzone-ayuda')) entradaArchivos.click(); });
+  entradaArchivos.addEventListener('change', () => {
+    agregarArchivos(entradaArchivos.files);
+    entradaArchivos.value = '';
+  });
+  ['dragenter', 'dragover'].forEach((tipo) => {
+    zona.addEventListener(tipo, (e) => { e.preventDefault(); zona.classList.add('arrastre'); });
+  });
+  zona.addEventListener('dragleave', (e) => {
+    if (!zona.contains(e.relatedTarget)) zona.classList.remove('arrastre');
+  });
+  zona.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zona.classList.remove('arrastre');
+    if (e.dataTransfer && e.dataTransfer.files) agregarArchivos(e.dataTransfer.files);
+  });
+  // Si el archivo se suelta fuera de la zona, el navegador no debe navegar a él.
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
+  $('visor-cerrar').addEventListener('click', cerrarVisor);
+  $('visor-material').addEventListener('click', (e) => { if (e.target === $('visor-material')) cerrarVisor(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarVisor(); });
+  $('btn-quitar-todos').addEventListener('click', quitarTodos);
+}
+
 function actualizarUrlEmpresa(id) {
   if (!RE_EMPRESA.test(id) || !window.history?.replaceState) return;
   const url = new URL(window.location.href);
@@ -291,6 +599,10 @@ function mostrarErrorEnvio(error) {
 }
 
 async function enviarFormulario() {
+  if (archivosSubidos.some((a) => a.estado === 'subiendo' || a.estado === 'validando')) {
+    anunciar('Espera a que terminen de subirse tus archivos antes de enviar');
+    return;
+  }
   recopilarDatos();
   const btn = $('btn-enviar');
   btn.disabled = true;
@@ -685,6 +997,7 @@ function inicializarEmpresa() {
 document.addEventListener('DOMContentLoaded', () => {
   inicializarEmpresa();
   renderGaleria();
+  inicializarMaterial();
   actualizarIndicadorPasos(1);
   document.querySelectorAll('.paso:not(.activo)').forEach(paso => paso.setAttribute('aria-hidden', 'true'));
 
