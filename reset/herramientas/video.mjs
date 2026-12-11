@@ -113,6 +113,28 @@ function oscurecer(hex, factor) {
 }
 
 /** Tamaño de letra y caracteres por línea para que un texto quepa en 2 líneas como máximo. */
+/**
+ * La llamada a la acción sin el precio, que el cierre ya dibuja en grande:
+ * "Pide por WhatsApp (149 Bs)" → "Pide por WhatsApp". Solo quita el número
+ * exacto de precio_texto, con su moneda, paréntesis y la preposición que lo
+ * introduce; otros números ("Pack de 2", "1490") quedan.
+ */
+export function quitarPrecio(cta, precioTexto) {
+  const texto = String(cta ?? '');
+  const num = (String(precioTexto ?? '').match(/\d+(?:[.,]\d+)?/) ?? [])[0];
+  if (!num) return texto;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const propia = String(precioTexto).replace(num, '').trim();
+  const moneda = [propia && esc(propia), 'Bs\\.?', 'BOB'].filter(Boolean).join('|');
+  const numero = num.split(/[.,]/).map(esc).join('[.,]');
+  const re = new RegExp(`(?:\\s+(?:a|por|en|desde)(?=\\s))?\\s*\\(?\\s*(?:(?:${moneda})\\s*)?(?<![\\d.,])${numero}(?![\\d])(?:\\s*(?:${moneda}))?\\s*\\)?`, 'giu');
+  return texto.replace(re, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([.,;!?¡¿])(?=\s|$)/g, '$1')
+    .replace(/^[\s—–\-:,·]+|[\s—–\-:,·]+$/g, '')
+    .trim();
+}
+
 export function ajustarTexto(texto, tam, max) {
   for (const f of [1, 0.85, 0.72, 0.64]) {
     const c = Math.floor(max / f);
@@ -224,14 +246,16 @@ export function argumentosFfmpeg(plan, p, salida) {
   // tampoco si ya trae el precio: el precio se dibuja una sola vez, en grande
   const numPrecio = (String(c.precio_texto).match(/\d+(?:[.,]\d+)?/) ?? [])[0];
   const repitePrecio = numPrecio && new RegExp(`(^|[^\\d])${numPrecio.replace('.', '\\.')}([^\\d]|$)`).test(String(c.texto));
-  const conCierre = !igual(c.texto, c.cta) && !repitePrecio;
+  // la llamada a la acción tampoco repite el precio (la misión trb_9mydaat0gz salió con "149 Bs" dos veces)
+  const cta = quitarPrecio(c.cta, c.precio_texto);
+  const conCierre = !igual(c.texto, cta) && !repitePrecio;
   // el precio se achica si es largo, para que no se salga del ancho
   const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
   filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},`
     + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18', 0.1)},`
     + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32', 0.3)},` : '')
     + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40', 0.5)},`
-    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, `h*${mov.cta_y ?? 0.68}`, 0.8)},`
+    + (cta ? `${lineas('cta', cta, p.caracteres_por_linea, p.tamanos.llamada_accion, `h*${mov.cta_y ?? 0.68}`, 0.8)},` : '')
     // el anuncio no corta en seco: los últimos 0,4 s (o un tercio del cierre) se funden a negro
     + `fade=t=out:st=${fmt(durC - Math.min(0.4, durC / 3))}:d=${fmt(Math.min(0.4, durC / 3))}[v${k}]`);
 
