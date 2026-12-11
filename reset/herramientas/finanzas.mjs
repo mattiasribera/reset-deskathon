@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Motor financiero determinista de Reset Enterprise.
-//   node reset/herramientas/finanzas.mjs <mision> [--precio <n> | --mercado]
+//   node reset/herramientas/finanzas.mjs <mision> [--precio <n> | --mercado] [--estrategias]
+//   node reset/herramientas/finanzas.mjs <mision> --elegir <nombre> --justificacion "<texto>"
 // Lee pedido.json (e investigacion.json si existe) y escribe finanzas.json.
 // El modelo interpreta estos números; nunca los calcula. Todo se calcula en
 // centavos enteros. Dueño: samuel. Contrato: wiki/arquitectura.md §5.
 
 import { fileURLToPath } from 'node:url';
-import { validarPedido, validarInvestigacion } from '../contratos/esquemas.mjs';
+import { MAX_JUSTIFICACION_PRECIO, validarPedido, validarInvestigacion } from '../contratos/esquemas.mjs';
 import { resolverMision, leerJson, escribirJson, agregarEvento, fallar } from './mision.mjs';
 
 export const CALCULADO_POR = 'reset/herramientas/finanzas.mjs';
@@ -49,7 +50,7 @@ function evaluar(precioCent, costoVariableCent, comision, margenObjetivo) {
 function mediana(valores) {
   const v = [...valores].sort((a, b) => a - b);
   const m = Math.floor(v.length / 2);
-  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 }
 
 function tamanoProducto(producto) {
@@ -60,19 +61,106 @@ function tamanoProducto(producto) {
   return `${Number(cantidad.replace(',', '.'))} ${unidad.toLowerCase()}`;
 }
 
-function competidorMasBarato(competidores, producto) {
-  if (!competidores.length) return null;
+function competidoresDelMismoTamano(competidores, producto) {
   const tamano = tamanoProducto(producto);
-  const mismoTamano = tamano === null ? [] : competidores.filter((c) => tamanoProducto(c.producto) === tamano);
-  const comparables = mismoTamano.length ? mismoTamano : competidores;
-  return comparables.reduce((menor, c) => c.precio < menor.precio ? c : menor);
+  return tamano === null ? [] : competidores.filter((c) => tamanoProducto(c.producto) === tamano);
+}
+
+function competidorMasBarato(competidores) {
+  return competidores.reduce((menor, c) => menor === null || c.precio < menor.precio ? c : menor, null);
+}
+
+function mayorPrecioTerminadoEnNueve(limiteCent) {
+  const entero = Math.floor(limiteCent / 100);
+  return (entero - (entero + 1) % 10) * 100;
+}
+
+function metricasPresupuesto(contribucion, presupuestoCent) {
+  const contribucionCent = aCentavos(contribucion);
+  return {
+    cpa_maximo: contribucionCent > 0 ? contribucion : 0,
+    ventas_para_cubrir_presupuesto: contribucionCent > 0 ? Math.ceil(presupuestoCent / contribucionCent) : null
+  };
+}
+
+function calcularEstrategias({ costoUnitarioCent, comision, margenObjetivo, presupuestoCent, minimoUnitarioCent, moneda, comparables }) {
+  function opcion(nombre, precioCent, supuestos, unidades = 1) {
+    if (precioCent === null) {
+      return {
+        nombre, precio: null, contribucion_unitaria: null, margen_contribucion: null,
+        cpa_maximo: null, ventas_para_cubrir_presupuesto: null, viable: false, supuestos
+      };
+    }
+    const costoCent = unidades * costoUnitarioCent;
+    const minimoCent = precioMinimoCentavos(costoCent, margenObjetivo, comision);
+    const resultado = evaluar(precioCent, costoCent, comision, margenObjetivo);
+    const viable = resultado.viable && precioCent >= minimoCent;
+    const { precio, contribucion_unitaria, margen_contribucion } = resultado;
+    return {
+      nombre, precio, contribucion_unitaria, margen_contribucion,
+      ...metricasPresupuesto(contribucion_unitaria, presupuestoCent), viable,
+      supuestos: viable ? supuestos : `${supuestos} No alcanza el margen objetivo de ${pct(margenObjetivo)}.`
+    };
+  }
+
+  const sinPrecioViable = 'No existe un precio que alcance el margen objetivo con la comisión declarada.';
+  const penetracion = minimoUnitarioCent === null
+    ? opcion('penetracion', null, sinPrecioViable)
+    : opcion('penetracion', precioPorRegla(minimoUnitarioCent), 'Precio por regla, cerca del mínimo viable.');
+
+  const piso = competidorMasBarato(comparables);
+  let competitivo;
+  if (minimoUnitarioCent === null) competitivo = opcion('competitivo', null, sinPrecioViable);
+  else if (piso === null) competitivo = opcion('competitivo', null, `Faltan precios del mismo formato en ${moneda}.`);
+  else {
+    const pisoCent = aCentavos(piso.precio);
+    const precioCent = mayorPrecioTerminadoEnNueve(pisoCent - 1);
+    competitivo = precioCent < minimoUnitarioCent
+      ? opcion('competitivo', null, `Ningún precio terminado en 9 queda por debajo del piso comparable (${aMonto(pisoCent)} ${moneda}) y alcanza el mínimo.`)
+      : opcion('competitivo', precioCent, `Terminación en 9 por debajo del piso de ${piso.nombre} (${aMonto(pisoCent)} ${moneda}).`);
+  }
+
+  if (!competitivo.viable) {
+    const motivo = 'Requiere un precio competitivo viable.';
+    return [penetracion, competitivo, opcion('posicionamiento_premium', null, motivo),
+      opcion('pack_2', null, motivo), opcion('lanzamiento', null, motivo)];
+  }
+
+  const competitivoCent = aCentavos(competitivo.precio);
+  const medianaCent = mediana(comparables.map((c) => aCentavos(c.precio)));
+  const premiumCent = mayorPrecioTerminadoEnNueve(medianaCent);
+  const premium = premiumCent > competitivoCent
+    ? opcion('posicionamiento_premium', premiumCent, `Terminación en 9 hasta la mediana de ${comparables.length} precios comparables (${aMonto(Math.floor(medianaCent))} ${moneda}).`)
+    : opcion('posicionamiento_premium', null, 'La mediana comparable no permite una terminación en 9 superior al competitivo.');
+
+  const descuentoCent = Math.round(competitivoCent * 9 / 10);
+  const pack = opcion('pack_2', competitivoCent + descuentoCent,
+    'Venta de dos unidades con 10 % de descuento en la segunda. Margen medio por unidad.', 2);
+  const lanzamiento = opcion('lanzamiento', descuentoCent, 'Oferta temporal con 10 % de descuento sobre el competitivo.');
+  if (lanzamiento.ventas_para_cubrir_presupuesto !== null) {
+    lanzamiento.supuestos += ` Aplica a las primeras ${lanzamiento.ventas_para_cubrir_presupuesto} ventas para cubrir el presupuesto.`;
+  }
+  return [penetracion, competitivo, premium, pack, lanzamiento];
+}
+
+/** Opciones para recalcular una propuesta guardada a partir del pedido y la investigación. */
+export function opcionesFinanzasGuardadas(finanzas) {
+  const opciones = { estrategias: finanzas.estrategias !== undefined };
+  if (finanzas.origen_precio === 'estrategia') {
+    return { ...opciones, elegir: finanzas.estrategia_elegida, justificacion: finanzas.justificacion_precio };
+  }
+  if (finanzas.origen_precio === 'agente' || finanzas.origen_precio === 'mercado') {
+    return { ...opciones, precio: finanzas.precio_propuesto, mercado: finanzas.origen_precio === 'mercado' };
+  }
+  return opciones;
 }
 
 /**
  * Cálculo puro (sin archivos). `pedido` ya validado; `investigacion` opcional.
  * `opciones.precio`: precio candidato propuesto por el agente (unidades de moneda).
  * `opciones.mercado`: propone un precio bajo el piso de la competencia.
- * El verificador combina las dos opciones para recalcular con el precio de mercado guardado.
+ * `opciones.estrategias`: compara alternativas sin sustituir la propuesta principal.
+ * `opciones.elegir` y `opciones.justificacion`: aplican una alternativa viable.
  */
 export function calcularFinanzas(pedido, investigacion, opciones = {}) {
   const f = pedido.finanzas;
@@ -80,7 +168,7 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
   const comisionDeclarada = f.tasa_comision !== undefined;
   const comision = comisionDeclarada ? f.tasa_comision : 0;
   const margenObjetivo = f.margen_objetivo;
-  const costoVariableCent = aCentavos(f.costo_unitario) + aCentavos(f.otros_costos_unitarios);
+  const costoUnitarioCent = aCentavos(f.costo_unitario) + aCentavos(f.otros_costos_unitarios);
   const presupuestoCent = aCentavos(f.presupuesto_marketing);
 
   const supuestos = [];
@@ -95,12 +183,34 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
     .filter((c) => c && c.moneda === moneda && typeof c.precio === 'number' && c.precio > 0);
   const precios = competidores.map((c) => aCentavos(c.precio));
   if (precios.length > 0) {
-    referencia = { n: precios.length, minimo: aMonto(Math.min(...precios)), mediana: aMonto(mediana(precios)), maximo: aMonto(Math.max(...precios)) };
+    referencia = { n: precios.length, minimo: aMonto(Math.min(...precios)), mediana: aMonto(Math.round(mediana(precios))), maximo: aMonto(Math.max(...precios)) };
   } else {
     supuestos.push(`Sin precios de competencia en ${moneda}: el precio se basa solo en costos y margen.`);
   }
 
-  const minimoCent = precioMinimoCentavos(costoVariableCent, margenObjetivo, comision);
+  const minimoUnitarioCent = precioMinimoCentavos(costoUnitarioCent, margenObjetivo, comision);
+  const comparables = competidoresDelMismoTamano(competidores, pedido.negocio.producto);
+  const datosEstrategias = {};
+  if (opciones.estrategias || opciones.elegir !== undefined) {
+    datosEstrategias.estrategias = calcularEstrategias({ costoUnitarioCent, comision, margenObjetivo, presupuestoCent, minimoUnitarioCent, moneda, comparables });
+  }
+  let elegida;
+  if (opciones.elegir !== undefined) {
+    const justificacion = opciones.justificacion;
+    if (typeof justificacion !== 'string' || !justificacion.trim() || justificacion.length > MAX_JUSTIFICACION_PRECIO) {
+      throw new Error(`--justificacion requiere texto de 1 a ${MAX_JUSTIFICACION_PRECIO} caracteres`);
+    }
+    elegida = datosEstrategias.estrategias.find(({ nombre }) => nombre === opciones.elegir);
+    if (!elegida) throw new Error(`Estrategia desconocida: ${opciones.elegir}`);
+    if (!elegida.viable) throw new Error(`La estrategia ${elegida.nombre} no es viable. ${elegida.supuestos}`);
+    datosEstrategias.estrategia_elegida = elegida.nombre;
+    datosEstrategias.justificacion_precio = justificacion;
+    supuestos.push(elegida.supuestos);
+  }
+
+  const unidadesPorVenta = elegida?.nombre === 'pack_2' ? 2 : 1;
+  const costoVariableCent = costoUnitarioCent * unidadesPorVenta;
+  const minimoCent = unidadesPorVenta === 1 ? minimoUnitarioCent : precioMinimoCentavos(costoVariableCent, margenObjetivo, comision);
   const base = {
     moneda,
     costo_variable_unitario: aMonto(costoVariableCent),
@@ -125,28 +235,31 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
       escenarios: [],
       supuestos,
       advertencias,
-      calculado_por: CALCULADO_POR
+      calculado_por: CALCULADO_POR,
+      ...datosEstrategias
     };
   }
 
   let precioCent;
   let origen = 'regla';
-  if (opciones.precio !== undefined) {
+  if (elegida) {
+    precioCent = aCentavos(elegida.precio);
+    origen = 'estrategia';
+  } else if (opciones.precio !== undefined) {
     if (!(typeof opciones.precio === 'number' && Number.isFinite(opciones.precio) && opciones.precio > 0)) {
       throw new Error('--precio debe ser un número mayor que 0');
     }
     precioCent = aCentavos(opciones.precio);
     origen = 'agente';
   }
-  if (opciones.mercado) {
-    const piso = competidorMasBarato(competidores, pedido.negocio.producto);
+  if (opciones.mercado && !elegida) {
+    const piso = competidorMasBarato(comparables.length ? comparables : competidores);
     if (piso === null) {
       advertencias.push(`Se usó el precio por regla porque no hay precios de competencia en ${moneda}.`);
     } else {
       const pisoCent = aCentavos(piso.precio);
       // Restar un centavo hace que el límite superior sea estricto incluso si el piso es entero.
-      const enteroInferior = Math.floor((pisoCent - 1) / 100);
-      const precioMercadoCent = (enteroInferior - (enteroInferior + 1) % 10) * 100;
+      const precioMercadoCent = mayorPrecioTerminadoEnNueve(pisoCent - 1);
       if (precioMercadoCent >= minimoCent) {
         precioCent ??= precioMercadoCent;
         origen = 'mercado';
@@ -165,10 +278,12 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
     advertencias.unshift(`El precio ${aMonto(precioCent)} ${moneda} está por debajo del mínimo viable (${aMonto(minimoCent)} ${moneda}) para un margen de ${pct(margenObjetivo)}.`);
   }
   if (referencia) {
-    if (precioCent > aCentavos(referencia.maximo)) {
-      advertencias.push(`El precio propuesto supera al competidor más caro observado (${referencia.maximo} ${moneda}): la oferta tiene que justificar la diferencia.`);
-    } else if (precioCent < aCentavos(referencia.minimo)) {
-      advertencias.push(`El precio propuesto está por debajo de todos los competidores observados (${referencia.minimo} ${moneda}). No hace falta bajarlo más solo por la competencia.`);
+    const precioPorUnidad = precioCent / unidadesPorVenta;
+    const sujeto = unidadesPorVenta === 1 ? 'El precio propuesto' : 'El precio por unidad del pack';
+    if (precioPorUnidad > aCentavos(referencia.maximo)) {
+      advertencias.push(`${sujeto} supera al competidor más caro observado (${referencia.maximo} ${moneda}): la oferta tiene que justificar la diferencia.`);
+    } else if (precioPorUnidad < aCentavos(referencia.minimo)) {
+      advertencias.push(`${sujeto} está por debajo de todos los competidores observados (${referencia.minimo} ${moneda}). No hace falta bajarlo más solo por la competencia.`);
     }
   }
 
@@ -177,7 +292,8 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
     { nombre: 'costo +10%', ...evaluar(precioCent, Math.round(costoVariableCent * 1.1), comision, margenObjetivo) }
   ];
   if (referencia) {
-    escenarios.push({ nombre: 'precio = mediana de la competencia', ...evaluar(aCentavos(referencia.mediana), costoVariableCent, comision, margenObjetivo) });
+    const nombre = unidadesPorVenta === 1 ? 'precio = mediana de la competencia' : 'precio = 2 × mediana de la competencia';
+    escenarios.push({ nombre, ...evaluar(unidadesPorVenta * aCentavos(referencia.mediana), costoVariableCent, comision, margenObjetivo) });
   }
 
   return {
@@ -186,28 +302,38 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
     origen_precio: origen,
     contribucion_unitaria: principal.contribucion_unitaria,
     margen_contribucion: principal.margen_contribucion,
-    cpa_maximo: contribucionCent > 0 ? principal.contribucion_unitaria : 0,
-    ventas_para_cubrir_presupuesto: contribucionCent > 0 ? Math.ceil(presupuestoCent / contribucionCent) : null,
+    ...metricasPresupuesto(principal.contribucion_unitaria, presupuestoCent),
     viable,
     escenarios,
     supuestos,
     advertencias,
-    calculado_por: CALCULADO_POR
+    calculado_por: CALCULADO_POR,
+    ...datosEstrategias
   };
 }
 
 function leerArgs(argv) {
-  const args = { mision: undefined, precio: undefined, mercado: false };
+  const args = { mercado: false, estrategias: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--precio') {
-      const v = Number(String(argv[++i] ?? '').replace(',', '.'));
+      const v = Number(String(argv[++i] ?? NaN).replace(',', '.'));
       if (!Number.isFinite(v)) throw new Error('--precio necesita un número');
       args.precio = v;
     } else if (argv[i] === '--mercado') args.mercado = true;
-    else if (!args.mision) args.mision = argv[i];
+    else if (argv[i] === '--estrategias') args.estrategias = true;
+    else if (argv[i] === '--elegir') {
+      const nombre = argv[++i];
+      if (!nombre || nombre.startsWith('--')) throw new Error('--elegir necesita el nombre de una estrategia');
+      args.elegir = nombre;
+    } else if (argv[i] === '--justificacion') {
+      args.justificacion = argv[++i];
+      if (args.justificacion === undefined) throw new Error('--justificacion necesita texto');
+    } else if (!args.mision && !argv[i].startsWith('--')) args.mision = argv[i];
     else throw new Error(`argumento desconocido: ${argv[i]}`);
   }
   if (args.mercado && args.precio !== undefined) throw new Error('elige --mercado o --precio');
+  if (args.elegir !== undefined && (args.mercado || args.precio !== undefined)) throw new Error('--elegir fija el precio sin --mercado ni --precio');
+  if (args.justificacion !== undefined && args.elegir === undefined) throw new Error('--justificacion requiere --elegir');
   return args;
 }
 
@@ -216,7 +342,8 @@ export function main(argv = process.argv.slice(2)) {
   let dir;
   try {
     args = leerArgs(argv);
-    if (!args.mision) throw new Error('uso: node reset/herramientas/finanzas.mjs <mision> [--precio <n> | --mercado]');
+    if (!args.mision) throw new Error('uso: node reset/herramientas/finanzas.mjs <mision> [--precio <n> | --mercado] [--estrategias]\n' +
+      '     node reset/herramientas/finanzas.mjs <mision> --elegir <nombre> --justificacion "<texto>"');
     dir = resolverMision(args.mision);
   } catch (e) {
     return fallar(e.message, 2);
@@ -230,7 +357,13 @@ export function main(argv = process.argv.slice(2)) {
       const vi = validarInvestigacion(investigacion);
       if (!vi.ok) throw new Error(`investigacion.json no cumple el contrato (corrígelo antes): ${vi.errores.map((e) => `${e.campo} ${e.mensaje}`).join('; ')}`);
     }
-    const r = calcularFinanzas(pedido, investigacion, { precio: args.precio, mercado: args.mercado });
+    const soloEstrategias = args.estrategias && args.elegir === undefined && args.precio === undefined && !args.mercado;
+    const anterior = soloEstrategias ? leerJson(dir, 'finanzas.json', { opcional: true }) : undefined;
+    const opciones = anterior ? { ...opcionesFinanzasGuardadas(anterior), estrategias: true } : args;
+    const r = calcularFinanzas(pedido, investigacion, opciones);
+    if (anterior && anterior.precio_propuesto !== r.precio_propuesto) {
+      throw new Error('El recálculo cambia el precio guardado. Usa --elegir, --precio o --mercado para actualizarlo.');
+    }
     escribirJson(dir, 'finanzas.json', r);
     const m = r.moneda;
     const mensaje = r.viable

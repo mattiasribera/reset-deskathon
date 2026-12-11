@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { esUrlHttps, validarFinanzasForma, validarRevision } from '../contratos/esquemas.mjs';
-import { calcularFinanzas } from './finanzas.mjs';
+import { calcularFinanzas, opcionesFinanzasGuardadas } from './finanzas.mjs';
 import { agregarEvento, escribirJson, fallar, leerJson, resolverMision, rutaEnMision } from './mision.mjs';
 import { validarArchivo } from './validar.mjs';
 
@@ -190,8 +190,8 @@ function verificarEsquema(dir, archivo) {
   let validacion;
   if (archivo === 'finanzas.json') {
     const finanzas = leerJson(dir, archivo);
-    // Los importes de mercado se recalculan en la comprobación finanzas_recalculadas.
-    if (finanzas?.origen_precio === 'mercado') validacion = validarFinanzasForma(finanzas);
+    // Los importes de mercado y de la estrategia se recalculan en finanzas_recalculadas.
+    if (['mercado', 'estrategia'].includes(finanzas?.origen_precio)) validacion = validarFinanzasForma(finanzas);
   }
   const { errores } = validacion ?? validarArchivo(dir, archivo);
   return errores.map(({ campo, mensaje }) => `${archivo}${campo ? ` · ${campo}` : ''}: ${mensaje}`).join('\n');
@@ -202,15 +202,17 @@ function verificarFinanzas(dir) {
   const investigacion = leerJson(dir, 'investigacion.json');
   const original = leerJson(dir, 'finanzas.json');
   const origen = original.origen_precio;
-  const mercado = origen === 'mercado';
-  const opciones = mercado || origen === 'agente' ? { precio: original.precio_propuesto, mercado } : {};
+  const opciones = opcionesFinanzasGuardadas(original);
   const esperado = calcularFinanzas(pedido, investigacion, opciones);
-  if (mercado && !esperado.viable) return 'El precio de mercado debe alcanzar el mínimo viable calculado por finanzas.mjs.';
+  if ((origen === 'mercado' || origen === 'estrategia') &&
+      (!esperado.viable || original.precio_propuesto < esperado.precio_minimo)) {
+    return 'El precio propuesto debe alcanzar el mínimo viable calculado por finanzas.mjs.';
+  }
   const campos = [...new Set([...Object.keys(esperado), ...Object.keys(original)])];
   const diferencias = campos.filter((campo) => !isDeepStrictEqual(esperado[campo], original[campo]));
   if (origen === 'regla' && diferencias.length === 1 && diferencias[0] === 'advertencias') {
     // --mercado también puede devolver el precio por regla con una advertencia adicional.
-    if (isDeepStrictEqual(calcularFinanzas(pedido, investigacion, { mercado: true }), original)) return '';
+    if (isDeepStrictEqual(calcularFinanzas(pedido, investigacion, { ...opciones, mercado: true }), original)) return '';
   }
   return diferencias.length ? `El recálculo de finanzas.mjs difiere en ${diferencias.join(', ')}.` : '';
 }

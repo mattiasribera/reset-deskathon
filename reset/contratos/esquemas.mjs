@@ -384,6 +384,44 @@ export function validarInvestigacion(inv) {
 
 // ── finanzas.json (lo escribe finanzas.mjs) ───────────────────────────────────
 
+const NOMBRES_ESTRATEGIAS = ['penetracion', 'competitivo', 'posicionamiento_premium', 'pack_2', 'lanzamiento'];
+export const MAX_JUSTIFICACION_PRECIO = 400;
+
+function validarEstrategias(estrategias, err) {
+  const porNombre = new Map();
+  if (!Array.isArray(estrategias)) {
+    err('estrategias', 'debe ser una lista de estrategias');
+    return porNombre;
+  }
+  estrategias.forEach((e, i) => {
+    const campo = `estrategias[${i}]`;
+    if (!esObjeto(e)) return err(campo, 'debe ser un objeto');
+    soloCampos(e, campo, ['nombre', 'precio', 'contribucion_unitaria', 'margen_contribucion',
+      'ventas_para_cubrir_presupuesto', 'cpa_maximo', 'viable', 'supuestos'], err);
+    if (!NOMBRES_ESTRATEGIAS.includes(e.nombre)) err(`${campo}.nombre`, 'estrategia desconocida');
+    else if (porNombre.has(e.nombre)) err(`${campo}.nombre`, 'estrategia repetida');
+    else porNombre.set(e.nombre, e);
+    if (typeof e.viable !== 'boolean') err(`${campo}.viable`, 'debe ser true o false');
+    texto(e.supuestos, `${campo}.supuestos`, err, { max: 300 });
+    if (e.precio === null && e.viable === false) {
+      for (const k of ['contribucion_unitaria', 'margen_contribucion', 'cpa_maximo', 'ventas_para_cubrir_presupuesto']) {
+        if (e[k] !== null) err(`${campo}.${k}`, 'debe ser null cuando no hay precio');
+      }
+    } else {
+      numero(e.precio, `${campo}.precio`, err, { minExclusivo: 0 });
+      numero(e.contribucion_unitaria, `${campo}.contribucion_unitaria`, err);
+      numero(e.margen_contribucion, `${campo}.margen_contribucion`, err);
+      numero(e.cpa_maximo, `${campo}.cpa_maximo`, err, { min: 0 });
+      for (const k of ['precio', 'contribucion_unitaria', 'cpa_maximo']) maxDosDecimales(e[k], `${campo}.${k}`, err);
+      const ventas = e.ventas_para_cubrir_presupuesto;
+      if (!(ventas === null && e.viable === false) && (!Number.isInteger(ventas) || ventas < 0)) {
+        err(`${campo}.ventas_para_cubrir_presupuesto`, 'debe ser un entero mayor o igual a 0');
+      }
+    }
+  });
+  return porNombre;
+}
+
 export function validarFinanzasForma(f) {
   const { err, fin } = nuevo();
   if (!esObjeto(f)) {
@@ -397,10 +435,26 @@ export function validarFinanzasForma(f) {
   if (f.viable) {
     for (const k of ['precio_minimo', 'precio_propuesto', 'contribucion_unitaria', 'cpa_maximo']) numero(f[k], k, err, { minExclusivo: 0 });
   }
-  if (!['regla', 'agente', 'mercado', null].includes(f.origen_precio ?? null)) err('origen_precio', 'debe ser "regla", "agente" o "mercado"');
+  if (!['regla', 'agente', 'mercado', 'estrategia', null].includes(f.origen_precio ?? null)) {
+    err('origen_precio', 'debe ser "regla", "agente", "mercado" o "estrategia"');
+  }
   listaTextos(f.supuestos, 'supuestos', err, { max: 20 });
   listaTextos(f.advertencias, 'advertencias', err, { max: 20 });
   if (!Array.isArray(f.escenarios)) err('escenarios', 'debe ser una lista');
+  const estrategias = f.estrategias === undefined ? undefined : validarEstrategias(f.estrategias, err);
+  if (f.origen_precio === 'estrategia') {
+    const elegida = estrategias?.get(f.estrategia_elegida);
+    if (elegida?.viable !== true) err('estrategia_elegida', 'debe identificar una estrategia viable de la lista');
+    else if (elegida.precio !== f.precio_propuesto) err('precio_propuesto', 'debe coincidir con el precio de la estrategia elegida');
+    if (f.viable !== true || !esNumero(f.precio_propuesto) || !esNumero(f.precio_minimo) || f.precio_propuesto < f.precio_minimo) {
+      err('precio_propuesto', 'debe alcanzar el mínimo viable');
+    }
+    texto(f.justificacion_precio, 'justificacion_precio', err, { max: MAX_JUSTIFICACION_PRECIO });
+  } else {
+    for (const k of ['estrategia_elegida', 'justificacion_precio']) {
+      if (f[k] !== undefined) err(k, 'requiere origen_precio "estrategia"');
+    }
+  }
   return fin();
 }
 

@@ -21,7 +21,7 @@ function escribirLanding(dir, html) {
   fs.writeFileSync(path.join(dir, 'landing', 'index.html'), html);
 }
 
-function misionDePrueba(t, { precio, mercado, piso = 150 } = {}) {
+function misionDePrueba(t, { piso = 150, ...opciones } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reset-verificar-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const pedido = {
@@ -38,7 +38,7 @@ function misionDePrueba(t, { precio, mercado, piso = 150 } = {}) {
       precio: piso, moneda: 'BOB', fuente: 'https://example.com/perfume', consultado_en: '2026-12-11'
     }]
   };
-  const finanzas = calcularFinanzas(pedido, investigacion, { precio, mercado });
+  const finanzas = calcularFinanzas(pedido, investigacion, opciones);
   const brief = {
     negocio: 'Demo', producto: 'Perfume 50 ml', mercado: 'Santa Cruz', moneda: 'BOB', precio_aprobado: finanzas.precio_propuesto,
     oferta: 'Envío gratis', beneficios: [], mensaje_principal: 'Elige tu aroma', publico: 'Perfumería en Santa Cruz',
@@ -178,13 +178,53 @@ test('rechaza un precio de mercado por debajo del mínimo viable aunque coincida
 });
 
 test('acepta el precio por regla con advertencia cuando el piso de mercado es insuficiente', (t) => {
-  const dir = misionDePrueba(t, { mercado: true, piso: 140 });
+  const dir = misionDePrueba(t, { mercado: true, piso: 140, estrategias: true });
   const finanzas = leerJson(dir, 'finanzas.json');
   assert.equal(finanzas.origen_precio, 'regla');
   assert.ok(finanzas.advertencias.some((a) => a.includes('piso de mercado')));
 
   const revision = revisar(dir);
   assert.ok(revision.aprobado, JSON.stringify(revision.comprobaciones));
+});
+
+test('aprueba una campaña que publica el precio y los importes de la estrategia elegida', (t) => {
+  for (const [elegir, precio, costo, contribucion, minimo, ventas] of [
+    ['competitivo', 189, 85, 104, 141.67, 10],
+    ['pack_2', 359.1, 170, 189.1, 283.34, 6],
+    ['lanzamiento', 170.1, 85, 85.1, 141.67, 12]
+  ]) {
+    const dir = misionDePrueba(t, { piso: 190, elegir, justificacion: 'Oferta respaldada por el escenario de prueba.' });
+    const finanzas = leerJson(dir, 'finanzas.json');
+    assert.equal(finanzas.precio_propuesto, precio);
+    assert.equal(finanzas.costo_variable_unitario, costo);
+    assert.equal(finanzas.precio_minimo, minimo);
+    assert.equal(finanzas.contribucion_unitaria, contribucion);
+    assert.equal(finanzas.ventas_para_cubrir_presupuesto, ventas);
+    const revision = revisar(dir);
+    assert.ok(revision.aprobado, JSON.stringify(revision.comprobaciones));
+  }
+});
+
+test('rechaza selecciones ausentes, precios manipulados y estrategias que pierden viabilidad', (t) => {
+  const dir = misionDePrueba(t, { piso: 190, elegir: 'pack_2', justificacion: 'Oferta de dos unidades para la prueba.' });
+  const original = leerJson(dir, 'finanzas.json');
+  const sinElegida = original.estrategias.filter((e) => e.nombre !== 'pack_2');
+  escribirJson(dir, 'finanzas.json', { ...original, estrategias: sinElegida });
+  assert.match(comprobacion(revisar(dir), 'esquema_finanzas').detalle, /estrategia_elegida.*viable/);
+
+  const conPrecioBajo = original.estrategias.map((e) => e.nombre === 'pack_2' ? { ...e, precio: 280 } : e);
+  escribirJson(dir, 'finanzas.json', { ...original, precio_propuesto: 280, estrategias: conPrecioBajo });
+  assert.match(comprobacion(revisar(dir), 'finanzas_recalculadas').detalle, /mínimo viable/);
+
+  const conOtroPrecio = original.estrategias.map((e) => e.nombre === 'pack_2' ? { ...e, precio: 350 } : e);
+  escribirJson(dir, 'finanzas.json', { ...original, precio_propuesto: 350, estrategias: conOtroPrecio });
+  assert.match(comprobacion(revisar(dir), 'finanzas_recalculadas').detalle, /precio_propuesto.*estrategias/);
+
+  escribirJson(dir, 'finanzas.json', original);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  investigacion.competidores[0].precio = 150;
+  escribirJson(dir, 'investigacion.json', investigacion);
+  assert.match(comprobacion(revisar(dir), 'finanzas_recalculadas').detalle, /pack_2 no es viable/);
 });
 
 test('cita las restricciones contradictorias aunque cambien las tildes o mayúsculas', (t) => {

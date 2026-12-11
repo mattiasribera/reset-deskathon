@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
-  IDENTIDADES, validarPedido, validarPlan, validarInvestigacion, validarBrief, validarGuion,
+  IDENTIDADES, validarPedido, validarPlan, validarInvestigacion, validarFinanzasForma, validarBrief, validarGuion,
   validarRevision, validarResultado, validarEvento, textoContienePrecio, esUrlHttps
 } from './esquemas.mjs';
 import { calcularFinanzas, main as ejecutarFinanzas, precioPorRegla, precioMinimoCentavos } from '../herramientas/finanzas.mjs';
@@ -37,6 +37,16 @@ const investigacionDemo = () => ({
   oportunidades: ['Envío el mismo día'],
   limitaciones: ['Datos de prueba']
 });
+
+function investigacionPerfume() {
+  const investigacion = investigacionDemo();
+  // Valores de la misión archivada. Las URLs del fixture siguen siendo de ejemplo.
+  investigacion.competidores = investigacion.competidores.slice(0, 3);
+  Object.assign(investigacion.competidores[0], { nombre: 'Casa Mirra', producto: 'Perfume floral de 50 ml', precio: 190 });
+  Object.assign(investigacion.competidores[1], { nombre: 'PARFUM SHOP Bolivia', producto: 'Extracto de 30 ml, sin formato de 50 ml', precio: 210 });
+  Object.assign(investigacion.competidores[2], { nombre: 'Dunas Perfumes', producto: 'Mykonos Glitch 50 ml', precio: 479 });
+  return investigacion;
+}
 
 const briefDemo = (precio = 149) => ({
   negocio: 'Empresa de demostración', producto: 'Perfume de 50 ml', mercado: 'Santa Cruz', moneda: 'BOB',
@@ -142,12 +152,7 @@ test('finanzas: regla de redondeo (terminación en 9 solo si sube ≤ 7 %)', () 
 test('finanzas: --mercado escribe Bs 189 con los valores de trb_6febydvna2', (t) => {
   const pedido = pedidoDemo();
   pedido.finanzas.tasa_comision = 0;
-  const investigacion = investigacionDemo();
-  // Valores de la misión archivada. Las URLs del fixture siguen siendo de ejemplo.
-  investigacion.competidores = investigacion.competidores.slice(0, 3);
-  Object.assign(investigacion.competidores[0], { nombre: 'Casa Mirra', producto: 'Perfume floral de 50 ml', precio: 190 });
-  Object.assign(investigacion.competidores[1], { nombre: 'PARFUM SHOP Bolivia', producto: 'Extracto de 30 ml, sin formato de 50 ml', precio: 210 });
-  Object.assign(investigacion.competidores[2], { nombre: 'Dunas Perfumes', producto: 'Mykonos Glitch 50 ml', precio: 479 });
+  const investigacion = investigacionPerfume();
   const dir = misionTemporal({ 'pedido.json': pedido, 'investigacion.json': investigacion });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -216,6 +221,117 @@ test('finanzas: --mercado conserva Bs 149 y advierte si el piso es Bs 140 o falt
   assert.equal(sinPrecios.precio_propuesto, 149);
   assert.equal(sinPrecios.origen_precio, 'regla');
   assert.ok(sinPrecios.advertencias.some((a) => a.includes('no hay precios de competencia en BOB')));
+});
+
+test('finanzas: --estrategias compara las cinco ofertas del perfume y conserva el precio principal', (t) => {
+  const dir = misionTemporal({ 'pedido.json': pedidoDemo(), 'investigacion.json': investigacionPerfume() });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const r = ejecutarFinanzas([dir, '--estrategias']);
+  assert.equal(r.precio_propuesto, 149);
+  assert.equal(r.origen_precio, 'regla');
+  assert.deepEqual(r.estrategias.map((e) => [
+    e.nombre, e.precio, e.contribucion_unitaria, e.margen_contribucion, e.cpa_maximo, e.ventas_para_cubrir_presupuesto, e.viable
+  ]), [
+    ['penetracion', 149, 64, 0.4295, 64, 16, true],
+    ['competitivo', 189, 104, 0.5503, 104, 10, true],
+    ['posicionamiento_premium', 329, 244, 0.7416, 244, 5, true],
+    ['pack_2', 359.1, 189.1, 0.5266, 189.1, 6, true],
+    ['lanzamiento', 170.1, 85.1, 0.5003, 85.1, 12, true]
+  ]);
+  assert.match(r.estrategias[2].supuestos, /2 precios comparables \(334\.5 BOB\)/);
+  assert.match(r.estrategias[4].supuestos, /temporal.*primeras 12 ventas/);
+  assert.deepEqual(validarFinanzasForma(r).errores, []);
+
+  ejecutarFinanzas([dir, '--mercado']);
+  const mercado = ejecutarFinanzas([dir, '--estrategias']);
+  assert.equal(mercado.precio_propuesto, 189);
+  assert.equal(mercado.origen_precio, 'mercado');
+  assert.deepEqual(mercado.estrategias, r.estrategias);
+
+  ejecutarFinanzas([dir, '--precio', '179']);
+  const agente = ejecutarFinanzas([dir, '--estrategias']);
+  assert.equal(agente.precio_propuesto, 179);
+  assert.equal(agente.origen_precio, 'agente');
+});
+
+test('finanzas: premium admite igualdad con la mediana y nunca la excede', () => {
+  const investigacion = investigacionPerfume();
+  const [piso, , otroComparable] = investigacion.competidores;
+  otroComparable.precio = 210;
+  piso.precio = 187.99; // La mediana exacta de los dos es 198,995.
+  const premium = () => calcularFinanzas(pedidoDemo(), investigacion, { estrategias: true }).estrategias[2];
+  assert.equal(premium().precio, 189);
+  piso.precio = 188;
+  assert.equal(premium().precio, 199);
+  piso.precio = 190;
+  otroComparable.precio = null;
+  assert.equal(premium().precio, null);
+  assert.equal(premium().viable, false);
+});
+
+test('finanzas: marca las estrategias sin respaldo o por debajo del margen como no viables', () => {
+  const pedido = pedidoDemo();
+  const investigacion = investigacionPerfume();
+  investigacion.competidores[0].precio = 150;
+  const [, competitivo, , pack, lanzamiento] = calcularFinanzas(pedido, investigacion, { estrategias: true }).estrategias;
+  assert.equal(competitivo.precio, 149);
+  assert.equal(pack.precio, 283.1);
+  assert.equal(pack.margen_contribucion, 0.3995);
+  assert.equal(pack.viable, false);
+  assert.match(pack.supuestos, /No alcanza el margen objetivo de 40 %/);
+  assert.equal(lanzamiento.precio, 134.1);
+  assert.equal(lanzamiento.viable, false);
+
+  pedido.negocio.producto = 'Perfume de 100 ml';
+  const sinComparables = calcularFinanzas(pedido, investigacion, { estrategias: true });
+  assert.equal(sinComparables.estrategias[0].viable, true);
+  assert.ok(sinComparables.estrategias.slice(1).every((e) => !e.viable && e.precio === null));
+  assert.deepEqual(validarFinanzasForma(sinComparables).errores, []);
+
+  pedido.finanzas.tasa_comision = 0.6;
+  const sinPrecioViable = calcularFinanzas(pedido, undefined, { estrategias: true });
+  assert.equal(sinPrecioViable.precio_propuesto, null);
+  assert.ok(sinPrecioViable.estrategias.every((e) => !e.viable && e.precio === null));
+});
+
+test('finanzas: --elegir competitivo guarda 189 y conserva la elección al comparar de nuevo', (t) => {
+  const dir = misionTemporal({ 'pedido.json': pedidoDemo(), 'investigacion.json': investigacionPerfume() });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const argumentos = [dir, '--elegir', 'competitivo', '--justificacion', 'Queda debajo del piso comparable.'];
+  const salida = correr('finanzas.mjs', argumentos);
+  assert.equal(salida.status, 0, salida.stderr);
+  const ruta = path.join(dir, 'finanzas.json');
+  const r = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+  assert.equal(r.precio_propuesto, 189);
+  assert.equal(r.origen_precio, 'estrategia');
+  assert.equal(r.estrategia_elegida, 'competitivo');
+  assert.equal(r.justificacion_precio, argumentos.at(-1));
+  assert.deepEqual(validarFinanzasForma(r).errores, []);
+  assert.deepEqual(ejecutarFinanzas([dir, '--estrategias']), r);
+});
+
+test('finanzas: rechaza elecciones inválidas sin sobrescribir finanzas.json', (t) => {
+  const investigacion = investigacionPerfume();
+  investigacion.competidores[0].precio = 150;
+  const dir = misionTemporal({ 'pedido.json': pedidoDemo(), 'investigacion.json': investigacion });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  ejecutarFinanzas([dir, '--estrategias']);
+  const ruta = path.join(dir, 'finanzas.json');
+  const anterior = fs.readFileSync(ruta, 'utf8');
+  for (const [args, error] of [
+    [['pack_2', '--justificacion', 'Oferta de dos unidades.'], /no es viable/],
+    [['otra', '--justificacion', 'Explicación.'], /Estrategia desconocida/],
+    [['competitivo'], /--justificacion requiere/],
+    [['competitivo', '--justificacion', '   '], /--justificacion requiere/],
+    [['competitivo', '--justificacion', 'a'.repeat(401)], /400 caracteres/]
+  ]) {
+    const salida = correr('finanzas.mjs', [dir, '--elegir', ...args]);
+    assert.equal(salida.status, 1, salida.stderr);
+    assert.match(salida.stderr, error);
+    assert.equal(fs.readFileSync(ruta, 'utf8'), anterior);
+  }
 });
 
 // ── otros esquemas ──
