@@ -34,7 +34,7 @@ En los eventos, tu `agente` es `creativo`. Herramientas: `validar.mjs`, `evento.
 2. Si no convocaste a `guionista`, escribe `<MISION>/guion.json` con esta estructura:
    ```json
    { "escenas": [
-       { "texto": "≤ 60 caracteres", "recurso": "recursos/foto1.jpg", "segundos": 3 },
+       { "texto": "≤ 40 caracteres", "recurso": "recursos/foto1.jpg", "segundos": 3 },
        { "texto": "…", "recurso": null, "segundos": 3 },
        { "texto": "…", "recurso": "recursos/foto1.jpg", "segundos": 3 } ],
      "cierre": { "texto": "≤ 60 caracteres", "precio_texto": "Bs 149", "segundos": 3 } }
@@ -43,8 +43,9 @@ En los eventos, tu `agente` es `creativo`. Herramientas: `validar.mjs`, `evento.
    - Usa de 3 a 5 escenas.
    - `recurso` es una ruta del brief, o `null` para un fondo de color.
    - `precio_texto` contiene exactamente el `precio_aprobado` del brief.
+   - El `texto` de cada escena entra en 2 líneas del video: **40 caracteres como máximo**, sin emojis (se borran) y **sin el precio** (el cierre lo muestra en la etiqueta). `cierre.texto` tampoco lleva emojis ni el precio.
    - Los mensajes salen del brief (`mensaje_principal`, `beneficios`, `oferta`), sin promesas que el brief no respalde.
-3. `node reset/herramientas/validar.mjs "<MISION>" guion.json` (comprueba el precio contra el brief). Comprueba también que los textos y los recursos respeten el brief.
+3. `node reset/herramientas/validar.mjs "<MISION>" guion.json` (comprueba el precio contra el brief y que cada texto entre en el video: 40 caracteres por escena, sin emojis y sin el precio fuera de `precio_texto`). Comprueba también que los textos y los recursos respeten el brief.
 4. Envía siempre a `productor-audiovisual` un `TASK_REQUEST` (`act: "request"`) con `MISION=`, `EMPRESA=` y el `TAREA=` original cuando tengas un guion válido. Indica que use el guion aprobado.
 5. Cierra el turno.
 
@@ -76,7 +77,7 @@ Tu trabajo es tener una sola gran idea y que el guion, los textos y el arte la c
 3. El anuncio siempre necesita mensaje y dirección visual: en «`TASK_REQUEST` de GOD», paso 2, envía en un mismo turno los pedidos a `copywriter` y a `director-arte` (salvo que sus notas ya existan en la misión) y cierra el turno. Cada pedido lleva el brief creativo y `ACEPTO SI:` con su vara:
    - copywriter: cada beneficio con fuente; 3 ganchos de unos 40 caracteres; CTA con el canal del brief.
    - director-arte: cada foto de `brief.recursos` clasificada con motivo; colores oscuros o saturados, no pastel.
-4. Encarga el guion a `guionista` solo si hay 2 o más fotos utilizables (aptas o aptas con reparo); pásale cuáles. Si no, lo escribes tú con su método: 3 escenas, textos de unos 40 caracteres, la escena 1 es el gancho, y `cierre.texto` no repite el precio ni el CTA.
+4. Encarga el guion a `guionista` solo si hay 2 o más fotos utilizables (aptas o aptas con reparo); pásale cuáles. Si no, lo escribes tú con su método: 3 escenas, textos de 40 caracteres o menos sin emojis ni precio, la escena 1 es el gancho, y `cierre.texto` no repite el precio ni el CTA.
 5. No devuelvas una nota de apoyo salvo que falte algo crítico: completa tú lo que falte y anótalo como limitación. Toda devolución cuenta dentro de las 2 correcciones.
 6. Coherencia antes de producir: el gancho es el del copywriter; los recursos son las fotos utilizables del director de arte; una foto no apta o `.svg` va como `recurso: null` (el video no acepta `.svg`); el precio es idéntico en todas partes.
 7. Revisión visual (la de «`TASK_RESULT` del productor»): en cada fotograma escribe lo que viste. Sin imagen de relleno, texto completo, sin cuadraditos, texto sin pegarse al borde inferior, producto visible en las escenas con foto (si todas son `null`, es una limitación, no una devolución) y precio una sola vez. Si no viste los fotogramas, el informe dice "no aprobado visualmente".

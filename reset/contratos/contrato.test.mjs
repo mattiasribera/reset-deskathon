@@ -569,3 +569,58 @@ test('brief: los recursos son imágenes (un pdf o md subido no va a la landing n
   }
 });
 
+
+// ── Textos del guion que entran en el video ──
+function guionConBrief(cambiar) {
+  const fin = calcularFinanzas(pedidoDemo(), investigacionDemo());
+  const guion = {
+    escenas: [
+      { texto: 'Tu aroma dura todo el día', recurso: null, segundos: 3 },
+      { texto: 'Floral, hecho en Bolivia', recurso: null, segundos: 3 },
+      { texto: 'Te llega a casa en Santa Cruz', recurso: null, segundos: 3 }
+    ],
+    cierre: { texto: 'Pídelo hoy', precio_texto: `Bs ${fin.precio_propuesto}`, segundos: 3 }
+  };
+  cambiar?.(guion);
+  const dir = misionTemporal({ 'finanzas.json': fin, 'brief.json': briefDemo(fin.precio_propuesto), 'guion.json': guion });
+  try { return correr('validar.mjs', [dir, 'guion.json']); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('guion: un guion corto, sin emojis ni precio, pasa', () => {
+  const r = guionConBrief();
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('guion: el texto de cada escena entra en 2 líneas (40 caracteres)', () => {
+  const r = guionConBrief((g) => { g.escenas[1].texto = 'Un perfume floral que te acompaña desde la mañana'; });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /escenas\[1\]\.texto: máximo 40 caracteres \(tiene 49\): en el video entran 2 líneas de unos 20/);
+  // 40 justos pasan; los espacios de los extremos no cuentan
+  assert.equal(guionConBrief((g) => { g.escenas[1].texto = ` ${'a'.repeat(19)} ${'b'.repeat(20)} `; }).status, 0);
+});
+
+test('guion: sin emojis en las escenas ni en el cierre (la fuente no los tiene)', () => {
+  for (const [donde, poner] of [
+    ['escenas\\[0\\]\\.texto', (g) => { g.escenas[0].texto = 'Tu aroma todo el día ✨'; }],
+    ['cierre\\.texto', (g) => { g.cierre.texto = 'Pídelo hoy 🛍️'; }]
+  ]) {
+    const r = guionConBrief(poner);
+    assert.equal(r.status, 1, donde);
+    assert.match(r.stderr, new RegExp(`${donde}: sin emojis: la fuente del video no los tiene y se borran`));
+  }
+});
+
+test('guion: las escenas y el cierre no repiten el precio (va en la etiqueta del cierre)', () => {
+  for (const texto of ['Solo Bs 149', 'Tu aroma a 149 bolivianos', 'Hoy 149,00 Bs']) {
+    const r = guionConBrief((g) => { g.escenas[2].texto = texto; });
+    assert.equal(r.status, 1, texto);
+    assert.match(r.stderr, /escenas\[2\]\.texto: no repitas el precio \(149\): el cierre ya lo muestra en la etiqueta/);
+  }
+  const r = guionConBrief((g) => { g.cierre.texto = 'Llévalo por Bs 149'; });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /cierre\.texto: no repitas el precio \(149\)/);
+  // otros números no son el precio
+  for (const texto of ['Frasco de 50 ml', 'Más de 1490 clientas']) {
+    assert.equal(guionConBrief((g) => { g.escenas[2].texto = texto; }).status, 0, texto);
+  }
+});

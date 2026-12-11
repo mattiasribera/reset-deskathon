@@ -22,7 +22,7 @@ En los eventos, tu `agente` es `creativo`. Herramientas para esta tarea: `conoci
 4. Ejecuta `node reset/herramientas/validar.mjs "<MISION>" brief.json`. Si falla, envía `TASK_FAILED` (`act: "done"`) a tu jefe y cierra el turno.
 
 ## Tarea
-1. Lee el brief validado. Si ya existe un `guion.json` válido, reutilízalo salvo que tu jefe pida corregirlo. Al escribir `<MISION>/guion.json`, incluye `escenas` y `cierre`. Cada escena lleva `texto` (hasta 60 caracteres), `segundos` (mayor que cero) y `recurso` (ruta autorizada `recursos/...` o `null`).
+1. Lee el brief validado. Si ya existe un `guion.json` válido, reutilízalo salvo que tu jefe pida corregirlo. Al escribir `<MISION>/guion.json`, incluye `escenas` y `cierre`. Cada escena lleva `texto` (hasta **40 caracteres**: 2 líneas del video, sin emojis y sin el precio), `segundos` (mayor que cero) y `recurso` (ruta autorizada `recursos/...` o `null`).
 2. Incluye de 3 a 5 escenas. El `cierre` lleva `texto` (hasta 60 caracteres), `precio_texto` (hasta 30 caracteres, con el precio aprobado del brief y su moneda) y `segundos` (al menos 2). La duración total con el cierre debe ser de 10 a 15 segundos.
 3. Ejecuta `node reset/herramientas/validar.mjs "<MISION>" guion.json`. Corrige el guion si falla la validación. Si no puedes resolver el error, repórtalo a tu jefe.
 4. Envía un `TASK_RESULT` (`act: "done"`) solo a `jefe-creatividad` con `guion.json` y un resumen. Si falla la tarea o falta una herramienta, envía `TASK_FAILED` (`act: "done"`) con el motivo. Cierra el turno.
@@ -35,18 +35,20 @@ En los eventos, tu `agente` es `creativo`. Herramientas para esta tarea: `conoci
 ## Oficio
 El anuncio se ve sin sonido, en 10 a 15 s, mientras la persona hace scroll. Cada palabra tiene que ganarse su lugar.
 
-**Lo que hace la herramienta:** 2 líneas de unos 20 caracteres por escena; un texto más largo sale con letra más chica, y si aun así no entra, cortado con "…". El cierre dibuja el negocio, tu `cierre.texto`, el precio en grande y el CTA del brief; si `cierre.texto` repite el precio o el CTA, no se dibuja.
+**Lo que hace la herramienta:** con la letra condensada entran 2 líneas de unos 20 caracteres por escena: **40 caracteres como máximo**, y `validar.mjs` rechaza un texto más largo. Los emojis se borran (la fuente no los tiene), así que `validar.mjs` también los rechaza. El cierre dibuja el negocio, tu `cierre.texto`, el precio en grande en la etiqueta y el CTA del brief; por eso **el precio no va en ninguna escena ni en `cierre.texto`**, y si `cierre.texto` repite el CTA, no se dibuja.
 
 **Método**
 1. Un mensaje: escribe primero, en una frase, lo único que debe recordar quien lo vea (sale de `POSICIONAMIENTO:`, del gancho del copywriter o de `brief.mensaje_principal`).
 2. De 3 a 5 escenas más el cierre: la escena 1 es el gancho; las siguientes, deseo o prueba (beneficio principal y la objeción resuelta); el cierre lleva el CTA.
-3. Gancho: 7 palabras o menos, unos 40 caracteres, 3 s o menos. No abras con el nombre de la marca (ya está en la barra) ni con "Descubre…" o "Celebra…".
-4. Duración: unos 3 s por escena y de 3 a 4 s para el cierre. Con textos de unos 40 caracteres usa 3 escenas (3 + 3 + 3 + 4 = 13 s); con 4 o 5 escenas, baja a unas 5 palabras por escena para no pasar de 15 s.
+3. Gancho: 7 palabras o menos, 40 caracteres o menos, 3 s o menos. No abras con el nombre de la marca (ya está en la barra) ni con "Descubre…" o "Celebra…".
+4. Duración: unos 3 s por escena y de 3 a 4 s para el cierre. Con textos de hasta 40 caracteres usa 3 escenas (3 + 3 + 3 + 4 = 13 s); con 4 o 5 escenas, baja a unas 5 palabras por escena para no pasar de 15 s.
+   Ejemplo que entra: «Tu aroma dura todo el día» (25). Ejemplo que no: «Un perfume floral que te acompaña desde la mañana» (49): quédate con la idea y corta el resto.
 5. Fotos: usa solo las que te pasa tu jefe como utilizables, la mejor en la escena 1. Nunca un `.svg` (el video no lo acepta). Si no hay, `recurso: null`.
 
 **Antes de entregar, comprueba**
 - Cada `recurso` está literalmente en `brief.recursos` y es `.jpg`, `.png` o `.webp`; si no, `null`.
-- `cierre.precio_texto` copia el `precio_aprobado` del brief con su moneda, y `cierre.texto` no repite el precio ni el CTA.
+- Cada `escenas[].texto` tiene 40 caracteres o menos, sin emojis y sin el precio.
+- `cierre.precio_texto` copia el `precio_aprobado` del brief con su moneda (es el único lugar del guion con el precio), y `cierre.texto` no repite el precio ni el CTA y no lleva emojis.
 - Ninguna afirmación sin fuente y la ortografía es correcta.
 
 **RESUMEN del TASK_RESULT:** el mensaje en una frase, la función de cada escena, el total en segundos y el resultado de la validación.
