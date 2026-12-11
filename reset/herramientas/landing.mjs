@@ -54,33 +54,60 @@ function copiarImagenes(brief, dirMision, dirLandingImg) {
   return copiadas;
 }
 
-function renderizarPlantilla(plantilla, datos) {
-  let html = plantilla;
-  
-  // {{#each}} blocks first
-  html = html.replace(/\{\{#each\s+(\w+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, k, contenido) => {
-    const arr = datos[k];
-    if (!Array.isArray(arr)) return '';
-    return arr.map(item => contenido.replace(/\{\{this\}\}/g, escaparHtml(String(item)))).join('');
-  });
-  
-  // {{#if}} blocks
-  html = html.replace(/\{\{#if\s+([\w.]+)\}\}([\s\S]*?)\{\{else\}\}([\s\S]*?)\{\{\/if\}\}/g, (_, k, ifTrue, ifFalse) => {
-    const v = k.split('.').reduce((o, p) => o?.[p], datos);
-    return (v && (Array.isArray(v) ? v.length > 0 : true)) ? ifTrue : ifFalse;
-  });
-  html = html.replace(/\{\{#if\s+([\w.]+)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_, k, contenido) => {
-    const v = k.split('.').reduce((o, p) => o?.[p], datos);
-    return (v && (Array.isArray(v) ? v.length > 0 : true)) ? contenido : '';
-  });
-  
-  // {{variable}} replacements
-  for (const [clave, valor] of Object.entries(datos)) {
-    const regex = new RegExp(`\\{\\{${clave}\\}\\}`, 'g');
-    html = html.replace(regex, String(valor ?? ''));
+/**
+ * Motor de plantillas mínimo, en una sola pasada:
+ * - {{#if ruta}} … {{else}} … {{/if}}, anidables; vale si el dato es verdadero
+ *   y, si es una lista, no está vacía. `ruta` admite puntos (o.p).
+ * - {{#each lista}} … {{this}} … {{/each}}, anidable; {{this}} se escapa.
+ * - {{variable}}: se inserta tal cual (quien llama ya escapó los datos); sin
+ *   dato queda escrita. Un valor que trae "{{…}}" no se vuelve a expandir.
+ * Un bloque sin cerrar o mal cerrado es un error, no HTML roto.
+ */
+export function renderizarPlantilla(plantilla, datos) {
+  const marcas = /\{\{(#if|#each)\s+([\w.]+)\s*\}\}|\{\{(else|\/if|\/each)\}\}|\{\{(this|[\w.]+)\}\}/g;
+  const raiz = { tipo: 'raiz', partes: [] };
+  const pila = [raiz];
+  let ultimo = 0;
+  for (const m of plantilla.matchAll(marcas)) {
+    const actual = pila[pila.length - 1];
+    if (m.index > ultimo) actual.partes.push(plantilla.slice(ultimo, m.index));
+    ultimo = m.index + m[0].length;
+    if (m[1]) {
+      const nodo = { tipo: m[1].slice(1), ruta: m[2], partes: [], sino: null };
+      actual.partes.push(nodo);
+      pila.push(nodo);
+    } else if (m[3] === 'else') {
+      if (actual.tipo !== 'if' || actual.sino) throw new Error('plantilla: {{else}} fuera de un {{#if}}');
+      actual.sino = [];
+      actual.si = actual.partes;
+      actual.partes = actual.sino;
+    } else if (m[3]) {
+      const tipo = m[3].slice(1);
+      if (actual.tipo === 'raiz') throw new Error(`plantilla: {{/${tipo}}} sin abrir`);
+      if (actual.tipo !== tipo) throw new Error(`plantilla: {{/${tipo}}} cierra un {{#${actual.tipo}}}`);
+      if (actual.sino) actual.partes = actual.si;
+      pila.pop();
+    } else {
+      actual.partes.push({ tipo: 'var', nombre: m[4], texto: m[0] });
+    }
   }
-  
-  return html;
+  if (pila.length > 1) throw new Error(`plantilla: falta {{/${pila[pila.length - 1].tipo}}}`);
+  raiz.partes.push(plantilla.slice(ultimo));
+
+  const valor = (ruta, item) => (ruta === 'this' ? item : ruta.split('.').reduce((o, k) => o?.[k], datos));
+  const vale = (v) => Boolean(v) && (!Array.isArray(v) || v.length > 0);
+  const pintar = (partes, item) => partes.map((n) => {
+    if (typeof n === 'string') return n;
+    if (n.tipo === 'if') return pintar(vale(valor(n.ruta, item)) ? n.partes : (n.sino ?? []), item);
+    if (n.tipo === 'each') {
+      const lista = valor(n.ruta, item);
+      return Array.isArray(lista) ? lista.map((x) => pintar(n.partes, x)).join('') : '';
+    }
+    if (n.nombre === 'this') return item === undefined ? n.texto : escaparHtml(String(item));
+    const v = valor(n.nombre, item);
+    return v === undefined ? n.texto : String(v ?? '');
+  }).join('');
+  return pintar(raiz.partes, undefined);
 }
 
 function main(argv = process.argv.slice(2)) {
