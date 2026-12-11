@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, activateCompanyMemory, companyOfMission, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -420,6 +420,13 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
           const bodies = core.hive.inbox(change.identity).map((m) => m.body ?? '') // inbox/ holds only unread mail;
           const dir = missionFromMail(bodies, missionsRoot());
           if (dir) missionOf.set(change.identity, dir);
+          // BE-009: the identity sees only this company's memory (before launch).
+          const agentDir = agentDirOf(core, change.identity);
+          if (agentDir) activateCompanyMemory(agentDir, companyOfMission(dir));
+        }
+        if (change.kind === 'released') {
+          const agentDir = agentDirOf(core, change.identity);
+          if (agentDir) saveCompanyMemory(agentDir);
         }
         const dir = missionOf.get(change.identity);
         if (change.kind !== 'taken') missionOf.delete(change.identity);
