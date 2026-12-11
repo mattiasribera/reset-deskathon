@@ -1444,6 +1444,77 @@
     "terminalWillLand": "El terminal aparecerá aquí cuando se siente.",
     "noAgentSelected": "NINGÚN AGENTE SELECCIONADO",
     "spawnFromStrip": "Crea un agente desde la barra inferior.",
-    "terminalAndBarLandHere": "El terminal y la barra de comandos aparecerán aquí."
+    "terminalAndBarLandHere": "El terminal y la barra de comandos aparecerán aquí.",
+    "autoModeOn": "modo automático activado",
+    "autoModeOff": "modo automático desactivado",
+    "clockingInTitle": "FICHANDO",
+    "clockingInBody": "{{name}} se está instalando en su oficina y preparando el piso. Un momento…"
+  },
+  "org": {
+    "title": "Organización",
+    "summary": "{{departments}} departamentos · {{agents}} agentes",
+    "ceo": "CEO",
+    "seedStarter": "Crear departamentos iniciales",
+    "newDepartmentName": "Nombre del nuevo departamento",
+    "missionOptional": "Misión (opcional)",
+    "addDepartment": "Departamento",
+    "failed": "Algo salió mal",
+    "unassigned": "Sin departamento",
+    "rename": "Renombrar",
+    "delete": "Eliminar departamento",
+    "confirmDelete": "¿Eliminar \"{{name}}\"? Sus agentes quedan, sin departamento.",
+    "moveTo": "Mover a departamento",
+    "makeDirector": "Hacer director",
+    "removeDirector": "Quitar director",
+    "empty": "Todavía no hay agentes",
+    "addAgent": "Agente",
+    "addDirector": "Agregar director",
+    "showOrg": "Organización",
+    "showFloor": "Piso de oficina",
+    "status": {
+      "idle": "libre",
+      "working": "trabajando",
+      "blocked": "bloqueado",
+      "done": "listo"
+    },
+    "openOffice": "Abrir la oficina de este departamento",
+    "openOfficeOf": "Abrir la oficina de {{name}}",
+    "officeOf": "Oficina de {{name}}",
+    "backToOrg": "Organización",
+    "agentCount": "Agentes: {{count}}",
+    "starter": {
+      "marketIntelligence": {
+        "name": "Inteligencia de Mercado",
+        "mission": "Investigar competidores nacionales e internacionales, tendencias y oportunidades."
+      },
+      "finance": {
+        "name": "Finanzas",
+        "mission": "Precios, márgenes, presupuestos y flujo de caja: que el negocio sea rentable."
+      },
+      "marketingGrowth": {
+        "name": "Marketing y Crecimiento",
+        "mission": "Campañas, anuncios, redes sociales, SEO y experimentos."
+      },
+      "creativeProduction": {
+        "name": "Producción Creativa",
+        "mission": "Marca, gráficos, renders 3D (Blender) y anuncios en video."
+      },
+      "technology": {
+        "name": "Tecnología",
+        "mission": "Crear y mantener páginas web, tiendas, herramientas internas y automatizaciones."
+      },
+      "operationsLogistics": {
+        "name": "Operaciones y Logística",
+        "mission": "Proveedores, inventario, compras y distribución."
+      },
+      "salesService": {
+        "name": "Ventas y Atención al Cliente",
+        "mission": "Prospectos, WhatsApp, CRM y posventa."
+      },
+      "auditRisk": {
+        "name": "Auditoría y Riesgo",
+        "mission": "Revisar cada decisión, fuente y número antes de publicarlo."
+      }
+    }
   }
 }

@@ -1405,5 +1405,72 @@
     "viewSource": "查看源码",
     "loading": "正在加载图片…",
     "decodeFailed": "无法解码此图片——文件可能已损坏或扩展名有误"
+  },
+  "org": {
+    "title": "组织",
+    "summary": "{{departments}} 个部门 · {{agents}} 个代理",
+    "ceo": "首席执行官",
+    "seedStarter": "创建初始部门",
+    "newDepartmentName": "新部门名称",
+    "missionOptional": "使命（可选）",
+    "addDepartment": "部门",
+    "failed": "出了点问题",
+    "unassigned": "无部门",
+    "rename": "重命名",
+    "delete": "删除部门",
+    "confirmDelete": "删除“{{name}}”？其代理将保留，但不属于任何部门。",
+    "moveTo": "移至部门",
+    "makeDirector": "设为主管",
+    "removeDirector": "取消主管",
+    "empty": "还没有代理",
+    "addAgent": "代理",
+    "addDirector": "添加主管",
+    "showOrg": "组织",
+    "showFloor": "办公楼层",
+    "status": {
+      "idle": "空闲",
+      "working": "工作中",
+      "blocked": "受阻",
+      "done": "完成"
+    },
+    "openOffice": "打开该部门的办公室",
+    "openOfficeOf": "打开 {{name}} 的办公室",
+    "officeOf": "{{name}} 的办公室",
+    "backToOrg": "组织",
+    "agentCount": "代理：{{count}}",
+    "starter": {
+      "marketIntelligence": {
+        "name": "市场情报",
+        "mission": "研究国内外竞争对手、趋势和机会。"
+      },
+      "finance": {
+        "name": "财务",
+        "mission": "价格、利润率、预算和现金流：保持业务盈利。"
+      },
+      "marketingGrowth": {
+        "name": "营销与增长",
+        "mission": "活动、广告、社交媒体、SEO 和实验。"
+      },
+      "creativeProduction": {
+        "name": "创意制作",
+        "mission": "品牌、图形、3D 渲染（Blender）和视频广告。"
+      },
+      "technology": {
+        "name": "技术",
+        "mission": "构建和运行网页、商店、内部工具和自动化。"
+      },
+      "operationsLogistics": {
+        "name": "运营与物流",
+        "mission": "供应商、库存、采购和分销。"
+      },
+      "salesService": {
+        "name": "销售与客户服务",
+        "mission": "潜在客户、WhatsApp、CRM 和售后。"
+      },
+      "auditRisk": {
+        "name": "审计与风险",
+        "mission": "在发布前检查每个决策、来源和数字。"
+      }
+    }
   }
 }

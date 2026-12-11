@@ -1,0 +1,69 @@
+'use strict';
+
+/** Every agent can run on one self-hosted OpenAI-compatible model (the team's
+ *  DGX). The server reads the endpoint from env and the key from a file; the key
+ *  reaches the agent only as an env var, never inside a config string. */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const loadTs = require('./load-ts.cjs');
+
+const { localLlmFromEnv, withLocalModel, opencodeLocalEnv } = loadTs('src/main/localLlm.ts');
+
+const files = { '/secrets/llm-key': 'sk-test-123\n' };
+const readFile = (p) => {
+  if (!(p in files)) throw new Error('ENOENT');
+  return files[p];
+};
+
+test('no LOCAL_LLM_BASE_URL → local model is off', () => {
+  assert.equal(localLlmFromEnv({}, readFile), null);
+});
+
+test('endpoint, model and key (from the key file, trimmed) come from env', () => {
+  const llm = localLlmFromEnv(
+    { LOCAL_LLM_BASE_URL: 'http://10.77.72.233:3000/api/', LOCAL_LLM_MODEL: 'qwen4-35b', LOCAL_LLM_API_KEY_FILE: '/secrets/llm-key' },
+    readFile
+  );
+  assert.deepEqual(llm, { baseUrl: 'http://10.77.72.233:3000/api', model: 'qwen4-35b', apiKey: 'sk-test-123' });
+});
+
+test('inline LOCAL_LLM_API_KEY is used when there is no key file; a missing file is not fatal', () => {
+  assert.equal(localLlmFromEnv({ LOCAL_LLM_BASE_URL: 'http://x/v1', LOCAL_LLM_API_KEY: 'k' }, readFile).apiKey, 'k');
+  assert.equal(localLlmFromEnv({ LOCAL_LLM_BASE_URL: 'http://x/v1', LOCAL_LLM_API_KEY_FILE: '/nope' }, readFile).apiKey, undefined);
+  assert.equal(localLlmFromEnv({ LOCAL_LLM_BASE_URL: 'http://x/v1' }, readFile).model, 'local');
+});
+
+test('an opencode command without a model gets the local model; an explicit model is kept', () => {
+  assert.equal(withLocalModel('opencode', 'qwen4-35b'), 'opencode --model local/qwen4-35b');
+  assert.equal(withLocalModel('opencode --foo', 'qwen4-35b'), 'opencode --foo --model local/qwen4-35b');
+  assert.equal(withLocalModel('opencode --model anthropic/claude-x', 'qwen4-35b'), 'opencode --model anthropic/claude-x');
+  assert.equal(withLocalModel('opencode -m local/other', 'qwen4-35b'), 'opencode -m local/other');
+});
+
+test('non-opencode commands are left alone', () => {
+  assert.equal(withLocalModel('claude --model x', 'qwen4-35b'), 'claude --model x');
+  assert.equal(withLocalModel('bash', 'qwen4-35b'), 'bash');
+});
+
+test('opencode env: provider points at the endpoint, key only as {env:…}, isolated config home', () => {
+  const llm = { baseUrl: 'http://10.77.72.233:3000/api', model: 'qwen4-35b', apiKey: 'sk-test-123' };
+  const env = opencodeLocalEnv(llm, { command: 'opencode --model local/qwen4-35b', autoMode: true, configHome: '/h/opencode-xdg' });
+  assert.equal(env.LOCAL_LLM_API_KEY, 'sk-test-123');
+  assert.equal(env.XDG_CONFIG_HOME, '/h/opencode-xdg');
+  assert.ok(!env.OPENCODE_CONFIG_CONTENT.includes('sk-test-123'), 'the key must not be written into the config string');
+  const cfg = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+  assert.deepEqual(cfg.provider.local.options, { baseURL: 'http://10.77.72.233:3000/api', apiKey: '{env:LOCAL_LLM_API_KEY}' });
+  assert.ok(cfg.provider.local.models['qwen4-35b']);
+  assert.deepEqual(cfg.permission, { edit: 'allow', bash: 'allow', webfetch: 'allow' });
+  assert.equal(cfg.autoupdate, false);
+});
+
+test('opencode env: the model named in the command is registered; no auto mode → no blanket permission; no key → no key var', () => {
+  const env = opencodeLocalEnv({ baseUrl: 'http://x/v1', model: 'qwen4-35b' }, { command: 'opencode -m local/other', autoMode: false, configHome: '/h' });
+  const cfg = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+  assert.ok(cfg.provider.local.models.other && cfg.provider.local.models['qwen4-35b']);
+  assert.equal(cfg.permission, undefined);
+  assert.equal('LOCAL_LLM_API_KEY' in env, false);
+  assert.equal('apiKey' in cfg.provider.local.options, false);
+});

@@ -142,6 +142,21 @@ export interface AgentMeta {
   /** Michael's prep assistant — enriches prompts and forwards them to Michael.
    *  Send-only: excluded from broadcast fan-out so it never drains an inbox. */
   isAssistant?: boolean;
+  /** Department this agent belongs to (`Department.id`), if any. */
+  departmentId?: string;
+  /** Director of its department; at most one per department. */
+  isDirector?: boolean;
+}
+
+/** A group of agents inside the organization (stored in hive/departments.json). */
+export interface Department {
+  id: string;
+  name: string;
+  /** What the department is for; shown to its agents. */
+  mission?: string;
+  /** Accent color for the UI (any CSS color). */
+  color?: string;
+  createdAt: number;
 }
 
 export interface RegistryAgent extends AgentMeta {
@@ -713,6 +728,10 @@ export class HiveManager {
     if (meta.cwd) meta = { ...meta, cwd: expandTilde(meta.cwd) };
     const role = preferredAgentRole(meta.role, prev?.role, !!meta.isGod);
     meta = { ...meta, role };
+    // A respawn usually carries no department fields: keep the recorded membership.
+    if (meta.departmentId === undefined && prev?.departmentId) {
+      meta = { ...meta, departmentId: prev.departmentId, isDirector: meta.isDirector ?? prev.isDirector };
+    }
 
     const identity = join(dir, 'identity.md');
     writeFileSync(identity, this.identityText(meta), 'utf8'); // refresh on each spawn
@@ -753,6 +772,7 @@ export class HiveManager {
       lastSeen: Date.now()
     };
     if (meta.isGod) reg.godId = meta.id;
+    if (meta.isDirector && meta.departmentId) this.demoteOtherDirectors(reg, meta.departmentId, meta.id);
     this.atomicWriteJson(join(root, 'registry.json'), reg);
 
     this.appendLog({ kind: 'spawn', agentId: meta.id, name: meta.name, isGod: !!meta.isGod });
@@ -1400,6 +1420,7 @@ export class HiveManager {
       `- Role: ${meta.role ?? (meta.isGod ? 'orchestrator (god)' : 'agent')}`,
       `- Capabilities: ${caps}`,
       `- Working directory: ${meta.cwd}`,
+      this.departmentLine(meta),
       meta.isGod ? '- You are the **god / orchestrator**. You run the floor — keep awareness of the whole team, delegate execution, and personally own only the important calls (decomposition, sign-offs, conflicts, integration), not the grunt work.' : '',
       meta.isGod ? '- Monitor the team with `fleet.json` (live per-agent status/tokens/cost/breaker) and `registry.json`; full command reference in `COMMANDS.md`. `claude agents` does NOT list your hive siblings.' : '',
       ''
@@ -1565,7 +1586,12 @@ export class HiveManager {
     // The hive has no separate human-approval queue — approvals are native to
     // each agent's Claude Code session (and approvable remotely). A message aimed
     // at "human" is handled by the god/orchestrator, the human's proxy here.
-    const resolveTo = (to: string): string => (to === 'human' || to === 'god' ? godId : to);
+    const resolveTo = (to: string): string => {
+      if (to === 'human' || to === 'god') return godId;
+      // "dept:<id>" is the department's director; without one, the CEO decides.
+      if (to.startsWith('dept:')) return this.departmentDirector(reg, to.slice(5)) ?? godId;
+      return to;
+    };
     const targets = msg.to === 'broadcast'
       // The roster for fan-out is the ACTIVE registry: skip the send-only prep
       // assistant and any archived agent (closed tab). Hookless providers are
@@ -1760,6 +1786,138 @@ export class HiveManager {
   }
 
   // — read helpers (for IPC / UI) —
+
+  /** Departments of the organization, in creation order. */
+  departments(): Department[] {
+    const root = this.root();
+    if (!root) return [];
+    const file = this.readJson<{ departments?: Department[] }>(join(root, 'departments.json'), { departments: [] });
+    return Array.isArray(file.departments) ? file.departments : [];
+  }
+
+  /** Create a department (no `id`) or update one (`id` given). Unset fields keep their value. */
+  saveDepartment(input: { id?: string; name?: string; mission?: string; color?: string }):
+    { ok: boolean; department?: Department; error?: string } {
+    const root = this.root();
+    if (!root) return { ok: false, error: 'hive disabled (no harnessHome)' };
+    this.ensureHive();
+    const list = this.departments();
+    const name = input.name?.trim();
+    let department: Department;
+    if (input.id) {
+      const current = list.find((d) => d.id === input.id);
+      if (!current) return { ok: false, error: 'Department not found' };
+      if (input.name !== undefined && !name) return { ok: false, error: 'Department name is required' };
+      department = Object.assign(current, {
+        ...(name ? { name } : {}),
+        ...(input.mission !== undefined ? { mission: input.mission.trim() || undefined } : {}),
+        ...(input.color !== undefined ? { color: input.color.trim() || undefined } : {})
+      });
+    } else {
+      if (!name) return { ok: false, error: 'Department name is required' };
+      const base = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'department';
+      let id = base;
+      for (let n = 2; list.some((d) => d.id === id); n++) id = `${base}-${n}`;
+      department = {
+        id,
+        name,
+        ...(input.mission?.trim() ? { mission: input.mission.trim() } : {}),
+        ...(input.color?.trim() ? { color: input.color.trim() } : {}),
+        createdAt: Date.now()
+      };
+      list.push(department);
+    }
+    this.writeJson(join(root, 'departments.json'), { departments: list });
+    this.refreshDepartmentIdentities(department.id);
+    this.appendLog({ kind: 'department', id: department.id, name: department.name });
+    this.commit(`hive: department ${department.id}`);
+    return { ok: true, department };
+  }
+
+  /** Remove a department. Its agents stay, without a department. */
+  deleteDepartment(id: string): { ok: boolean; unassigned?: number; error?: string } {
+    const root = this.root();
+    if (!root) return { ok: false, error: 'hive disabled (no harnessHome)' };
+    const list = this.departments();
+    if (!list.some((d) => d.id === id)) return { ok: false, error: 'Department not found' };
+    this.writeJson(join(root, 'departments.json'), { departments: list.filter((d) => d.id !== id) });
+    const reg = this.registry();
+    const members = Object.values(reg.agents).filter((a) => a.departmentId === id);
+    for (const agent of members) {
+      delete agent.departmentId;
+      delete agent.isDirector;
+    }
+    if (members.length) this.writeJson(join(root, 'registry.json'), reg);
+    for (const agent of members) this.rewriteIdentity(agent);
+    this.appendLog({ kind: 'department-delete', id, unassigned: members.length });
+    this.commit(`hive: delete department ${id}`);
+    return { ok: true, unassigned: members.length };
+  }
+
+  /** Move an agent into a department (or out of any, with `null`), optionally as its director. */
+  setAgentDepartment(agentId: string, departmentId: string | null, isDirector = false):
+    { ok: boolean; error?: string } {
+    const root = this.root();
+    if (!root) return { ok: false, error: 'hive disabled (no harnessHome)' };
+    if (departmentId !== null && !this.departments().some((d) => d.id === departmentId)) {
+      return { ok: false, error: 'Department not found' };
+    }
+    const reg = this.registry();
+    const agent = reg.agents[agentId];
+    if (!agent) return { ok: false, error: 'Agent not found' };
+    const touched: RegistryAgent[] = [agent];
+    if (departmentId === null) {
+      delete agent.departmentId;
+      delete agent.isDirector;
+    } else {
+      agent.departmentId = departmentId;
+      agent.isDirector = isDirector;
+      if (isDirector) touched.push(...this.demoteOtherDirectors(reg, departmentId, agentId));
+    }
+    this.writeJson(join(root, 'registry.json'), reg);
+    for (const a of touched) this.rewriteIdentity(a);
+    this.appendLog({ kind: 'department-member', agentId, departmentId, isDirector });
+    this.commit(`hive: ${agentId} → ${departmentId ?? 'no department'}`);
+    return { ok: true };
+  }
+
+  private demoteOtherDirectors(reg: Registry, departmentId: string, keepId: string): RegistryAgent[] {
+    const demoted = Object.values(reg.agents)
+      .filter((a) => a.id !== keepId && a.departmentId === departmentId && a.isDirector);
+    for (const a of demoted) a.isDirector = false;
+    return demoted;
+  }
+
+  private departmentDirector(reg: Registry, departmentId: string): string | undefined {
+    return Object.values(reg.agents)
+      .find((a) => a.departmentId === departmentId && a.isDirector && !a.archived)?.id;
+  }
+
+  private departmentLine(meta: AgentMeta): string {
+    if (!meta.departmentId) return '';
+    const dept = this.departments().find((d) => d.id === meta.departmentId);
+    if (!dept) return '';
+    const head = `- Department: ${dept.name}${meta.isDirector ? ' (director)' : ''}`;
+    const mission = dept.mission ? `\n- Department mission: ${dept.mission}` : '';
+    const how = meta.isDirector
+      ? `\n- You lead this department: split its work among its members and report to the CEO. Mail for \`dept:${dept.id}\` reaches you.`
+      : `\n- Your department director receives mail at \`dept:${dept.id}\`.`;
+    return head + mission + how;
+  }
+
+  private rewriteIdentity(agent: AgentMeta): void {
+    try {
+      const dir = this.agentDir(agent.id);
+      if (existsSync(dir)) writeFileSync(join(dir, 'identity.md'), this.identityText(agent), 'utf8');
+    } catch { /* identity.md is refreshed again on the next spawn */ }
+  }
+
+  private refreshDepartmentIdentities(departmentId: string): void {
+    for (const agent of Object.values(this.registry().agents)) {
+      if (agent.departmentId === departmentId) this.rewriteIdentity(agent);
+    }
+  }
 
   registry(): Registry {
     const root = this.root();

@@ -56,6 +56,19 @@ export interface HiveAgentMeta {
   isGod?: boolean;
   /** Michael's prep assistant — send-only; enriches prompts and forwards them. */
   isAssistant?: boolean;
+  /** Department this agent belongs to (`HiveDepartment.id`). */
+  departmentId?: string;
+  /** Director of its department (one per department). */
+  isDirector?: boolean;
+}
+
+/** A department of the organization. Mirror of `Department` in src/main/hive.ts. */
+export interface HiveDepartment {
+  id: string;
+  name: string;
+  mission?: string;
+  color?: string;
+  createdAt: number;
 }
 
 export interface HiveMessage {
@@ -759,6 +772,25 @@ const api = {
    *  keep running; Michael is told to stop routing work to them. */
   hiveSetAgentHold: (id: string, hold: boolean): Promise<{ ok: boolean; onHold?: boolean; error?: string }> =>
     ipcRenderer.invoke('hive:setAgentHold', id, hold),
+  /** Departments of the organization, in creation order. */
+  hiveDepartments: (): Promise<HiveDepartment[]> => ipcRenderer.invoke('hive:departments'),
+  /** Create (no id) or update (id) a department. */
+  hiveSaveDepartment: (input: { id?: string; name?: string; mission?: string; color?: string }):
+    Promise<{ ok: boolean; department?: HiveDepartment; error?: string }> =>
+    ipcRenderer.invoke('hive:saveDepartment', input),
+  /** Delete a department; its agents stay, without a department. */
+  hiveDeleteDepartment: (id: string): Promise<{ ok: boolean; unassigned?: number; error?: string }> =>
+    ipcRenderer.invoke('hive:deleteDepartment', id),
+  /** Move an agent into a department (null = none), optionally as its director. */
+  hiveSetAgentDepartment: (agentId: string, departmentId: string | null, isDirector?: boolean):
+    Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('hive:setAgentDepartment', agentId, departmentId, isDirector === true),
+  /** Departments or memberships changed; payload is the full department list. */
+  onHiveDepartments: (cb: (departments: HiveDepartment[]) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: HiveDepartment[]) => cb(payload);
+    ipcRenderer.on('hive:departments', listener);
+    return () => ipcRenderer.removeListener('hive:departments', listener);
+  },
   hiveBoard: (): Promise<string> => ipcRenderer.invoke('hive:board'),
   hiveTasks: (): Promise<unknown> => ipcRenderer.invoke('hive:tasks'),
   hiveLog: (n?: number): Promise<unknown[]> => ipcRenderer.invoke('hive:log', n ?? 200),

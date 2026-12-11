@@ -1,0 +1,82 @@
+/**
+ * Self-hosted model for every agent (web mode).
+ *
+ * The server reads one OpenAI-compatible endpoint from its environment:
+ *
+ *   LOCAL_LLM_BASE_URL       e.g. http://10.77.72.233:3000/api (Open WebUI) or http://host:8000/v1
+ *   LOCAL_LLM_MODEL          model id served there (default "local")
+ *   LOCAL_LLM_API_KEY_FILE   file holding the key (preferred), or
+ *   LOCAL_LLM_API_KEY        the key itself
+ *
+ * OpenCode agents are pointed at it through OPENCODE_CONFIG_CONTENT. The key is
+ * never written into that string: the config references `{env:LOCAL_LLM_API_KEY}`
+ * and only the agent's own process env carries the value. The key also never
+ * enters HarnessConfig, which the renderer can read.
+ */
+
+export interface LocalLlm {
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+}
+
+type Env = Record<string, string | undefined>;
+
+export function localLlmFromEnv(env: Env, readFile: (path: string) => string): LocalLlm | null {
+  const baseUrl = (env.LOCAL_LLM_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  if (!baseUrl) return null;
+  const model = (env.LOCAL_LLM_MODEL ?? '').trim() || 'local';
+  let apiKey: string | undefined;
+  const keyFile = (env.LOCAL_LLM_API_KEY_FILE ?? '').trim();
+  if (keyFile) {
+    try { apiKey = readFile(keyFile).trim() || undefined; } catch { apiKey = undefined; }
+  }
+  if (!apiKey) apiKey = (env.LOCAL_LLM_API_KEY ?? '').trim() || undefined;
+  return apiKey ? { baseUrl, model, apiKey } : { baseUrl, model };
+}
+
+const MODEL_FLAG = /(?:^|\s)(?:--model|-m)(?:\s+|=)(\S+)/;
+
+function isOpencode(command: string): boolean {
+  const bin = command.trim().split(/\s+/)[0] ?? '';
+  return bin === 'opencode' || bin.endsWith('/opencode');
+}
+
+/** `opencode` without a model runs the local one; an explicit model is kept. */
+export function withLocalModel(command: string, model: string): string {
+  if (!isOpencode(command) || MODEL_FLAG.test(command)) return command;
+  return `${command.trim()} --model local/${model}`;
+}
+
+/** Env for one OpenCode agent: provider config, the key, and a config home that
+ *  keeps the host user's own ~/.config/opencode (agents, plugins) out of it. */
+export function opencodeLocalEnv(
+  llm: LocalLlm,
+  opts: { command: string; autoMode: boolean; configHome: string }
+): Record<string, string> {
+  const models: Record<string, { name: string }> = { [llm.model]: { name: llm.model } };
+  const picked = MODEL_FLAG.exec(opts.command)?.[1];
+  if (picked?.startsWith('local/')) {
+    const id = picked.slice('local/'.length);
+    if (id) models[id] = { name: id };
+  }
+  const options: Record<string, string> = { baseURL: llm.baseUrl };
+  if (llm.apiKey) options.apiKey = '{env:LOCAL_LLM_API_KEY}';
+  const config: Record<string, unknown> = {
+    autoupdate: false,
+    provider: {
+      local: { npm: '@ai-sdk/openai-compatible', name: 'Local (self-hosted)', options, models }
+    }
+  };
+  if (opts.autoMode) config.permission = { edit: 'allow', bash: 'allow', webfetch: 'allow' };
+  const env: Record<string, string> = {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+    XDG_CONFIG_HOME: opts.configHome
+  };
+  if (llm.apiKey) env.LOCAL_LLM_API_KEY = llm.apiKey;
+  return env;
+}
+
+export function isOpencodeCommand(command: string): boolean {
+  return isOpencode(command);
+}

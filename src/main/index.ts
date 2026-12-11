@@ -3451,6 +3451,25 @@ ipcMain.handle('roster:write', (_evt, snap: unknown) => roster.write(snap));
 
 // ─── IPC: hive (multi-agent coordination) ───────────────────────────────────
 ipcMain.handle('hive:registry', () => hive.registry());
+ipcMain.handle('hive:departments', () => hive.departments());
+const departmentsChanged = <T extends { ok: boolean }>(res: T): T => {
+  if (res.ok) liveWebContents()?.send('hive:departments', hive.departments());
+  return res;
+};
+ipcMain.handle('hive:saveDepartment', (_evt, input: unknown) => {
+  if (!input || typeof input !== 'object') return { ok: false, error: 'Invalid department' };
+  const i = input as Record<string, unknown>;
+  const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+  return departmentsChanged(hive.saveDepartment({ id: str(i.id), name: str(i.name), mission: str(i.mission), color: str(i.color) }));
+});
+ipcMain.handle('hive:deleteDepartment', (_evt, id: unknown) =>
+  typeof id === 'string' ? departmentsChanged(hive.deleteDepartment(id)) : { ok: false, error: 'Invalid department' });
+ipcMain.handle('hive:setAgentDepartment', (_evt, agentId: unknown, departmentId: unknown, isDirector: unknown) => {
+  if (typeof agentId !== 'string' || (departmentId !== null && typeof departmentId !== 'string')) {
+    return { ok: false, error: 'Invalid department request' };
+  }
+  return departmentsChanged(hive.setAgentDepartment(agentId, departmentId, isDirector === true));
+});
 ipcMain.handle('hive:renameAgent', (_evt, id: unknown, name: unknown) => {
   if (typeof id !== 'string' || typeof name !== 'string') {
     return { ok: false, error: 'Invalid rename request' };
