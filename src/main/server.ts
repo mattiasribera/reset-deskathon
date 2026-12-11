@@ -438,7 +438,12 @@ function buildHandlers(): Map<string, Handler> {
     }
     const local = localLlmSpawn(full.command as string);
     if (local) {
-      full.command = local.command;
+      // localLlmSpawn appends '--model local/<m>' to the command line. The PTY
+      // resolves `command` as ONE executable name (a '/' makes it a path), so
+      // the flag must travel as args, ahead of the hive's own args (--prompt).
+      const [bin, ...extra] = local.command.split(/\s+/);
+      full.command = bin;
+      full.args = [...extra, ...((full.args as string[] | undefined) ?? [])];
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
     }
     const res = core.pty.spawn(full as never, null);
