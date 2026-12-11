@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, identityEngine
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, enterCompanyMemory, identityEngine
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -615,4 +615,61 @@ test('BE-009 the "Mis instrucciones" pointer stays the first line for every comp
   assert.match(read(), /dato A/);
   assert.equal((read().match(/Mis instrucciones/g) || []).length, 1);
   assert.doesNotMatch(read('memorias/emp_a.md'), /Mis instrucciones/);
+});
+
+// Independent review of PR #52: three blockers.
+test('BE-009 review: any memory from before the swap is kept aside, whatever its format', (t) => {
+  const { dir, read, fsx, p } = agentFolder(t);
+  const aside = () => fsx.readFileSync(p.join(dir, 'memorias', '_sin-empresa.md'), 'utf8');
+  fsx.writeFileSync(p.join(dir, 'memory.md'), 'Mis instrucciones: x.md. Léelas.\n\n## MISION=/m/trb_x\nEl cliente Uno paga Bs 300.\n');
+  activateCompanyMemory(dir, 'emp_b');
+  assert.match(aside(), /cliente Uno paga Bs 300/);
+  assert.doesNotMatch(read(), /cliente Uno/);
+  fsx.writeFileSync(p.join(dir, 'memory.md'), '### Notas\nSolo prosa del cliente Dos.\n* item\n1. otro\n');
+  activateCompanyMemory(dir, 'emp_c');
+  assert.match(aside(), /cliente Dos/);
+  assert.match(aside(), /cliente Uno/, 'earlier set-aside text is kept');
+});
+
+test('BE-009 review: the empty template is not set aside', (t) => {
+  const { dir, fsx, p } = agentFolder(t);
+  fsx.writeFileSync(p.join(dir, 'memory.md'), '# Memory — Investigador (investigador-mercado)\n\n_Append durable facts, decisions, and context below._\n');
+  activateCompanyMemory(dir, 'emp_b');
+  assert.equal(fsx.existsSync(p.join(dir, 'memorias', '_sin-empresa.md')), false);
+});
+
+test('BE-009 review: an identity that never sleeps (GOD) switches company on a new mission', (t) => {
+  const { dir, mission, read, append } = agentFolder(t);
+  enterCompanyMemory(dir, mission('trb_aaaaaaaaaa', 'emp_a'));
+  append('- decisión para A: precio 189\n');
+  enterCompanyMemory(dir, mission('trb_bbbbbbbbbb', 'emp_b'));
+  assert.doesNotMatch(read(), /decisión para A/);
+  append('- decisión para B\n');
+  enterCompanyMemory(dir, mission('trb_cccccccccc', 'emp_a'));
+  assert.match(read(), /decisión para A/);
+  assert.doesNotMatch(read(), /decisión para B/);
+});
+
+test('BE-009 review: a mission without a readable company fails closed', (t) => {
+  const { dir, read, append, fsx, p } = agentFolder(t);
+  activateCompanyMemory(dir, 'emp_a');
+  append('- dato de A\n');
+  const sinPedido = p.join(p.dirname(dir), 'misiones', 'trb_dddddddddd');
+  fsx.mkdirSync(sinPedido, { recursive: true });
+  enterCompanyMemory(dir, sinPedido);
+  assert.doesNotMatch(read(), /dato de A/, 'the previous company memory is not left loaded');
+  assert.match(fsx.readFileSync(p.join(dir, 'memorias', 'emp_a.md'), 'utf8'), /dato de A/, 'and it was saved first');
+  enterCompanyMemory(dir, null);
+  assert.doesNotMatch(read(), /dato de A/);
+});
+
+test('BE-009 review: a forged tag cannot overwrite the set-aside file', (t) => {
+  const { dir, fsx, p } = agentFolder(t);
+  fsx.mkdirSync(p.join(dir, 'memorias'));
+  fsx.writeFileSync(p.join(dir, 'memorias', '_sin-empresa.md'), '- guardado antes\n');
+  fsx.writeFileSync(p.join(dir, 'memory.md'), '<!-- empresa: _sin-empresa -->\n- falso\n');
+  activateCompanyMemory(dir, 'emp_b');
+  const aside = fsx.readFileSync(p.join(dir, 'memorias', '_sin-empresa.md'), 'utf8');
+  assert.match(aside, /guardado antes/);
+  assert.match(aside, /falso/);
 });

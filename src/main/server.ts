@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, activateCompanyMemory, companyOfMission, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -276,6 +276,9 @@ async function startJobGate(
       const godId = core.hive.registry().godId ?? 'god';
       const godDir = agentDirOf(core, godId);
       if (!godDir || !existsSync(join(godDir, 'inbox'))) throw new Error('GOD is not registered in the hive');
+      // BE-009: GOD never sleeps, so it changes company here, between missions.
+      // A failure stops the mission instead of mixing two companies' memory.
+      enterCompanyMemory(godDir, ruta);
       core.hive.send({
         to: 'god',
         act: 'request',
@@ -297,8 +300,19 @@ async function startJobGate(
 
 /** (Re)start a registered identity's terminal on its provider's default command.
  *  Only the ProcessManager calls this, while the identity holds a slot. */
+/** BE-009: identities whose company memory could not be isolated when they took
+ *  their slot. They must not start: they would see another company's memory. */
+const memoryNotIsolated = new Map<string, string>();
+
+function memoryRefusal(id: string): string | null {
+  const why = memoryNotIsolated.get(id);
+  return why === undefined ? null : `${id} was not started: its company memory could not be isolated (${why})`;
+}
+
 async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: string): Promise<{ ok: boolean; error?: string }> {
   if (!core.ptyAvailable || !core.pty) return { ok: false, error: 'node-pty unavailable' };
+  const refused = memoryRefusal(id);
+  if (refused) { console.error(`[slots] ${refused}`); return { ok: false, error: refused }; }
   const agent = core.hive.registry().agents[id];
   if (!agent) return { ok: false, error: `unknown identity ${id}` };
   let provider: AgentProvider;
@@ -422,7 +436,16 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
           if (dir) missionOf.set(change.identity, dir);
           // BE-009: the identity sees only this company's memory (before launch).
           const agentDir = agentDirOf(core, change.identity);
-          if (agentDir) activateCompanyMemory(agentDir, companyOfMission(dir));
+          if (agentDir) {
+            try {
+              enterCompanyMemory(agentDir, dir);
+              memoryNotIsolated.delete(change.identity);
+            } catch (e) {
+              // BE-009: emit swallows errors, so the launch paths check this
+              // and refuse instead of starting with another company's memory.
+              memoryNotIsolated.set(change.identity, e instanceof Error ? e.message : String(e));
+            }
+          }
         }
         if (change.kind === 'released') {
           const agentDir = agentDirOf(core, change.identity);
@@ -520,7 +543,11 @@ function takeSlotOrQueue(core: CoreServices, id: string, role: ReturnType<typeof
     throw httpErr('ERR-W05', `${id} is already running in ${live}`, 409);
   }
   if (rt.pm.slotOf(id) !== null) return false; // its process just ended; the tick frees the slot
-  if (rt.pm.acquireSlot(id, role) !== null) return true;
+  if (rt.pm.acquireSlot(id, role) !== null) {
+    const refused = memoryRefusal(id);
+    if (refused) { rt.pm.releaseSlot(id); throw httpErr('ERR-W05', refused, 500); }
+    return true;
+  }
   rt.pm.request(id, role);
   const st = rt.pm.state();
   throw httpErr('ERR-W05', `No free agent slot (${st.used}/${st.max} in use); ${id} is queued and starts when one frees up`, 503);
@@ -751,6 +778,8 @@ function buildHandlers(): Map<string, Handler> {
           return { ok: true, queued: true, ptyId, agentId: id, seedPrompt: null, slots: { used: st.used, max: st.max } };
         }
         tookSlot = true;
+        const refused = memoryRefusal(id);
+        if (refused) { rt.pm.releaseSlot(id); throw httpErr('ERR-W05', refused, 500); }
       }
     }
     const res = core.pty.spawn(

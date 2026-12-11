@@ -31,7 +31,8 @@ Cada identidad del contrato tiene una memoria por empresa (BE-009, D32), para qu
 - **Al activarse para una misión**, el Process Manager guarda `memory.md` en `agents/<id>/memorias/<empresa_id>.md` (la empresa anterior) y le pone la memoria de la empresa de esa misión. Arriba quedan la línea `Mis instrucciones:` y las lecciones sin datos de clientes de `agents/<id>/lecciones.md`.
 - **Al dormir**, `memory.md` se guarda en la memoria de su empresa.
 - Una memoria de antes de este cambio va a `memorias/_sin-empresa.md` y no se le muestra a ninguna empresa. Un correo sin misión no toca la memoria.
-- GOD nunca duerme, así que su memoria cambia de empresa solo cuando se lanza.
+- GOD nunca duerme: su memoria cambia de empresa cuando la puerta le entrega una misión nueva, antes del correo. Si el cambio falla, la misión no se crea.
+- Si la misión no tiene una empresa legible, o el cambio falla, el agente arranca con la memoria vacía (falla cerrado). Antes de eso, la memoria anterior se guarda en su empresa o en `_sin-empresa.md`.
 - Con más de una misión activa (`RESET_MISIONES_ACTIVAS` > 1) dos empresas podrían compartir una identidad a la vez; eso necesita una carpeta por empresa (después de la hackathon).
 
 ## Rutas públicas y administración
