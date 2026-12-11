@@ -133,3 +133,40 @@ test('an irreparable poison file does not block a valid file in the same pass', 
   assert.equal(fs.existsSync(path.join(outbox, '.sent', 'b-good.json')), true);
   assert.equal(eventsFor(hive, 'a-poison.json')[0].reason, 'malformed-json');
 });
+
+// D20 (wiki/mejoras): a discarded mail used to vanish silently. The sender
+// thought it was sent and the mission stalled until the time limit.
+test('D20: the sender of an unreadable mail gets a system notice with the error', async (t) => {
+  const { hive, outbox } = await floor(t);
+  const filename = 'windows-path.json';
+  // A raw Windows path: "\U" is not a valid JSON escape, so the file cannot be read.
+  writeOutbox(outbox, filename, '{"to":"god","act":"done","subject":"informe","body":"ver C:\\Users\\god\\informe.md","requires_reply":false}');
+
+  assert.equal(hive.routeOnce(), 0, 'the bad mail itself is still not routed');
+  assert.equal(hive.inbox('god-1').length, 0);
+  assert.equal(fs.existsSync(path.join(outbox, '.sent', `bad-${filename}`)), true, 'still quarantined as evidence');
+  const notices = hive.inbox('worker-1');
+  assert.equal(notices.length, 1, 'the sender is told');
+  const n = notices[0];
+  assert.equal(n.from, 'system');
+  assert.equal(n.to, 'worker-1');
+  assert.equal(n.act, 'refuse');
+  assert.match(n.subject, /windows-path\.json/);
+  assert.match(n.body, /NO se entregó/);
+  assert.match(n.body, /JSON/);
+  assert.match(n.body, /\\\\/, 'tells how to write a backslash');
+  assert.match(n.body, /ver C:\\Users/, 'quotes the start of what was discarded');
+  const drop = eventsFor(hive, filename).find((e) => e.kind === 'drop');
+  assert.equal(drop.reason, 'malformed-json');
+  assert.equal(drop.notified, true);
+});
+
+test('D20: a notice is sent once per bad mail, and a valid mail still routes', async (t) => {
+  const { hive, outbox } = await floor(t);
+  writeOutbox(outbox, 'a-bad.json', '{"to":"god",');
+  writeOutbox(outbox, 'b-ok.json', JSON.stringify({ to: 'god', act: 'inform', subject: 's', body: 'ok', requires_reply: false }));
+  assert.equal(hive.routeOnce(), 1);
+  assert.equal(hive.routeOnce(), 0, 'nothing left to process');
+  assert.equal(hive.inbox('worker-1').length, 1, 'exactly one notice');
+  assert.equal(hive.inbox('god-1').length, 1);
+});
