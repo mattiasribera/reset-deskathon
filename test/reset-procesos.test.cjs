@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -416,4 +416,44 @@ test('identityCwd: the 9 contract identities run in RESET_AGENTES_CWD; other age
   assert.equal(identityCwd('mi-agente', '/elsewhere', env), '/elsewhere');
   assert.equal(identityCwd('god', '/home/u', {}), '/home/u', 'unset: no change');
   assert.equal(identityCwd('god', '/home/u', { RESET_AGENTES_CWD: 'relativo' }), '/home/u', 'relative paths are ignored');
+});
+
+// D19 (wiki/mejoras): the 9 identities ran with write access to the repo they
+// run in; a jefe rewrote mision.mjs. RESET_AGENTES_SOLO_LECTURA makes the listed
+// folders read-only for them at the OS level (bubblewrap), whatever tool they use.
+test('D19 sandboxSpawn: unset means no change, for every agent', () => {
+  const r = sandboxSpawn('god', 'opencode', ['--model', 'local/m'], '/srv/repo', {});
+  assert.deepEqual(r, { command: 'opencode', args: ['--model', 'local/m'] });
+});
+
+test('D19 sandboxSpawn: a contract identity runs under bwrap with the listed folders read-only', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos:/srv/otro/' };
+  const exists = (p) => p === '/usr/bin/bwrap';
+  const r = sandboxSpawn('jefe-mercado', 'opencode --pure', ['--model', 'local/m'], '/home/u/Proyectos/repo', env, exists);
+  assert.equal(r.command, '/usr/bin/bwrap');
+  assert.deepEqual(r.args, [
+    '--dev-bind', '/', '/',
+    '--ro-bind', '/home/u/Proyectos', '/home/u/Proyectos',
+    '--ro-bind', '/srv/otro', '/srv/otro',
+    '--die-with-parent', '--chdir', '/home/u/Proyectos/repo',
+    '--', 'opencode', '--pure', '--model', 'local/m'
+  ]);
+});
+
+test('D19 sandboxSpawn: other agents are never wrapped', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos' };
+  const r = sandboxSpawn('mi-agente', 'claude', [], '/x', env, () => true);
+  assert.deepEqual(r, { command: 'claude', args: [] });
+});
+
+test('D19 sandboxSpawn: fails closed on a bad setting or a missing bwrap', () => {
+  const ok = () => true;
+  for (const v of ['relativo/ruta', '/', '/a:/']) {
+    assert.throws(() => sandboxSpawn('god', 'opencode', [], '/x', { RESET_AGENTES_SOLO_LECTURA: v }, ok), /RESET_AGENTES_SOLO_LECTURA/);
+  }
+  assert.throws(
+    () => sandboxSpawn('god', 'opencode', [], '/x', { RESET_AGENTES_SOLO_LECTURA: '/a' }, () => false),
+    /bwrap/, 'no bwrap: refuse to start the agent instead of running it unprotected'
+  );
+  assert.throws(() => sandboxSpawn('god', 'opencode', [], '/x', { RESET_AGENTES_SOLO_LECTURA: '/a', RESET_BWRAP: '/no/existe' }, (p) => p === '/usr/bin/bwrap'), /bwrap/);
 });
