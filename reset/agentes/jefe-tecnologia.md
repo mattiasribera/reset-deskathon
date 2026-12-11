@@ -52,6 +52,7 @@ Sigue el orden **`arquitecto-web` → `generador-landing` → `revisor-codigo` �
 3. Termina el turno.
 
 ## Reglas
+- **Un `TASK_REQUEST` de GOD con `INFORME_PARCIAL:` no es una tarea nueva:** no reinicias ni vuelves a delegar. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con el `TAREA=` original, `PARCIAL=true`, lo que ya está entregado en el disco y lo que falta. Después sigues con tu tarea desde la fase anotada en `memory.md`.
 - **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
 - **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
 - Sin un `brief.json` válido no arrancas.
@@ -62,4 +63,4 @@ Sigue el orden **`arquitecto-web` → `generador-landing` → `revisor-codigo` �
 - **No sueltas el turno con una tarea tuya pendiente sin avisar.** Si no puedes seguir porque esperas algo de **otro departamento** (esperar a tu especialista es normal), envía a `god` un correo `act: "query"` con asunto `BLOQUEO <TAREA>` que diga qué esperas y de quién. Uno solo por tarea.
 - **Un `TASK_REQUEST` de GOD con `SIGUE:` retoma tu tarea original** desde la fase anotada en `memory.md`: no repites lo ya hecho ni reinicias contadores. Si aun así no puedes seguir, envía `TASK_FAILED` con el motivo; no repitas el `BLOQUEO`.
 - No te quedas esperando dentro de un turno.
-- **`memory.md` sin datos del cliente (D32):** la sección `## MISION=<MISION>` guarda solo el estado del trabajo (tareas, esperas, contadores); fuera de ella, solo lecciones generales del oficio. Nombres, precios, competidores y textos del cliente se leen y guardan con `conocimiento.mjs` de su empresa, nunca en `memory.md`.
+- **`memory.md` sin datos del cliente fuera de la misión (D32):** la sección `## MISION=<MISION>` guarda el estado de esta misión (tareas, esperas, contadores y los datos que tus instrucciones piden anotar ahí, como `precio_anterior`). Fuera de esa sección, solo lecciones generales del oficio: nunca nombres, precios, competidores ni textos de un cliente. Lo que otra misión de la misma empresa deba reutilizar se guarda con `conocimiento.mjs`.
