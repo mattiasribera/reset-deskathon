@@ -186,3 +186,32 @@ test('departments over WS: create, assign, push hive:departments, delete', async
   assert.deepEqual(pushes.map((p) => p.length), [1, 0], 'one push per successful change, with the full list');
   ws.close();
 });
+
+test('hive.register: registers without a terminal, pins memory.md once, unarchives', async () => {
+  const ws = wsConnect(`?token=${TOKEN}`);
+  await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });
+  const { readFileSync } = require('node:fs');
+  const line = 'Mis instrucciones: reset/agentes/jefe-finanzas.md. Léelas antes de cada turno.';
+  const agent = { id: 'jefe-finanzas', name: 'Jefe de Finanzas', cwd: harnessHome, provider: 'opencode', role: 'Jefe de Finanzas.' };
+
+  const first = await wsInvoke(ws, 'hive.register', { agent, memoryFirstLine: line });
+  assert.equal(first.ok, true, JSON.stringify(first.error));
+  assert.equal(first.data.id, 'jefe-finanzas');
+  assert.equal(first.data.provider, 'opencode');
+  const ptys = await wsInvoke(ws, 'pty.list');
+  assert.equal(ptys.data.some((p) => String(p.id ?? p).includes('jefe-finanzas')), false, 'no terminal was opened');
+
+  const mem = join(harnessHome, 'hive', 'agents', 'jefe-finanzas', 'memory.md');
+  assert.ok(readFileSync(mem, 'utf8').startsWith(line + '\n'));
+  await wsInvoke(ws, 'hive.setArchived', { id: 'jefe-finanzas', archived: true });
+  await wsInvoke(ws, 'hive.register', { agent, memoryFirstLine: line });
+  assert.equal(readFileSync(mem, 'utf8').split(line).length - 1, 1, 'the line is pinned only once');
+  const reg = await wsInvoke(ws, 'hive.registry');
+  assert.notEqual(reg.data.agents['jefe-finanzas'].archived, true, 'register brings an archived agent back');
+
+  const bad = await wsInvoke(ws, 'hive.register', { agent: { ...agent, id: '../x' } });
+  assert.equal(bad.ok, false);
+  const noDir = await wsInvoke(ws, 'hive.register', { agent: { ...agent, cwd: join(harnessHome, 'no-such-dir') } });
+  assert.equal(noDir.ok, false);
+  ws.close();
+});
