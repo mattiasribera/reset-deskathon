@@ -70,7 +70,7 @@ The web server also serves the consumer side of Reset Enterprise, without `WEB_T
 
 | Route | What it is |
 |---|---|
-| `POST /api/trabajos` | Request a campaign. Returns `201 {id, empresa_id}` and mails GOD. |
+| `POST /api/trabajos` | Request a campaign. Returns `201 {id, empresa_id}` and mails GOD. With `LOCAL_LLM_BASE_URL` set, it first asks the model (`GET <base>/models`, 4 s): if the model does not answer or is not listed, `503 MODELO_NO_DISPONIBLE` and no mission is created. |
 | `GET /api/trabajos/{id}` and `/eventos` | Job state and progress (SSE or `?desde=N&formato=json`). |
 | `GET /resultados/{id}/` | The finished package, including the landing page. |
 | `GET /app/` | The consumer web (`reset/web/`). |
@@ -81,6 +81,7 @@ Everything else (`/`, `/cth/v1`, `pty.*`) still needs the token.
 |---|---|---|
 | `RESET_MISIONES` | `$HARNESS_HOME/misiones` | Where missions are created. |
 | `RESET_TIEMPO_MAX_MIN` | `30` | Minutes a mission may run before the gate closes it with `TIEMPO_AGOTADO`. A whole number from 5 to 180; anything else stops the server at start. |
+| `RESET_MISIONES_ACTIVAS` | `2` | Missions that may run at once (1 to 4); one more gets `429 DEMASIADOS_TRABAJOS`. Anything else stops the server at start. The 9 identities are shared by every mission, so the demo uses 1. |
 | `RESET_HOST_PUBLICO` | unset | Public hostname, e.g. `reset.stupdsscz.com`. Requests for it get only the routes above: `/` redirects to `/app/` and anything else is 404, so the admin console never answers there. |
 
 ### Load the organization into the hive

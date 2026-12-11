@@ -45,6 +45,10 @@ export interface OpcionesTrabajos {
    *  console never answers on that host even if the tunnel is misconfigured. */
   hostPublico?: string;
   maxActivos?: number;
+  /** Asked before a valid request becomes a mission. false or a throw means the
+   *  model the agents run on is down: 503 MODELO_NO_DISPONIBLE, no mission, no
+   *  mail. Omitted: not checked. */
+  modeloDisponible?: () => Promise<boolean>;
   maxPorHora?: number;
   tiempoMaxMs?: number;
   latidoMs?: number;
@@ -258,6 +262,19 @@ export function leerTiempoMaxMs(env: NodeJS.ProcessEnv = process.env): number {
   return min * 60 * 1000;
 }
 
+/** How many missions may run at once, from RESET_MISIONES_ACTIVAS (1 to 4).
+ *  Unset means the contract's 2; any other value stops the server at start. */
+export function leerMaxActivos(env: NodeJS.ProcessEnv = process.env): number {
+  const crudo = env.RESET_MISIONES_ACTIVAS;
+  if (crudo === undefined) return 2;
+  const texto = crudo.trim();
+  const n = /^\d+$/.test(texto) ? Number(texto) : NaN;
+  if (!Number.isInteger(n) || n < 1 || n > 4) {
+    throw new Error(`RESET_MISIONES_ACTIVAS must be a whole number from 1 to 4 (got ${JSON.stringify(crudo)})`);
+  }
+  return n;
+}
+
 export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessage, res: ServerResponse) => boolean {
   const ahora = o.ahora ?? (() => Date.now());
   const maxActivos = o.maxActivos ?? 2;
@@ -374,8 +391,16 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     if (recientes.length >= maxPorHora) {
       throw new ErrorHttp(429, 'LIMITE_POR_HORA', `Máximo ${maxPorHora} pedidos por hora; prueba más tarde`);
     }
+    if (o.modeloDisponible) {
+      // Checked before the active count: from here to mkdir nothing awaits, so
+      // two requests cannot both pass the limit.
+      const disponible = await o.modeloDisponible().catch(() => false);
+      if (!disponible) {
+        throw new ErrorHttp(503, 'MODELO_NO_DISPONIBLE', 'El modelo de los agentes no responde; prueba en unos minutos');
+      }
+    }
     if (activos() >= maxActivos) {
-      throw new ErrorHttp(429, 'DEMASIADOS_TRABAJOS', `Ya hay ${maxActivos} campañas en preparación; prueba en unos minutos`);
+      throw new ErrorHttp(429, 'DEMASIADOS_TRABAJOS', `${maxActivos === 1 ? 'Ya hay una campaña' : `Ya hay ${maxActivos} campañas`} en preparación; prueba en unos minutos`);
     }
 
     mkdirSync(o.raizMisiones, { recursive: true });
