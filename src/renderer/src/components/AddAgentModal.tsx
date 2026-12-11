@@ -193,9 +193,12 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   };
 
   // Default provider follows whatever the global default command is (claude
-  // unless the user reconfigured it); the model only carries over for Claude.
+  // unless the user reconfigured it, or the server runs a self-hosted model).
+  // Claude starts on defaultModel; other engines on their configured default.
   const initialProvider = inferAgentProvider(config.defaultCommand);
-  const initialModel = isClaudeProvider(initialProvider) ? config.defaultModel : undefined;
+  const initialModel = isClaudeProvider(initialProvider)
+    ? config.defaultModel
+    : config.providerDefaultModels?.[initialProvider];
 
   const [name, setName] = useState(pendingHire?.name ?? 'Jim');
   const [character, setCharacter] = useState<OfficeCharacterName>(knownCharacter(pendingHire?.character));

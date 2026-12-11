@@ -1,7 +1,7 @@
 import './electronStub';
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
@@ -19,6 +19,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
+import { isOpencodeCommand, localLlmFromEnv, opencodeLocalEnv, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -97,6 +98,18 @@ const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf
 
 /** Tabla de despacho: cada método WEB_V1_INVOKE → llamada directa al core. */
 function buildHandlers(): Map<string, Handler> {
+  /** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
+   *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
+   *  no restart; it only ever travels in the agent's own env. */
+  const localLlmSpawn = (command: string): { command: string; env: Record<string, string> } | null => {
+    const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
+    if (!llm || !isOpencodeCommand(command)) return null;
+    const cfg = readConfig();
+    const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
+    try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
+    const withModel = withLocalModel(command, llm.model);
+    return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome }) };
+  };
   const h = new Map<string, Handler>();
   // ── PTY ──
   h.set('pty.spawn', async (p, core, broadcast) => {
@@ -137,6 +150,11 @@ function buildHandlers(): Map<string, Handler> {
       full.args = [...((full.args as string[] | undefined) ?? []), ...inj.args];
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...inj.env };
       seedPrompt = inj.seedPrompt ?? null;
+    }
+    const local = localLlmSpawn(full.command as string);
+    if (local) {
+      full.command = local.command;
+      full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
     }
     const res = core.pty.spawn(full as never, null);
     if (meta && typeof meta === 'object') {
@@ -224,7 +242,9 @@ function buildHandlers(): Map<string, Handler> {
     const ptyId = `pty-${id}`;
     const provider = normalizeAgentProvider(a.provider) ?? 'claude';
     const preset = providerPreset(provider);
-    const cmdLine = typeof a.command === 'string' && a.command.trim() ? a.command.trim() : preset.defaultCommand;
+    const requested = typeof a.command === 'string' && a.command.trim() ? a.command.trim() : preset.defaultCommand;
+    const local = localLlmSpawn(requested);
+    const cmdLine = local?.command ?? requested;
     const [bin, ...extraArgs] = cmdLine.split(/\s+/);
     if (!core.pty.isCommandAvailable(bin)) {
       throw httpErr('ERR-W07', `engine CLI not installed: ${bin}`, 503);
@@ -235,7 +255,7 @@ function buildHandlers(): Map<string, Handler> {
       { semanticMemory: core.memory.active(), theme: 'dark' }
     );
     const res = core.pty.spawn(
-      { id: ptyId, cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env }, cols: 100, rows: 30 } as never,
+      { id: ptyId, cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
       null
     );
     if (!res.ok) throw httpErr('ERR-W05', res.error ?? 'spawn failed', 500);
