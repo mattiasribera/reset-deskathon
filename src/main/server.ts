@@ -41,7 +41,7 @@ import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
-import { crearManejadorTrabajos, pideHostPublico } from './reset/trabajos';
+import { crearManejadorTrabajos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
 import { ProcessManager, identityCwd, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
@@ -220,9 +220,11 @@ async function startJobGate(
   const { validarPedido } = (await importEsm(pathToFileURL(contract).href)) as {
     validarPedido: (p: unknown) => { ok: boolean; errores: { campo: string; mensaje: string }[] };
   };
-  console.log(`[trabajos] job gate on: missions in ${missionsRoot()}`);
+  const tiempoMaxMs = leerTiempoMaxMs();
+  console.log(`[trabajos] job gate on: missions in ${missionsRoot()} (limit ${tiempoMaxMs / 60_000} min)`);
   return crearManejadorTrabajos({
     raizMisiones: missionsRoot(),
+    tiempoMaxMs,
     hostPublico: process.env.RESET_HOST_PUBLICO,
     raizWeb: join(repoRoot, 'reset', 'web'),
     raizRecursosDemo: join(repoRoot, 'reset', 'recursos-demo'),

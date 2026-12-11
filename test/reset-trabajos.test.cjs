@@ -11,7 +11,7 @@ const http = require('node:http');
 const loadTs = require('./load-ts.cjs');
 
 const REPO = path.resolve(__dirname, '..');
-const { crearManejadorTrabajos } = loadTs(path.join(REPO, 'src/main/reset/trabajos.ts'));
+const { crearManejadorTrabajos, leerTiempoMaxMs } = loadTs(path.join(REPO, 'src/main/reset/trabajos.ts'));
 
 const PEDIDO = {
   pedido: 'Prepara una campaña comercial para mi negocio',
@@ -207,6 +207,25 @@ test('a los 30 minutos sin resultado: error TIEMPO_AGOTADO y resultado.json escr
   const res = JSON.parse(fs.readFileSync(path.join(env.raizMisiones, id, 'resultado.json'), 'utf8'));
   assert.equal(res.estado, 'error');
   assert.equal(esquemas.validarResultado(res).ok, true, 'the timeout result follows the contract');
+});
+
+test('RESET_TIEMPO_MAX_MIN fija el límite de una misión; sin ella o inválida, 30 minutos', () => {
+  assert.equal(leerTiempoMaxMs({}), 30 * 60 * 1000);
+  assert.equal(leerTiempoMaxMs({ RESET_TIEMPO_MAX_MIN: '45' }), 45 * 60 * 1000);
+  assert.equal(leerTiempoMaxMs({ RESET_TIEMPO_MAX_MIN: ' 60 ' }), 60 * 60 * 1000);
+  for (const malo of ['0', '-5', '4', '181', '12.5', 'abc', '']) {
+    assert.throws(() => leerTiempoMaxMs({ RESET_TIEMPO_MAX_MIN: malo }), /RESET_TIEMPO_MAX_MIN/, `rechaza ${JSON.stringify(malo)}`);
+  }
+});
+
+test('con un límite de 45 minutos, a los 31 la misión sigue y a los 45 se agota', async (t) => {
+  const env = await entorno(t, { tiempoMaxMs: 45 * 60 * 1000 });
+  const id = await crear(env);
+  env.reloj.t += 31 * 60 * 1000;
+  assert.notEqual((await (await fetch(`${env.base}/api/trabajos/${id}`)).json()).estado, 'error');
+  env.reloj.t += 14 * 60 * 1000 + 1;
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}`)).json();
+  assert.equal(j.error.codigo, 'TIEMPO_AGOTADO');
 });
 
 test('el polling con desde devuelve solo lo nuevo y una línea ilegible no rompe la numeración', async (t) => {
