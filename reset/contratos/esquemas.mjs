@@ -60,6 +60,7 @@ export const MAX_SLOT = 16;
 
 export const MAX_TAREAS_PLAN = 8;
 export const MAX_RECURSOS = 6;
+const RE_IMAGEN_BRIEF = /\.(jpe?g|png|webp|svg)$/i;
 export const MAX_MENSAJE_EVENTO = 200;
 
 const RE_ISO2 = /^[A-Z]{2}$/;
@@ -497,7 +498,13 @@ export function validarBrief(b, finanzas) {
     texto(iv.tono, 'identidad_visual.tono', err, { max: 40 });
   }
   if (!Array.isArray(b.recursos)) err('recursos', 'debe ser una lista (puede estar vacía)');
-  else b.recursos.forEach((r, i) => rutaDeRecurso(r, `recursos[${i}]`, err));
+  else b.recursos.forEach((r, i) => {
+    rutaDeRecurso(r, `recursos[${i}]`, err);
+    // la landing y el video los muestran como imágenes; un pdf o md subido es referencia
+    if (typeof r === 'string' && r.startsWith('recursos/') && !RE_IMAGEN_BRIEF.test(r)) {
+      err(`recursos[${i}]`, 'debe ser una imagen .jpg, .png, .webp o .svg; los documentos son referencia, no van en el brief');
+    }
+  });
   if (!esObjeto(b.llamada_accion)) err('llamada_accion', 'es obligatoria');
   else {
     texto(b.llamada_accion.texto, 'llamada_accion.texto', err, { max: 40 });
