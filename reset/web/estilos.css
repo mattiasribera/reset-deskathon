@@ -518,4 +518,227 @@ main {
   .evento .agente {
     min-width: auto;
   }
+  
+  .organigrama-deptos {
+    flex-direction: column;
+  }
+  
+  .organigrama-depto {
+    flex-direction: column;
+  }
+  
+  .slots-bar {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Organigrama */
+.seccion-progreso {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  background: var(--color-fondo);
+  border-radius: var(--radio);
+}
+
+.seccion-progreso h3 {
+  font-size: 1.125rem;
+  color: var(--color-principal);
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--color-secundario);
+}
+
+.organigrama {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.organigrama-deptos {
+  display: flex;
+  justify-content: center;
+  gap: 2rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.organigrama-depto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nodo-organigrama {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  min-width: 140px;
+  text-align: center;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
+}
+
+.nodo-organigrama.trabajando {
+  border-color: var(--color-secundario);
+  box-shadow: var(--sombra);
+}
+
+.nodo-organigrama.listo {
+  border-color: var(--color-exito);
+}
+
+.nodo-organigrama.error {
+  border-color: var(--color-error);
+}
+
+.nodo-organigrama.dormido {
+  opacity: 0.6;
+}
+
+.nodo-organigrama .icono {
+  font-size: 2rem;
+  margin-bottom: 0.25rem;
+}
+
+.nodo-organigrama .nombre {
+  font-weight: 600;
+  font-size: 0.8125rem;
+  margin-bottom: 0.125rem;
+}
+
+.nodo-organigrama .depto {
+  font-size: 0.6875rem;
+  color: var(--color-texto-claro);
+  margin-bottom: 0.25rem;
+}
+
+.nodo-organigrama .estado {
+  font-size: 0.6875rem;
+  color: var(--color-texto-claro);
+}
+
+.nodo-organigrama .slot-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  background: var(--color-secundario);
+  color: var(--color-blanco);
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 0.125rem 0.375rem;
+  border-radius: 999px;
+}
+
+/* Slots bar */
+.slots-bar {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem 0.5rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  min-height: 80px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.slot.ocupado {
+  border-color: var(--color-principal);
+  box-shadow: var(--sombra);
+}
+
+.slot.libre {
+  opacity: 0.5;
+}
+
+.slot-num {
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: var(--color-principal);
+  margin-bottom: 0.25rem;
+}
+
+.slot-agente {
+  font-size: 0.6875rem;
+  text-align: center;
+  margin-bottom: 0.125rem;
+}
+
+.slot-rol {
+  font-size: 0.625rem;
+  color: var(--color-texto-claro);
+  text-transform: capitalize;
+}
+
+.slot-vacio {
+  font-size: 0.6875rem;
+  color: var(--color-texto-claro);
+}
+
+.slots-info {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--color-texto-claro);
+  margin-top: 0.5rem;
+}
+
+/* Evento plan destacado */
+.evento-plan {
+  background: #eff6ff;
+  border-left: 3px solid var(--color-secundario);
+  border-radius: 0 var(--radio) var(--radio) 0;
+  padding-left: 1rem;
+  margin-left: -1rem;
+}
+
+.evento-plan .mensaje {
+  font-weight: 600;
+  color: var(--color-principal);
+}
+
+/* Botón descargar conocimiento */
+.btn-download {
+  background: var(--color-exito);
+  color: var(--color-blanco);
+}
+
+.btn-download:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+/* Responsive organigrama y slots */
+@media (max-width: 768px) {
+  .organigrama-deptos {
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  .slots-bar {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .slots-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .nodo-organigrama {
+    min-width: 120px;
+    padding: 0.5rem 0.75rem;
+  }
 }
