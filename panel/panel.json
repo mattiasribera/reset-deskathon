@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "reset-enterprise",
+  "name": "Reset Enterprise",
+  "version": "1.0.0",
+  "description": "Prepara una campaña comercial, sigue el avance de los agentes y abre los resultados.",
+  "author": "Equipo Reset",
+  "contributes": {
+    "panel": { "entry": "web/index.html" }
+  },
+  "network": ["reset.stupdsscz.com"],
+  "permissions": ["open-url"]
+}
