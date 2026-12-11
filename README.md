@@ -58,8 +58,9 @@ The web server never runs more than `MAX_CONCURRENT_AGENT_PROCESSES` agent termi
 | `MAX_CONCURRENT_AGENT_PROCESSES` | `8` | Live agent terminals at most. The server refuses to start unless it is an integer from 1 to 16. |
 | `RESET_IDLE_SEGUNDOS` | `45` | An agent that signaled done (or has an empty inbox) and printed nothing for this long is put to sleep: its terminal and process group are killed, its identity and memory stay. |
 | `RESET_TIMEOUT_ACTIVACION_MIN` | `15` | Hard cap for one activation. The agent is stopped and god gets "[agente detenido: tiempo] <id>". |
+| `RESET_AGENTES_CWD` | unset | Working folder (absolute) for the 9 contract identities, whoever starts them (UI, `hive.spawn`, relaunch). Set it to the repo root: their instructions and `node reset/herramientas/…` are relative to it. Other agents keep their own folder. |
 
-A sleeping identity is relaunched when new mail reaches its inbox. A live agent that sits idle on unread mail gets the same inbox nudge the desktop app types. Each slot change is pushed as `reset:slots` over the WebSocket, and when the agent works on a mission it is also written to that mission's `eventos.jsonl` with `identidad`, `rol` and `slot`. OpenCode agents may use the hive folder and the missions root (`RESET_MISIONES`) without a permission prompt; nothing else outside their working folder.
+God is never put to sleep: idle time and the activation cap do not apply to it, and it frees its slot only when its terminal exits. A sleeping identity is relaunched when new mail reaches its inbox. A live agent that sits idle on unread mail gets the same inbox nudge the desktop app types. Each slot change is pushed as `reset:slots` over the WebSocket, and when the agent works on a mission it is also written to that mission's `eventos.jsonl` with `identidad`, `rol` and `slot`. OpenCode agents may use the hive folder and the missions root (`RESET_MISIONES`) without a permission prompt; nothing else outside their working folder.
 
 Each OpenCode agent uses about 1 GB of RAM, so size the maximum to the machine.
 
