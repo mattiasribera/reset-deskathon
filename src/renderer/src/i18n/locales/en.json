@@ -1516,5 +1516,69 @@
         "mission": "Check every decision, source and number before it ships."
       }
     }
+  },
+  "mission": {
+    "button": "Live mission",
+    "title": "Live mission",
+    "pick": "Mission",
+    "none": "No missions yet. Request a campaign at reset.stupdsscz.com/app and it shows up here.",
+    "webOnly": "This view is available in the web console.",
+    "loading": "Loading the mission…",
+    "state": {
+      "en_curso": "Running",
+      "listo": "Finished",
+      "parcial": "Partial delivery",
+      "error": "Failed",
+      "cancelado": "Cancelled"
+    },
+    "stats": {
+      "agents": "{{n}} of {{total}} agents worked",
+      "slots": "{{n}} of {{max}} slots in use",
+      "queue": "{{n}} waiting for a slot",
+      "plan": "Plan v{{n}}",
+      "returns": "{{n}} returns",
+      "deliverables": "{{n}} files produced",
+      "learnings": "{{n}} learnings saved",
+      "elapsed": "Duration {{t}}"
+    },
+    "node": {
+      "working": "Working in slot {{n}}",
+      "queued": "Waiting for a slot",
+      "done": "Finished its part",
+      "idle": "Not taking part"
+    },
+    "decisions": "Decisions",
+    "noDecisions": "Decisions show up here as GOD and the heads make them.",
+    "mail": "Mail between agents",
+    "noMail": "No mail in this mission yet.",
+    "slots": "Slots",
+    "free": "Free",
+    "queue": "Queue",
+    "emptyQueue": "Nobody is waiting",
+    "replay": "Replay from the start",
+    "live": "Show everything",
+    "speed": "Speed {{x}}×",
+    "milestone": {
+      "pedido": "Understood the request",
+      "plan": "Plan",
+      "ola": "Dispatch",
+      "precio": "Price approved",
+      "revision_rechazada": "Review found open items",
+      "revision_aprobada": "Review passed",
+      "devolucion": "Work sent back",
+      "error": "Error",
+      "cierre": "Mission complete"
+    },
+    "dept": {
+      "direccion": "Management",
+      "mercado": "Market",
+      "finanzas": "Finance",
+      "creatividad": "Creative",
+      "tecnologia": "Technology"
+    },
+    "returnTo": "Sent back to {{dept}}",
+    "open": "Open {{ruta}}",
+    "mails": "{{n}} mails",
+    "learned": "+{{n}} to memory"
   }
 }

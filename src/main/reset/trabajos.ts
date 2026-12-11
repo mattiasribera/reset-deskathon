@@ -199,10 +199,10 @@ function leerCuerpo(req: IncomingMessage): Promise<string> {
   });
 }
 
-interface Evento { seq: number; [k: string]: unknown }
+export interface Evento { seq: number; [k: string]: unknown }
 
 /** Reads eventos.jsonl. `seq` is the line number, so an unreadable line keeps its number. */
-function leerEventos(dir: string): Evento[] {
+export function leerEventos(dir: string): Evento[] {
   let texto: string;
   try { texto = readFileSync(join(dir, 'eventos.jsonl'), 'utf8'); } catch { return []; }
   const lineas = texto.split('\n');

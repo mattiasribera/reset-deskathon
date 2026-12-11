@@ -1,0 +1,69 @@
+{"agente":"sistema","estado":"listo","mensaje":"Pedido recibido","ts":"2026-12-11T11:56:58.303Z","artefacto":null}
+{"agente":"ceo","identidad":"god","rol":"god","slot":1,"estado":"trabajando","mensaje":"Tomó el slot 1","ts":"2026-12-11T11:56:58.679Z","artefacto":null}
+{"agente":"ceo","estado":"trabajando","mensaje":"Entendí el pedido: campaña Día de la Madre para Perfumes Aurora (perfume floral 50 ml, Santa Cruz, venta WhatsApp)","ts":"2026-12-11T11:57:36.255Z","artefacto":null}
+{"agente":"ceo","identidad":"god","rol":"god","estado":"trabajando","mensaje":"Plan v1: Plan inicial: Mercado y Finanzas en paralelo; Creatividad y Tecnología esperan a ambos","ts":"2026-12-11T11:57:37.497Z","artefacto":{"tipo":"plan","ruta":"planes/plan-v1.json"}}
+{"agente":"mercado","identidad":"jefe-mercado","rol":"jefe","slot":2,"estado":"trabajando","mensaje":"Tomó el slot 2","ts":"2026-12-11T11:57:48.184Z","artefacto":null}
+{"agente":"finanzas","identidad":"jefe-finanzas","rol":"jefe","slot":3,"estado":"trabajando","mensaje":"Tomó el slot 3","ts":"2026-12-11T11:57:48.194Z","artefacto":null}
+{"agente":"finanzas","estado":"trabajando","mensaje":"Planeando el análisis de precio","ts":"2026-12-11T11:58:08.812Z","artefacto":null}
+{"agente":"mercado","estado":"trabajando","mensaje":"Planeando la investigación del ángulo Día de la Madre","ts":"2026-12-11T11:58:11.605Z","artefacto":null}
+{"agente":"finanzas","identidad":"especialista-precios","rol":"especialista","slot":4,"estado":"trabajando","mensaje":"Tomó el slot 4","ts":"2026-12-11T11:58:13.688Z","artefacto":null}
+{"agente":"finanzas","estado":"trabajando","mensaje":"Calculando costos, precio mínimo y margen","ts":"2026-12-11T11:58:26.260Z","artefacto":null}
+{"agente":"finanzas","estado":"trabajando","mensaje":"Precio mínimo 141.67 BOB; propuesto 149 BOB; contribución 64 BOB por venta","ts":"2026-12-11T11:58:26.292Z","artefacto":{"tipo":"finanzas","ruta":"finanzas.json"}}
+{"agente":"mercado","identidad":"investigador-mercado","rol":"especialista","slot":5,"estado":"trabajando","mensaje":"Tomó el slot 5","ts":"2026-12-11T11:58:36.185Z","artefacto":null}
+{"agente":"finanzas","identidad":"especialista-precios","rol":"especialista","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Cálculo de precio","ts":"2026-12-11T11:58:45.808Z","artefacto":null}
+{"agente":"finanzas","estado":"listo","mensaje":"finanzas.json listo: precio mínimo 141.67, propuesto 149","ts":"2026-12-11T11:58:45.835Z","artefacto":{"tipo":"informe","ruta":"finanzas.json"}}
+{"agente":"mercado","estado":"trabajando","mensaje":"Buscando competidores y promos Día de la Madre en Santa Cruz","ts":"2026-12-11T11:59:10.117Z","artefacto":null}
+{"agente":"finanzas","identidad":"jefe-finanzas","rol":"jefe","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Precio aprobado","ts":"2026-12-11T11:59:43.901Z","artefacto":null}
+{"agente":"mercado","identidad":"jefe-mercado","rol":"jefe","slot":2,"estado":"listo","mensaje":"Liberó el slot 2","ts":"2026-12-11T11:59:51.203Z","artefacto":null}
+{"agente":"finanzas","estado":"listo","mensaje":"Precio aprobado: BOB 149","ts":"2026-12-11T11:59:53.833Z","artefacto":{"tipo":"informe","ruta":"brief.json"}}
+{"agente":"finanzas","identidad":"especialista-precios","rol":"especialista","slot":4,"estado":"listo","mensaje":"Liberó el slot 4","ts":"2026-12-11T12:00:07.702Z","artefacto":null}
+{"agente":"finanzas","identidad":"jefe-finanzas","rol":"jefe","slot":3,"estado":"listo","mensaje":"Liberó el slot 3","ts":"2026-12-11T12:00:57.213Z","artefacto":null}
+{"agente":"mercado","identidad":"investigador-mercado","rol":"especialista","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Competidores y ángulo regalo Día de la Madre — perfume floral 50 ml en Santa Cruz","ts":"2026-12-11T12:01:10.742Z","artefacto":null}
+{"agente":"mercado","estado":"listo","mensaje":"investigacion.json lista (ángulo Día de la Madre, fuentes re-verificadas en vivo)","ts":"2026-12-11T12:01:10.770Z","artefacto":{"tipo":"informe","ruta":"investigacion.json"}}
+{"agente":"mercado","identidad":"jefe-mercado","rol":"jefe","slot":2,"estado":"trabajando","mensaje":"Tomó el slot 2","ts":"2026-12-11T12:01:16.701Z","artefacto":null}
+{"agente":"mercado","identidad":"jefe-mercado","rol":"jefe","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Informe de Mercado","ts":"2026-12-11T12:01:59.786Z","artefacto":null}
+{"agente":"mercado","estado":"listo","mensaje":"Investigación revisada: 3 competidores con fuente","ts":"2026-12-11T12:02:13.593Z","artefacto":null}
+{"agente":"mercado","identidad":"investigador-mercado","rol":"especialista","slot":5,"estado":"listo","mensaje":"Liberó el slot 5","ts":"2026-12-11T12:02:27.215Z","artefacto":null}
+{"agente":"creativo","identidad":"jefe-creatividad","rol":"jefe","slot":3,"estado":"trabajando","mensaje":"Tomó el slot 3","ts":"2026-12-11T12:02:30.209Z","artefacto":null}
+{"agente":"tecnologia","identidad":"jefe-tecnologia","rol":"jefe","slot":4,"estado":"trabajando","mensaje":"Tomó el slot 4","ts":"2026-12-11T12:02:30.220Z","artefacto":null}
+{"agente":"ceo","estado":"trabajando","mensaje":"t1 y t2 validados (149 BOB, diferenciación + promo Día de la Madre): despachada 2ª ola t3/t4","ts":"2026-12-11T12:02:34.160Z","artefacto":null}
+{"agente":"creativo","estado":"trabajando","mensaje":"Escribiendo el guion del anuncio","ts":"2026-12-11T12:02:53.089Z","artefacto":null}
+{"agente":"tecnologia","estado":"trabajando","mensaje":"Preparando la landing","ts":"2026-12-11T12:02:57.411Z","artefacto":null}
+{"agente":"tecnologia","identidad":"generador-landing","rol":"especialista","slot":5,"estado":"trabajando","mensaje":"Tomó el slot 5","ts":"2026-12-11T12:03:10.709Z","artefacto":null}
+{"agente":"mercado","identidad":"jefe-mercado","rol":"jefe","slot":2,"estado":"listo","mensaje":"Liberó el slot 2","ts":"2026-12-11T12:03:27.221Z","artefacto":null}
+{"agente":"tecnologia","estado":"trabajando","mensaje":"Generando la landing desde la plantilla","ts":"2026-12-11T12:03:28.299Z","artefacto":null}
+{"agente":"tecnologia","estado":"listo","mensaje":"Landing generada en landing/index.html","ts":"2026-12-11T12:03:28.329Z","artefacto":{"tipo":"landing","ruta":"landing/index.html"}}
+{"agente":"creativo","identidad":"productor-audiovisual","rol":"especialista","slot":2,"estado":"trabajando","mensaje":"Tomó el slot 2","ts":"2026-12-11T12:03:34.710Z","artefacto":null}
+{"agente":"creativo","estado":"trabajando","mensaje":"Armando el anuncio vertical","ts":"2026-12-11T12:04:01.574Z","artefacto":null}
+{"agente":"creativo","identidad":"productor-audiovisual","rol":"especialista","estado":"listo","mensaje":"Anuncio de 12 s listo","ts":"2026-12-11T12:04:01.608Z","artefacto":{"tipo":"video","ruta":"anuncio.mp4"}}
+{"agente":"creativo","identidad":"productor-audiovisual","rol":"especialista","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Producción del anuncio","ts":"2026-12-11T12:04:17.462Z","artefacto":null}
+{"agente":"tecnologia","identidad":"jefe-tecnologia","rol":"jefe","slot":4,"estado":"listo","mensaje":"Liberó el slot 4","ts":"2026-12-11T12:04:28.734Z","artefacto":null}
+{"agente":"tecnologia","identidad":"jefe-tecnologia","rol":"jefe","slot":4,"estado":"trabajando","mensaje":"Tomó el slot 4","ts":"2026-12-11T12:04:39.219Z","artefacto":null}
+{"agente":"creativo","identidad":"jefe-creatividad","rol":"jefe","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Anuncio vertical Día de la Madre","ts":"2026-12-11T12:04:54.018Z","artefacto":null}
+{"agente":"creativo","estado":"listo","mensaje":"Anuncio revisado","ts":"2026-12-11T12:05:03.733Z","artefacto":null}
+{"agente":"creativo","identidad":"productor-audiovisual","rol":"especialista","slot":2,"estado":"listo","mensaje":"Liberó el slot 2","ts":"2026-12-11T12:05:40.741Z","artefacto":null}
+{"agente":"creativo","identidad":"jefe-creatividad","rol":"jefe","slot":3,"estado":"listo","mensaje":"Liberó el slot 3","ts":"2026-12-11T12:06:04.750Z","artefacto":null}
+{"agente":"tecnologia","identidad":"generador-landing","rol":"especialista","slot":5,"estado":"listo","mensaje":"Liberó el slot 5","ts":"2026-12-11T12:06:10.753Z","artefacto":null}
+{"agente":"tecnologia","identidad":"generador-landing","rol":"especialista","slot":2,"estado":"trabajando","mensaje":"Tomó el slot 2","ts":"2026-12-11T12:06:27.235Z","artefacto":null}
+{"agente":"tecnologia","estado":"trabajando","mensaje":"Generando la landing desde la plantilla","ts":"2026-12-11T12:06:41.632Z","artefacto":null}
+{"agente":"tecnologia","estado":"listo","mensaje":"Landing generada en landing/index.html","ts":"2026-12-11T12:06:41.664Z","artefacto":{"tipo":"landing","ruta":"landing/index.html"}}
+{"agente":"tecnologia","identidad":"generador-landing","rol":"especialista","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Generación de la landing","ts":"2026-12-11T12:07:12.338Z","artefacto":null}
+{"agente":"tecnologia","identidad":"jefe-tecnologia","rol":"jefe","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Landing de venta Día de la Madre (corrección del CTA)","ts":"2026-12-11T12:07:51.248Z","artefacto":null}
+{"agente":"ceo","identidad":"god","rol":"god","estado":"error","mensaje":"La revisión determinista encontró comprobaciones pendientes","ts":"2026-12-11T12:08:06.648Z","artefacto":{"tipo":"revision","ruta":"revision.json"}}
+{"agente":"tecnologia","estado":"listo","mensaje":"Landing revisada","ts":"2026-12-11T12:08:08.929Z","artefacto":null}
+{"agente":"finanzas","identidad":"jefe-finanzas","rol":"jefe","slot":3,"estado":"trabajando","mensaje":"Tomó el slot 3","ts":"2026-12-11T12:08:19.751Z","artefacto":null}
+{"agente":"tecnologia","identidad":"generador-landing","rol":"especialista","slot":2,"estado":"listo","mensaje":"Liberó el slot 2","ts":"2026-12-11T12:08:24.267Z","artefacto":null}
+{"agente":"ceo","estado":"trabajando","mensaje":"verificar intento 1 rechazado (finanzas_recalculadas): devolución 1 a Finanzas, precio no debe cambiar","ts":"2026-12-11T12:08:38.689Z","artefacto":null}
+{"agente":"finanzas","estado":"trabajando","mensaje":"Actualizando finanzas con la investigación de Mercado","ts":"2026-12-11T12:08:46.271Z","artefacto":null}
+{"agente":"finanzas","identidad":"especialista-precios","rol":"especialista","slot":2,"estado":"trabajando","mensaje":"Tomó el slot 2","ts":"2026-12-11T12:08:54.255Z","artefacto":null}
+{"agente":"finanzas","estado":"trabajando","mensaje":"Calculando costos, precio mínimo y margen","ts":"2026-12-11T12:09:08.745Z","artefacto":null}
+{"agente":"finanzas","estado":"trabajando","mensaje":"Precio mínimo 141.67 BOB; propuesto 149 BOB; contribución 64 BOB por venta","ts":"2026-12-11T12:09:08.774Z","artefacto":{"tipo":"finanzas","ruta":"finanzas.json"}}
+{"agente":"tecnologia","identidad":"jefe-tecnologia","rol":"jefe","slot":4,"estado":"listo","mensaje":"Liberó el slot 4","ts":"2026-12-11T12:09:15.274Z","artefacto":null}
+{"agente":"finanzas","identidad":"especialista-precios","rol":"especialista","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Cálculo de precio","ts":"2026-12-11T12:09:31.122Z","artefacto":null}
+{"agente":"finanzas","estado":"listo","mensaje":"finanzas.json listo: precio mínimo 141.67, propuesto 149","ts":"2026-12-11T12:09:31.149Z","artefacto":{"tipo":"informe","ruta":"finanzas.json"}}
+{"agente":"ceo","identidad":"god","rol":"god","estado":"listo","mensaje":"Revisión determinista aprobada","ts":"2026-12-11T12:10:39.582Z","artefacto":{"tipo":"revision","ruta":"revision.json"}}
+{"agente":"finanzas","identidad":"especialista-precios","rol":"especialista","slot":2,"estado":"listo","mensaje":"Liberó el slot 2","ts":"2026-12-11T12:10:43.781Z","artefacto":null}
+{"agente":"ceo","identidad":"god","rol":"god","estado":"trabajando","mensaje":"Guardó en el conocimiento de la empresa: Decisión final de la misión Día de la Madre","ts":"2026-12-11T12:11:06.591Z","artefacto":null}
+{"agente":"ceo","identidad":"god","rol":"god","estado":"trabajando","mensaje":"Conocimiento exportado: 57 archivos","ts":"2026-12-11T12:11:06.622Z","artefacto":{"tipo":"conocimiento","ruta":"conocimiento.zip"}}
+{"agente":"ceo","estado":"listo","mensaje":"Misión completa: campaña Día de la Madre lista (149 BOB, anuncio + landing, verificar 14/14)","ts":"2026-12-11T12:11:13.919Z","artefacto":null}
+{"agente":"finanzas","identidad":"jefe-finanzas","rol":"jefe","slot":3,"estado":"listo","mensaje":"Liberó el slot 3","ts":"2026-12-11T12:12:15.296Z","artefacto":null}

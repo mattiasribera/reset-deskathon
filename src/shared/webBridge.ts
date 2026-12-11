@@ -67,7 +67,13 @@ export const WEB_V1_INVOKE: WebMethodDef[] = [
   { method: 'hive.send', channel: 'hive:send', args: ['msg', 'from'] },
   { method: 'hive.memoryStatus', channel: 'hive:memoryStatus', args: [] },
   { method: 'hive.searchMemory', channel: 'hive:searchMemory', args: ['query'] },
-  { method: 'hive.spawn', channel: 'hive:spawn', args: ['agent'] },  // ── Scheduler / triggers ──
+  { method: 'hive.spawn', channel: 'hive:spawn', args: ['agent'] },
+  // ── Reset: live mission view (web console only) ──
+  { method: 'reset.organization', channel: 'reset:organization', args: [] },
+  { method: 'reset.slots', channel: 'reset:slotState', args: [] },
+  { method: 'reset.missions', channel: 'reset:missions', args: [] },
+  { method: 'reset.missionEvents', channel: 'reset:missionEvents', args: ['id', 'desde'] },
+  { method: 'reset.missionMail', channel: 'reset:missionMail', args: ['id'] },  // ── Scheduler / triggers ──
   { method: 'missions.list', channel: 'missions:list', args: [] },
   { method: 'missions.save', channel: 'missions:save', args: ['missions'] },
   // ── Config / FS / Git completo ──
