@@ -6,6 +6,7 @@
   <title>Reset Enterprise - Prepara tu campaña</title>
   <link rel="stylesheet" href="estilos.css?v=14">
   <link rel="stylesheet" href="efectos.css">
+  <link rel="stylesheet" href="flujo.css?v=1">
 </head>
 <body class="pagina-formulario" data-efecto="orb">
   <aside class="panel-editorial" aria-label="Progreso del formulario">
@@ -59,6 +60,15 @@
           <h2 id="titulo-paso-1" data-efecto="blur-text">Paso 1: Tu negocio</h2>
           <p>Cuéntanos qué vendes. Nosotros organizamos el trabajo desde aquí.</p>
         </header>
+        <div id="flujo-abrir" class="flujo-abrir">
+          <p>¿Quieres ver cómo trabajan los agentes? Abre una misión terminada o una en curso.</p>
+          <button type="button" id="flujo-ejemplo" class="btn btn-secondary">Ver la última misión de ejemplo</button>
+          <form id="flujo-abrir-form">
+            <input type="text" id="flujo-abrir-id" aria-label="Id de la misión" placeholder="trb_..." autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn btn-secondary">Abrir</button>
+          </form>
+          <p id="flujo-abrir-error" class="flujo-abrir-error" role="alert" hidden></p>
+        </div>
         <form id="form-paso-1" class="formulario-editorial">
           <div class="campo">
             <label for="nombre">Nombre del negocio <span class="requerido">*</span></label>
@@ -203,9 +213,12 @@
           </div>
         </div>
 
+        <section id="flujo-resumen" class="flujo-resumen" aria-label="Resumen de la misión"></section>
+
         <section id="organigrama-section" class="seccion-progreso" aria-labelledby="titulo-organigrama">
-          <h3 id="titulo-organigrama">Organigrama del equipo</h3>
-          <div id="organigrama" class="organigrama"></div>
+          <h3 id="titulo-organigrama">Organigrama: quién trabaja ahora</h3>
+          <div id="flujo-organigrama" class="flujo-organigrama"></div>
+          <div id="flujo-delegaciones" class="flujo-delegaciones" hidden></div>
           <div class="leyenda-estados" aria-label="Estados posibles">
             <span>Registrado</span><span>En cola</span><span>Trabajando</span><span>Esperando</span><span>Terminó</span>
           </div>
@@ -213,17 +226,12 @@
 
         <section id="slots-section" class="seccion-progreso" aria-labelledby="titulo-slots">
           <h3 id="titulo-slots">Slots de ejecución</h3>
-          <div id="slots-bar" class="slots-bar"></div>
-        </section>
-
-        <section id="agentes-v1-section" class="seccion-progreso" aria-labelledby="titulo-departamentos">
-          <h3 id="titulo-departamentos">Vista por departamento</h3>
-          <div id="tarjetas-agentes" class="tarjetas-agentes"></div>
+          <div id="flujo-slots" class="flujo-slots"></div>
         </section>
 
         <section id="timeline-section" class="seccion-progreso" aria-labelledby="titulo-linea-tiempo">
           <h3 id="titulo-linea-tiempo">Línea de tiempo</h3>
-          <div id="timeline" class="timeline"></div>
+          <div id="timeline" class="timeline" aria-live="polite"></div>
         </section>
       </section>
     </main>
@@ -233,7 +241,8 @@
     </footer>
   </div>
 
-  <script src="app.js?v=14"></script>
+  <script src="flujo.js?v=1"></script>
+  <script src="app.js?v=15"></script>
   <script src="efectos.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,576 @@
+/* reset/web/flujo.css - Styles for flujo.js (DES-004). Extends estilos.css. */
+
+/* Open a mission (example or id) */
+.flujo-abrir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  background: var(--color-fondo);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+}
+
+.flujo-abrir p {
+  flex: 1 1 100%;
+  font-size: 0.875rem;
+  color: var(--color-texto-claro);
+}
+
+.flujo-abrir form {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 0.5rem;
+}
+
+.flujo-abrir input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 0.875rem;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+}
+
+.flujo-abrir-error {
+  flex: 1 1 100%;
+  color: #b91c1c;
+  font-size: 0.875rem;
+}
+
+/* Summary, always visible */
+.flujo-resumen {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+
+.flujo-resumen-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.flujo-dato dt {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-texto-claro);
+}
+
+.flujo-dato dd {
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--color-principal);
+}
+
+.flujo-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-borde);
+}
+
+.flujo-controles .btn {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.flujo-controles[hidden] {
+  display: none;
+}
+
+.flujo-velocidades {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.flujo-velocidad[aria-pressed="true"] {
+  background: var(--color-principal);
+  color: var(--color-blanco);
+}
+
+.flujo-progreso-repro {
+  font-size: 0.8125rem;
+  color: var(--color-texto-claro);
+}
+
+.flujo-resultado:empty {
+  display: none;
+}
+
+.flujo-resultado {
+  margin-top: 0.75rem;
+}
+
+.flujo-ver-resultados {
+  display: inline-block;
+  text-decoration: none;
+}
+
+/* Org chart */
+.flujo-lienzo {
+  position: relative;
+}
+
+.flujo-flechas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+}
+
+.flujo-flecha {
+  fill: none;
+  stroke: #9ca3af;
+  stroke-width: 1.5;
+}
+
+.flujo-flecha-reciente {
+  stroke: #b45309;
+  stroke-width: 2.5;
+}
+
+.flujo-flecha-devolucion {
+  stroke: #b91c1c;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.flujo-punta {
+  fill: #6b7280;
+}
+
+.flujo-punta-devolucion {
+  fill: #b91c1c;
+}
+
+.flujo-flecha-texto {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #1f2937;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+
+.flujo-cima {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2rem;
+}
+
+.flujo-deptos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.flujo-depto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+}
+
+.flujo-depto-cabecera {
+  padding: 0.25rem 0.25rem 0.5rem;
+  border-bottom: 2px solid var(--color-secundario);
+  border-radius: 4px;
+  transition: box-shadow 0.2s;
+}
+
+.flujo-depto-nombre {
+  font-size: 0.875rem;
+  color: var(--color-principal);
+}
+
+.flujo-depto-aviso {
+  font-size: 0.75rem;
+  color: #4b5563;
+  line-height: 1.35;
+}
+
+.flujo-miembros {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding-left: 1rem;
+}
+
+.flujo-nodo {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0.375rem 0.5rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-left-width: 4px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.flujo-rol-jefe {
+  margin-left: -1rem;
+}
+
+.flujo-rol-god {
+  min-width: 180px;
+  align-items: center;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.flujo-nodo-icono {
+  font-size: 1rem;
+}
+
+.flujo-rol-god .flujo-nodo-icono {
+  font-size: 1.5rem;
+}
+
+.flujo-nodo-nombre {
+  font-weight: 600;
+  color: var(--color-principal);
+}
+
+.flujo-nodo-rol {
+  font-size: 0.6875rem;
+  color: #4b5563;
+  text-transform: capitalize;
+}
+
+.flujo-nodo-estado {
+  font-weight: 600;
+}
+
+/* States: text and icon carry the meaning, color only reinforces it. */
+.flujo-dormido {
+  background: #f3f4f6;
+  border-style: dashed;
+  border-left-style: solid;
+  border-left-color: #d1d5db;
+}
+
+.flujo-dormido .flujo-nodo-nombre,
+.flujo-dormido .flujo-nodo-estado {
+  color: #4b5563;
+  font-weight: 500;
+}
+
+.flujo-dormido .flujo-nodo-icono {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.flujo-en-cola {
+  border-left-color: #1d4ed8;
+}
+
+.flujo-en-cola .flujo-nodo-estado {
+  color: #1e40af;
+}
+
+.flujo-trabajando {
+  border-color: var(--color-secundario);
+  border-left-color: #d97706;
+  background: #fffbeb;
+  box-shadow: var(--sombra);
+}
+
+.flujo-trabajando .flujo-nodo-estado {
+  color: #92400e;
+}
+
+.flujo-termino {
+  border-left-color: var(--color-exito);
+}
+
+.flujo-termino .flujo-nodo-estado {
+  color: #065f46;
+}
+
+.flujo-error {
+  border-left-color: var(--color-error);
+}
+
+.flujo-error .flujo-nodo-estado {
+  color: #991b1b;
+}
+
+.flujo-destacado {
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), var(--sombra-hover);
+  animation: flujo-pulso 1s ease-out 1;
+}
+
+@keyframes flujo-pulso {
+  from { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.35); }
+  to { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flujo-destacado { animation: none; }
+  .flujo-nodo, .flujo-depto-cabecera { transition: none; }
+}
+
+/* Artifact chips */
+.flujo-fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.flujo-fichas:empty {
+  display: none;
+}
+
+.flujo-nodo .flujo-fichas {
+  margin-top: 0.25rem;
+}
+
+.flujo-depto-cabecera .flujo-fichas {
+  margin-top: 0.375rem;
+}
+
+.flujo-artefacto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.flujo-artefacto:hover {
+  background: #dbeafe;
+}
+
+.flujo-artefacto:focus-visible,
+.flujo-abrir input:focus-visible,
+.flujo-controles .btn:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Slots and queue */
+.flujo-slots-barra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 0.5rem;
+  list-style: none;
+}
+
+.flujo-slot {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  font-size: 0.75rem;
+  min-height: 56px;
+}
+
+.flujo-slot-ocupado {
+  border-color: var(--color-principal);
+  box-shadow: var(--sombra);
+}
+
+.flujo-slot-num {
+  font-weight: 700;
+  color: var(--color-principal);
+}
+
+.flujo-slot-libre .flujo-slot-quien {
+  color: #4b5563;
+}
+
+.flujo-cola {
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  color: #1e40af;
+}
+
+/* Delegation list (text version of the arrows) */
+.flujo-delegaciones {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-borde);
+}
+
+.flujo-delegaciones h4 {
+  font-size: 0.9375rem;
+  color: var(--color-principal);
+}
+
+.flujo-nota {
+  font-size: 0.75rem;
+  color: #4b5563;
+  margin-bottom: 0.5rem;
+}
+
+.flujo-delegaciones-lista {
+  padding-left: 1.25rem;
+  font-size: 0.8125rem;
+}
+
+.flujo-delegaciones-lista .flujo-devolucion {
+  color: #991b1b;
+}
+
+.flujo-hora {
+  font-size: 0.75rem;
+  color: #4b5563;
+  white-space: nowrap;
+  margin-right: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Timeline: milestones and folded events */
+.flujo-linea {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.flujo-hito {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-left: 4px solid var(--color-principal);
+  border-radius: 0 var(--radio) var(--radio) 0;
+}
+
+.flujo-hito-icono {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.flujo-hito-cuerpo {
+  flex: 1;
+  min-width: 0;
+}
+
+.flujo-hito-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.flujo-hito-titulo {
+  color: var(--color-principal);
+}
+
+.flujo-hito-quien {
+  font-size: 0.75rem;
+  color: #4b5563;
+}
+
+.flujo-hito-detalle {
+  font-size: 0.875rem;
+  margin: 0.25rem 0;
+}
+
+.flujo-hito-plan { border-left-color: #1d4ed8; background: #eff6ff; }
+.flujo-hito-precio { border-left-color: #047857; background: #ecfdf5; }
+.flujo-hito-verificar-rechazado { border-left-color: #b91c1c; background: #fef2f2; }
+.flujo-hito-verificar-pendiente { border-left-color: #b45309; background: #fffbeb; }
+.flujo-hito-verificar-aprobado { border-left-color: #047857; background: #ecfdf5; }
+.flujo-hito-conocimiento { border-left-color: #6d28d9; }
+.flujo-hito-cierre { border-left-color: #047857; background: #d1fae5; }
+
+.flujo-hito-conocimiento {
+  padding: 0.5rem 0.75rem;
+}
+
+.flujo-hito-conocimiento .flujo-hito-detalle {
+  font-size: 0.8125rem;
+}
+
+.flujo-bloque details {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+  color: #4b5563;
+}
+
+.flujo-bloque summary {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flujo-bloque[open] summary,
+.flujo-bloque details[open] summary {
+  white-space: normal;
+}
+
+.flujo-bloque-eventos {
+  list-style: none;
+  margin-top: 0.5rem;
+  border-left: 2px solid var(--color-borde);
+  padding-left: 0.75rem;
+}
+
+.flujo-evento {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  padding: 0.25rem 0;
+  color: var(--color-texto);
+}
+
+.flujo-evento-quien {
+  font-weight: 600;
+}
+
+.flujo-evento-mensaje {
+  flex: 1 1 200px;
+}
+
+/* The panel is about 900 px wide; on a phone the departments stack in two
+   columns and then one. */
+@media (max-width: 480px) {
+  .flujo-resumen-datos {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .flujo-deptos {
+    grid-template-columns: 1fr;
+  }
+
+  .flujo-abrir form {
+    flex-direction: column;
+  }
+}
