@@ -148,8 +148,7 @@
       "director": false,
       "proveedor": "opencode",
       "herramientas": [
-        "conocimiento.mjs",
-        "finanzas.mjs"
+        "conocimiento.mjs"
       ],
       "instrucciones": "reset/agentes/analista-costos.md",
       "rol_hive": "Analista de Costos. Antes de cada turno lee y sigue reset/agentes/analista-costos.md del repo (tu carpeta de trabajo)."
@@ -164,8 +163,7 @@
       "director": false,
       "proveedor": "opencode",
       "herramientas": [
-        "conocimiento.mjs",
-        "finanzas.mjs"
+        "conocimiento.mjs"
       ],
       "instrucciones": "reset/agentes/analista-presupuesto-publicitario.md",
       "rol_hive": "Analista de Presupuesto Publicitario. Antes de cada turno lee y sigue reset/agentes/analista-presupuesto-publicitario.md del repo (tu carpeta de trabajo)."

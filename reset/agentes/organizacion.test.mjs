@@ -22,3 +22,14 @@ test('cada identidad del contrato tiene una entrada coherente y sus instruccione
     assert.ok(readFileSync(new URL(`./${id}.md`, ruta), 'utf8').trim(), `${id}: instrucciones vacías`);
   }
 });
+
+test('las herramientas del contrato son las que autoriza el archivo de cada agente', () => {
+  for (const [id, { herramientas }] of Object.entries(IDENTIDADES)) {
+    const texto = readFileSync(new URL(`./${id}.md`, import.meta.url), 'utf8');
+    const linea = texto.split('\n').find((l) => /^En los eventos, tu `agente` es/.test(l));
+    assert.ok(linea, `${id}: falta la línea de herramientas`);
+    const frase = linea.split(/Herramientas[^:]*:/)[1].split(/\.(\s|$)/)[0];
+    const enArchivo = [...frase.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort();
+    assert.deepEqual([...herramientas].sort(), enArchivo, `${id}: herramientas del contrato y del archivo`);
+  }
+});

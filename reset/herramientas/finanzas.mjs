@@ -133,10 +133,13 @@ function calcularEstrategias({ costoUnitarioCent, comision, margenObjetivo, pres
     ? opcion('posicionamiento_premium', premiumCent, `Terminación en 9 hasta la mediana de ${comparables.length} precios comparables (${aMonto(Math.floor(medianaCent))} ${moneda}).`)
     : opcion('posicionamiento_premium', null, 'La mediana comparable no permite una terminación en 9 superior al competitivo.');
 
-  const descuentoCent = Math.round(competitivoCent * 9 / 10);
-  const pack = opcion('pack_2', competitivoCent + descuentoCent,
-    'Venta de dos unidades con 10 % de descuento en la segunda. Margen medio por unidad.', 2);
-  const lanzamiento = opcion('lanzamiento', descuentoCent, 'Oferta temporal con 10 % de descuento sobre el competitivo.');
+  // Prices a customer reads end in 9 like every other option: the discount is
+  // "about 10 %", rounded down to the nearest price ending in 9.
+  const packCent = mayorPrecioTerminadoEnNueve(competitivoCent + Math.round(competitivoCent * 9 / 10));
+  const pack = opcion('pack_2', packCent,
+    `Venta de dos unidades a ${aMonto(packCent)} ${moneda}: cerca de 10 % de descuento en la segunda. Margen medio por unidad.`, 2);
+  const lanzamientoCent = mayorPrecioTerminadoEnNueve(Math.round(competitivoCent * 9 / 10));
+  const lanzamiento = opcion('lanzamiento', lanzamientoCent, 'Oferta temporal con cerca de 10 % de descuento sobre el competitivo, terminada en 9.');
   if (lanzamiento.ventas_para_cubrir_presupuesto !== null) {
     lanzamiento.supuestos += ` Aplica a las primeras ${lanzamiento.ventas_para_cubrir_presupuesto} ventas para cubrir el presupuesto.`;
   }

@@ -41,7 +41,8 @@ Llegó `investigacion.json` después de tu primer cálculo. Ahora el precio **s�
 1. Si es `TASK_FAILED`, devuélvelo o escala según el paso 3.
 2. `node reset/herramientas/validar.mjs "<MISION>" finanzas.json` (recalcula y compara: un número cambiado a mano no pasa).
 3. Si el resultado no sirve, devuélvelo con un `TASK_REQUEST` nuevo que diga el motivo. Hay un máximo de **2 correcciones**, que llevas contadas en `memory.md` (`correcciones <tarea>=<n>`). Si ya hiciste las 2, envía a `god` un `TASK_FAILED` (`act: "done"`) y cierra el turno.
-4. Lee `viable` en `finanzas.json`. **No recalculas nada.** Decide qué apoyos hacen falta para esta pasada.
+4. **Elegir estrategia (una vez por pasada).** Si `finanzas.json` trae `estrategias` y la nota del especialista recomienda una estrategia viable con mejor contribución o mejor encaje que el precio actual, puedes adoptarla: envía a `especialista-precios` un `TASK_REQUEST` con `ESTRATEGIA=<nombre>` (`penetracion`, `competitivo`, `posicionamiento_premium`, `pack_2` o `lanzamiento`) y `JUSTIFICACION: <una línea con la cifra que la respalda>`. No cuenta como corrección. Anota `estrategia <tarea>=<nombre>` en `memory.md` y cierra el turno. Si eliges `pack_2`, el precio es por **dos unidades**: dilo en el brief y en el informe.
+5. Lee `viable` en `finanzas.json`. **No recalculas nada.** Decide qué apoyos hacen falta para esta pasada.
 
 ## Apoyos y consolidación
 
