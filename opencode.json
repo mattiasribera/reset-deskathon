@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "dgx/qwen4-35b",
+  "instructions": ["AGENTS.md"],
+  "websearch": { "provider": "random" }
+}
