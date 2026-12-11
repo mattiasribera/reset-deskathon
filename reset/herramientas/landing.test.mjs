@@ -261,3 +261,19 @@ test('vitrina: el texto sobre los colores de la marca siempre se lee (contraste)
   assert.match(oscuro, /--tinta-sobre-principal: #fff[0-9a-f]{3};/i);
   assert.match(oscuro, /--titulo: #1f3a5f;/i);
 });
+
+test('vitrina: un documento subido (pdf o md) nunca va a la landing como imagen', () => {
+  const e = entorno();
+  fs.writeFileSync(path.join(e.mision, 'recursos', 'rec_abcdefghij.pdf'), '%PDF-1.4\n');
+  fs.writeFileSync(path.join(e.mision, 'recursos', 'rec_klmnopqrst.md'), '# Lista de precios\n');
+  fs.writeFileSync(path.join(e.mision, 'recursos', 'foto.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+  const p = path.join(e.mision, 'brief.json');
+  const brief = JSON.parse(fs.readFileSync(p, 'utf8'));
+  brief.recursos = ['recursos/rec_abcdefghij.pdf', 'recursos/rec_klmnopqrst.md', 'recursos/foto.jpg'];
+  fs.writeFileSync(p, JSON.stringify(brief));
+  const r = landingCmd(e.mision);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /brief.json inválido: recursos\[0\] debe ser una imagen \.jpg, \.png, \.webp o \.svg; los documentos son referencia, no van en el brief/);
+  assert.match(r.stderr, /recursos\[1\]/);
+  assert.equal(fs.existsSync(path.join(e.mision, 'landing', 'img', 'rec_abcdefghij.pdf')), false, 'el documento no se publica');
+});

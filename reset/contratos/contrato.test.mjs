@@ -556,3 +556,16 @@ test('brief: el nombre del producto cabe en el título de la landing (40 caracte
   assert.match(r.stderr, /producto: máximo 40 caracteres \(tiene 62\); deja el detalle para los beneficios/);
   assert.equal(briefConFinanzas({ producto: 'Perfume floral de 50 ml' }).status, 0);
 });
+
+test('brief: los recursos son imágenes (un pdf o md subido no va a la landing ni al video)', () => {
+  const fin = calcularFinanzas(pedidoDemo(), investigacionDemo());
+  for (const r of ['recursos/rec_abcdefghij.pdf', 'recursos/rec_abcdefghij.md', 'recursos/notas.txt']) {
+    const v = validarBrief({ ...briefDemo(fin.precio_propuesto), recursos: [r] }, fin);
+    assert.equal(v.ok, false, r);
+    assert.deepEqual(v.errores, [{ campo: 'recursos[0]', mensaje: 'debe ser una imagen .jpg, .png, .webp o .svg; los documentos son referencia, no van en el brief' }]);
+  }
+  for (const r of ['recursos/foto.jpg', 'recursos/foto.JPEG', 'recursos/a.png', 'recursos/a.webp', 'recursos/demo-perfume-1.svg']) {
+    assert.deepEqual(validarBrief({ ...briefDemo(fin.precio_propuesto), recursos: [r] }, fin).errores, [], r);
+  }
+});
+
