@@ -80,7 +80,17 @@ export function spawnWithLocalModel(localCommand: string, args: string[] | undef
   const [command, ...extra] = localCommand.trim().split(/\s+/);
   const rest = args ?? [];
   const hasModel = rest.some((a) => a === '--model' || a === '-m' || a.startsWith('--model=') || a.startsWith('-m='));
-  return { command, args: hasModel ? [...rest] : [...extra, ...rest] };
+  if (!hasModel) return { command, args: [...extra, ...rest] };
+  // The UI's model wins: drop only our model flag, keep every other flag
+  // (Pi's clean flags must survive a model picked in the UI).
+  const kept: string[] = [];
+  for (let i = 0; i < extra.length; i++) {
+    const a = extra[i];
+    if (a === '--model' || a === '-m') { i++; continue; }
+    if (a.startsWith('--model=') || a.startsWith('-m=')) continue;
+    kept.push(a);
+  }
+  return { command, args: [...kept, ...rest] };
 }
 
 /** Env for one OpenCode agent: provider config, the key, and a config home that
@@ -120,10 +130,56 @@ export function opencodeLocalEnv(
   if (Object.keys(permission).length) config.permission = permission;
   const env: Record<string, string> = {
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
-    XDG_CONFIG_HOME: opts.configHome
+    XDG_CONFIG_HOME: opts.configHome,
+    // D21: nothing from the host user's own setup reaches an agent. Without these,
+    // OpenCode reads ~/.claude (global CLAUDE.md and every skill there) and
+    // ~/.agents skills: 58.5K prompt tokens for GOD before its first mail, 20.6K
+    // with them off. The agent keeps its identity and the repo's AGENTS.md.
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
+    OPENCODE_DISABLE_DEFAULT_PLUGINS: '1'
   };
   if (llm.apiKey) env.LOCAL_LLM_API_KEY = llm.apiKey;
   return env;
+}
+
+export function isPiCommand(command: string): boolean {
+  const bin = command.trim().split(/\s+/)[0] ?? '';
+  return bin === 'pi' || bin.endsWith('/pi');
+}
+
+/** Clean Pi: a hive agent on Pi gets nothing from the host user's setup.
+ *  -ns -ne --no-mcp -np turn off skill, extension, MCP and prompt-template
+ *  discovery; PI_CODING_AGENT_DIR points at a folder of its own holding only a
+ *  models.json for the local model. The key stays in the agent's env: models.json
+ *  reads it with `!printenv`, so it is never written to disk. */
+export function piLocalSetup(command: string, llm: LocalLlm, configDir: string): { command: string; env: Record<string, string>; modelsJson: string } {
+  const CLEAN = ['-ns', '-ne', '--no-mcp', '-np'];
+  const [bin, ...rest] = command.trim().split(/\s+/);
+  const flags = [...CLEAN, ...rest.filter((a) => !CLEAN.includes(a))];
+  if (!MODEL_FLAG.test(command)) flags.push('--model', `local/${llm.model}`);
+  const models = {
+    providers: {
+      local: {
+        baseUrl: llm.baseUrl,
+        api: 'openai-completions',
+        apiKey: llm.apiKey ? '!printenv LOCAL_LLM_API_KEY' : 'none',
+        models: [{
+          id: llm.model,
+          name: llm.model,
+          reasoning: true,
+          input: ['text'],
+          contextWindow: 131072,
+          maxTokens: 32768,
+          // Qwen4 accepts only off|low|high|xhigh; Pi's default level is "medium".
+          thinkingLevelMap: { off: 'off', minimal: 'low', low: 'low', medium: 'high', high: 'high', xhigh: 'xhigh', max: 'xhigh' }
+        }]
+      }
+    }
+  };
+  const env: Record<string, string> = { PI_CODING_AGENT_DIR: configDir, PI_OFFLINE: '1', PI_TELEMETRY: '0', PI_SKIP_VERSION_CHECK: '1' };
+  if (llm.apiKey) env.LOCAL_LLM_API_KEY = llm.apiKey;
+  return { command: [bin, ...flags].join(' '), env, modelsJson: JSON.stringify(models, null, 2) };
 }
 
 export function isOpencodeCommand(command: string): boolean {

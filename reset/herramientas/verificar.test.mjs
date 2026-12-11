@@ -11,6 +11,7 @@ import { verificarMision } from './verificar.mjs';
 
 const VIDEO = { codec_name: 'h264', width: 720, height: 1280, duration: '12.000000' };
 const VIEWPORT = '<meta content="width=device-width, initial-scale=1" name=viewport>';
+const FALTA_FFMPEG = { error: { code: 'ENOENT' }, status: null };
 
 function respuestaFfprobe(video = VIDEO, duracion = video.duration) {
   return { status: 0, stdout: JSON.stringify({ streams: [video], format: { duration: duracion } }) };
@@ -58,7 +59,11 @@ function misionDePrueba(t, { precio, mercado, piso = 150 } = {}) {
 }
 
 function revisar(dir, respuesta = respuestaFfprobe()) {
-  return verificarMision(dir, { ejecutar: () => respuesta });
+  return verificarMision(dir, {
+    ffprobe: 'ffprobe-de-prueba',
+    ffmpeg: 'ffmpeg-de-prueba',
+    ejecutar: (comando) => comando === 'ffprobe-de-prueba' ? respuesta : FALTA_FFMPEG
+  });
 }
 
 function comprobacion(revision, nombre) {
@@ -71,7 +76,9 @@ test('aprueba una campaña completa antes de resultado.json, guarda la revisión
   const dir = misionDePrueba(t);
   const revision = verificarMision(dir, {
     ffprobe: 'ffprobe-de-prueba',
+    ffmpeg: 'ffmpeg-de-prueba',
     ejecutar(comando, args, opciones) {
+      if (comando === 'ffmpeg-de-prueba') return FALTA_FFMPEG;
       assert.equal(comando, 'ffprobe-de-prueba');
       assert.equal(args.at(-1), path.join(dir, 'anuncio.mp4'));
       assert.ok(args.includes('V:0'));
@@ -180,6 +187,48 @@ test('acepta el precio por regla con advertencia cuando el piso de mercado es in
   assert.ok(revision.aprobado, JSON.stringify(revision.comprobaciones));
 });
 
+test('cita las restricciones contradictorias aunque cambien las tildes o mayúsculas', (t) => {
+  const dir = misionDePrueba(t);
+  const brief = leerJson(dir, 'brief.json');
+  const nombre = 'brief_coherente_con_investigacion';
+  brief.restricciones = ['No hay precios de competencia en BOB', 'SÍN PRÉCIO de la competencia'];
+  escribirJson(dir, 'brief.json', brief);
+  const contradiccion = comprobacion(revisar(dir), nombre);
+  assert.equal(contradiccion.ok, false);
+  for (const restriccion of brief.restricciones) assert.ok(contradiccion.detalle.includes(restriccion));
+
+  const restriccionesOriginales = brief.restricciones;
+  brief.restricciones = ['Evitar comparativas de precio en publicidad'];
+  escribirJson(dir, 'brief.json', brief);
+  assert.equal(comprobacion(revisar(dir), nombre).ok, true);
+
+  const investigacion = leerJson(dir, 'investigacion.json');
+  investigacion.competidores[0].precio = null;
+  escribirJson(dir, 'investigacion.json', investigacion);
+  escribirJson(dir, 'brief.json', { ...brief, restricciones: restriccionesOriginales });
+  assert.equal(comprobacion(revisar(dir), nombre).ok, true);
+});
+
+test('contrasta ambos extremos de un rango con valores JSON y acepta decimales, porcentajes y tolerancia', (t) => {
+  const dir = misionDePrueba(t);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  investigacion.competidores.push({ ...investigacion.competidores[0], nombre: 'Otro competidor de prueba', precio: 3.8 });
+  investigacion.limitaciones.push('Texto de prueba con 349, 369 y 380');
+  const oportunidadConRespaldo = 'Hay hasta 7 opciones; el margen es 40 %, con referencias de Bs 151 y Bs 3,80.';
+  investigacion.oportunidades = [oportunidadConRespaldo, 'Rango Bs 349-369, con un máximo de Bs 380.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  escribirJson(dir, 'finanzas.json', calcularFinanzas(leerJson(dir, 'pedido.json'), investigacion));
+
+  const nombre = 'oportunidades_con_numeros_reales';
+  const sinRespaldo = comprobacion(revisar(dir), nombre);
+  assert.equal(sinRespaldo.ok, false);
+  assert.match(sinRespaldo.detalle, /para 349, 369, 380\.$/);
+
+  investigacion.oportunidades = [oportunidadConRespaldo];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  assert.equal(comprobacion(revisar(dir), nombre).ok, true);
+});
+
 test('un documento inválido queda reflejado en revision.json', (t) => {
   const dir = misionDePrueba(t);
   fs.writeFileSync(path.join(dir, 'pedido.json'), '{');
@@ -214,6 +263,59 @@ test('rechaza la misión y registra el motivo cuando falta ffprobe', (t) => {
   const evento = JSON.parse(fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8'));
   assert.equal(evento.estado, 'error');
   assert.equal(evento.identidad, 'god');
+});
+
+test('guarda un fotograma en el punto medio de cada escena y del cierre', (t) => {
+  const dir = misionDePrueba(t);
+  const guion = leerJson(dir, 'guion.json');
+  guion.escenas[0].segundos = 2;
+  guion.escenas[1].segundos = 4;
+  escribirJson(dir, 'guion.json', guion);
+
+  const capturas = [];
+  const revision = verificarMision(dir, {
+    ffprobe: 'ffprobe-de-prueba',
+    ffmpeg: 'ffmpeg-de-prueba',
+    ejecutar(comando, args, opciones) {
+      if (comando === 'ffprobe-de-prueba') return respuestaFfprobe();
+      capturas.push({ comando, args, opciones });
+      fs.writeFileSync(args.at(-1), 'Fotograma simulado');
+      return { status: 0 };
+    }
+  });
+
+  assert.equal(revision.aprobado, true);
+  assert.deepEqual(capturas.map(({ args }) => Number(args[args.indexOf('-ss') + 1])), [1, 4, 7.5, 10.5]);
+  for (const { comando, args, opciones } of capturas) {
+    assert.equal(comando, 'ffmpeg-de-prueba');
+    assert.equal(opciones.shell, false);
+    assert.ok(args.indexOf('-ss') < args.indexOf('-i'));
+    assert.equal(args[args.indexOf('-i') + 1], path.join(dir, 'anuncio.mp4'));
+    assert.equal(args[args.indexOf('-frames:v') + 1], '1');
+  }
+  const archivos = ['cierre.jpg', 'escena-1.jpg', 'escena-2.jpg', 'escena-3.jpg'];
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'revision')).sort(), archivos);
+  const video = comprobacion(leerJson(dir, 'revision.json'), 'anuncio_ffprobe');
+  assert.equal(video.ok, true);
+  for (const archivo of archivos) assert.ok(video.detalle.includes(`revision/${archivo}`));
+});
+
+test('la falta de ffmpeg omite los fotogramas sin afectar la aprobación del video', (t) => {
+  const dir = misionDePrueba(t);
+  let intentos = 0;
+  const revision = verificarMision(dir, {
+    ffprobe: 'ffprobe-de-prueba',
+    ffmpeg: 'ffmpeg-de-prueba',
+    ejecutar(comando) {
+      if (comando === 'ffprobe-de-prueba') return respuestaFfprobe();
+      intentos++;
+      return FALTA_FFMPEG;
+    }
+  });
+
+  assert.equal(revision.aprobado, true);
+  assert.deepEqual(comprobacion(revision, 'anuncio_ffprobe'), { nombre: 'anuncio_ffprobe', ok: true, detalle: '' });
+  assert.equal(intentos, 1);
 });
 
 test('un enlace exige ZIP y plan registrado; la revisión conserva las devoluciones y limita el contador', (t) => {

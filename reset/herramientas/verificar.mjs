@@ -4,6 +4,7 @@
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { esUrlHttps, validarFinanzasForma, validarRevision } from '../contratos/esquemas.mjs';
@@ -11,8 +12,10 @@ import { calcularFinanzas } from './finanzas.mjs';
 import { agregarEvento, escribirJson, fallar, leerJson, resolverMision, rutaEnMision } from './mision.mjs';
 import { validarArchivo } from './validar.mjs';
 
-const MONTO = String.raw`-?\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*`;
+const CIFRAS = String.raw`\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*`;
+const MONTO = `-?${CIFRAS}`;
 const MONTOS = new RegExp(MONTO, 'g');
+const NUMEROS_OPORTUNIDADES = new RegExp(String.raw`(?:(?<![\d%])[-−])?${CIFRAS}(?: *%)?`, 'g');
 const ETIQUETAS_VACIAS = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 const BLOQUES = new Set('address article blockquote br dd div dl dt footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p section table td th tr ul'.split(' '));
 const TEXTO_LITERAL = new Set(['script', 'style', 'title', 'textarea', 'noscript']);
@@ -75,10 +78,11 @@ function inspeccionarLanding(html) {
   return { texto, precios, script, viewport };
 }
 
-function valorMonto(texto) {
-  const partes = /^(-?)(\d{1,3}([., ])\d{3}(?:\3\d{3})*|\d+)(?:([.,])(\d{1,2}))?$/.exec(texto);
+function valorMonto(texto, maxDecimales = 2) {
+  const partes = /^(-?)(\d{1,3}([., ])\d{3}(?:\3\d{3})*|\d+)(?:([.,])(\d+))?$/.exec(texto);
   if (!partes || (partes[3] && partes[3] === partes[4])) return null;
   const [, signo, entero, , , decimales] = partes;
+  if ((decimales?.length ?? 0) > maxDecimales) return null;
   return Number(`${signo}${entero.replace(/[., ]/g, '')}.${decimales ?? '0'}`);
 }
 
@@ -108,9 +112,7 @@ function compararPrecio(fuente, montos, brief) {
   return '';
 }
 
-function verificarVideo(dir, ejecutar, ffprobe) {
-  const ruta = rutaEnMision(dir, 'anuncio.mp4');
-  if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return 'Falta el archivo anuncio.mp4.';
+function verificarVideo(ruta, ejecutar, ffprobe) {
   const r = ejecutar(ffprobe, [
     '-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-select_streams', 'V:0',
     '-show_entries', 'stream=codec_name,width,height,duration:format=duration', '-of', 'json', '-i', ruta
@@ -135,6 +137,44 @@ function verificarVideo(dir, ejecutar, ffprobe) {
       `${video.width ?? '?'}×${video.height ?? '?'} y ${duraciones.join(' / ') || 'duración desconocida'} s.`;
   }
   return '';
+}
+
+function guardarFotogramas(dir, video, ejecutar, ffmpeg) {
+  const guardados = [];
+  try {
+    const guion = leerJson(dir, 'guion.json');
+    if (!Array.isArray(guion?.escenas) || guion.escenas.length > 5) return guardados;
+    const duraciones = [...guion.escenas, guion.cierre].map((parte) => parte?.segundos);
+    if (duraciones.some((segundos) => !Number.isFinite(segundos) || segundos <= 0)) return guardados;
+
+    const carpeta = rutaEnMision(dir, 'revision');
+    fs.mkdirSync(carpeta, { recursive: true });
+    const temporal = fs.mkdtempSync(path.join(carpeta, '.fotogramas-'));
+    try {
+      let inicio = 0;
+      for (const [indice, segundos] of duraciones.entries()) {
+        const medio = inicio + segundos / 2;
+        inicio += segundos;
+        const nombre = indice === guion.escenas.length ? 'cierre.jpg' : `escena-${indice + 1}.jpg`;
+        const relativa = `revision/${nombre}`;
+        const destino = rutaEnMision(dir, relativa);
+        const salida = path.join(temporal, nombre);
+        const r = ejecutar(ffmpeg, [
+          '-nostdin', '-v', 'error', '-ss', medio.toFixed(6), '-protocol_whitelist', 'file',
+          '-f', 'mov', '-i', video, '-map', '0:V:0', '-frames:v', '1', '-update', '1', salida
+        ], { shell: false, timeout: 15_000, maxBuffer: 64 * 1024, windowsHide: true });
+        if (r.error?.code === 'ENOENT') break;
+        if (r.error || r.status !== 0 || !fs.statSync(salida, { throwIfNoEntry: false })?.size) continue;
+        fs.renameSync(salida, destino);
+        guardados.push(relativa);
+      }
+    } finally {
+      fs.rmSync(temporal, { recursive: true, force: true });
+    }
+  } catch {
+    // La extracción es opcional. Conserva las capturas que ya se publicaron.
+  }
+  return guardados;
 }
 
 function archivosPlan(dir) {
@@ -175,18 +215,65 @@ function verificarFinanzas(dir) {
   return diferencias.length ? `El recálculo de finanzas.mjs difiere en ${diferencias.join(', ')}.` : '';
 }
 
+function verificarCoherenciaBrief(dir) {
+  const competidores = leerJson(dir, 'investigacion.json')?.competidores;
+  if (!Array.isArray(competidores) || !competidores.some((c) => Number.isFinite(c?.precio))) return '';
+  const restricciones = leerJson(dir, 'brief.json')?.restricciones;
+  if (!Array.isArray(restricciones)) return '';
+
+  const contradicciones = restricciones.filter((texto) => typeof texto === 'string' && /\b(?:no\s+hay|sin)\s+precios?\b/
+    .test(texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()));
+  return contradicciones.length
+    ? `La investigación registra precios de competencia y contradice las restricciones ${contradicciones.map((texto) => `«${texto}»`).join(', ')}.`
+    : '';
+}
+
+function valoresNumericos(dato) {
+  if (Number.isFinite(dato)) return [dato];
+  return dato && typeof dato === 'object' ? Object.values(dato).flatMap(valoresNumericos) : [];
+}
+
+function verificarNumerosOportunidades(dir) {
+  const investigacion = leerJson(dir, 'investigacion.json');
+  const oportunidades = investigacion?.oportunidades;
+  if (!Array.isArray(oportunidades) || !oportunidades.length) return '';
+  const finanzas = leerJson(dir, 'finanzas.json');
+  const valores = [...valoresNumericos(investigacion), ...valoresNumericos(finanzas)];
+  const sinRespaldo = new Set();
+  for (const texto of oportunidades) {
+    if (typeof texto !== 'string') continue;
+    for (const [literal] of normalizarEspacios(texto).matchAll(NUMEROS_OPORTUNIDADES)) {
+      const porcentaje = literal.endsWith('%');
+      const monto = literal.replace(/ *%$/, '').replace(/^−/, '-');
+      if (monto.replace(/\D/g, '').length < 2) continue;
+      const numero = valorMonto(monto, Infinity);
+      if (numero === null) continue;
+      const respaldado = valores.some((valor) => Math.abs(valor - numero) <= 1 ||
+        (porcentaje && Math.abs(valor) <= 1 && Math.abs(valor * 100 - numero) <= 1));
+      if (!respaldado) sinRespaldo.add(`${numero}${porcentaje ? '%' : ''}`);
+    }
+  }
+  return sinRespaldo.size ? `Faltan valores de respaldo en investigación o finanzas para ${[...sinRespaldo].join(', ')}.` : '';
+}
+
 /** Ejecuta la revisión y registra el informe y el evento en la misión resuelta. */
-export function verificarMision(dir, { ejecutar = spawnSync, ffprobe = process.env.RESET_FFPROBE || 'ffprobe' } = {}) {
+export function verificarMision(dir, {
+  ejecutar = spawnSync,
+  ffprobe = process.env.RESET_FFPROBE || 'ffprobe',
+  ffmpeg = process.env.RESET_FFMPEG || 'ffmpeg'
+} = {}) {
   const comprobaciones = [];
   const presentes = new Set(fs.readdirSync(dir));
   function comprobar(nombre, revisar) {
-    let detalle;
     try {
-      detalle = revisar();
+      const resultado = revisar();
+      comprobaciones.push(typeof resultado === 'string'
+        ? { nombre, ok: !resultado, detalle: resultado }
+        : { nombre, ...resultado });
     } catch (e) {
-      detalle = e.code ? `No se pudo completar la comprobación (${e.code}).` : e.message;
+      const detalle = e.code ? `No se pudo completar la comprobación (${e.code}).` : e.message;
+      comprobaciones.push({ nombre, ok: false, detalle });
     }
-    comprobaciones.push({ nombre, ok: !detalle, detalle });
   }
 
   for (const archivo of ['pedido.json', 'investigacion.json', 'finanzas.json', 'brief.json', 'guion.json']) {
@@ -206,6 +293,8 @@ export function verificarMision(dir, { ejecutar = spawnSync, ffprobe = process.e
       ? '' : 'investigacion.json debe incluir al menos un competidor con una fuente HTTPS.';
   });
   comprobar('finanzas_recalculadas', () => verificarFinanzas(dir));
+  comprobar('brief_coherente_con_investigacion', () => verificarCoherenciaBrief(dir));
+  comprobar('oportunidades_con_numeros_reales', () => verificarNumerosOportunidades(dir));
 
   let brief;
   function comprobarPrecio(nombre, montos) {
@@ -232,7 +321,14 @@ export function verificarMision(dir, { ejecutar = spawnSync, ffprobe = process.e
     ? comprobarPrecio('landing/index.html', (moneda) => preciosLanding(landing, moneda)) : faltaLanding);
   comprobar('landing_sin_script', () => !landing ? faltaLanding : landing.script ? 'landing/index.html contiene una etiqueta <script>.' : '');
   comprobar('landing_meta_viewport', () => !landing ? faltaLanding : landing.viewport ? '' : 'Falta meta viewport en landing/index.html.');
-  comprobar('anuncio_ffprobe', () => verificarVideo(dir, ejecutar, ffprobe));
+  comprobar('anuncio_ffprobe', () => {
+    const ruta = rutaEnMision(dir, 'anuncio.mp4');
+    if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return 'Falta el archivo anuncio.mp4.';
+    const error = verificarVideo(ruta, ejecutar, ffprobe);
+    const fotogramas = guardarFotogramas(dir, ruta, ejecutar, ffmpeg);
+    const detalleFotogramas = fotogramas.length ? `Fotogramas guardados en ${fotogramas.join(', ')}.` : '';
+    return { ok: !error, detalle: [error, detalleFotogramas].filter(Boolean).join('\n') };
+  });
 
   if (tipoResultado === 'enlace') {
     comprobar('conocimiento_zip', () => fs.statSync(rutaEnMision(dir, 'conocimiento.zip'), { throwIfNoEntry: false })?.isFile()

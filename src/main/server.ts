@@ -20,7 +20,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
-import { isOpencodeCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, spawnWithLocalModel, withLocalModel } from './localLlm';
+import { isOpencodeCommand, isPiCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, piLocalSetup, spawnWithLocalModel, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -28,7 +28,7 @@ import {
 } from './git';
 import { readAgentUsage, readContextTokens, resolveSessionCwd } from './transcript';
 import { SlackWebhookServer } from './slack';
-import { normalizeAgentProvider, providerPreset } from '../shared/agentProvider';
+import { normalizeAgentProvider, providerPreset, type AgentProvider } from '../shared/agentProvider';
 import { resolveCommand as resolveCliCommand } from './shellEnv';
 import { toolCatalog } from '../shared/toolCatalog';
 import { listLocalSkills, loadCatalog } from './skills';
@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, identityCwd, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, identityCwd, identityEngine, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -108,7 +108,19 @@ const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf
  *  no restart; it only ever travels in the agent's own env. */
 function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean }): { command: string; env: Record<string, string> } | null {
   const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
-  if (!llm || !isOpencodeCommand(command)) return null;
+  if (!llm) return null;
+  if (isPiCommand(command)) {
+    // Clean Pi: its own config dir per agent, holding only the local model.
+    // This overrides the hive's PI_CODING_AGENT_DIR (env is merged after it),
+    // so the copy of ~/.pi the hive makes for pi agents is never read.
+    const home = process.env.HARNESS_HOME || readConfig().harnessHome || process.cwd();
+    const configDir = join(home, '.pi-local', (agent?.id || 'default').replace(/[^A-Za-z0-9_-]/g, '_'));
+    const pi = piLocalSetup(command, llm, configDir);
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, 'models.json'), pi.modelsJson, { encoding: 'utf8', mode: 0o600 });
+    return { command: pi.command, env: pi.env };
+  }
+  if (!isOpencodeCommand(command)) return null;
   const cfg = readConfig();
   const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
   try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
@@ -275,7 +287,13 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
   if (!core.ptyAvailable || !core.pty) return { ok: false, error: 'node-pty unavailable' };
   const agent = core.hive.registry().agents[id];
   if (!agent) return { ok: false, error: `unknown identity ${id}` };
-  const provider = normalizeAgentProvider(agent.provider) ?? 'claude';
+  let provider: AgentProvider;
+  try {
+    // RESET_AGENTES_MOTOR may move contract identities to pi or opencode.
+    provider = normalizeAgentProvider(identityEngine(id, normalizeAgentProvider(agent.provider) ?? 'claude')) ?? 'claude';
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
   const requested = providerPreset(provider).defaultCommand;
   const local = localLlmSpawn(requested, { id, isGod: agent.isGod === true });
   const [bin, ...extraArgs] = (local?.command ?? requested).split(/\s+/);
@@ -288,11 +306,20 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
     { semanticMemory: core.memory.active(), theme: 'dark' }
   );
   const ptyId = `pty-${id}`;
+  // D19: the ProcessManager (re)launches identities here, not through pty.spawn,
+  // so the read-only sandbox must wrap this path too. A bad setting or a missing
+  // bwrap refuses the launch instead of starting the agent unprotected.
+  let launch: { command: string; args: string[] };
+  try {
+    launch = sandboxSpawn(id, bin, [...extraArgs, ...inj.args], identityCwd(id, agent.cwd));
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
   // An open terminal for this id was latched by the "process exited" of its last
   // sleep; this re-arms it for the new process.
   broadcast(`pty:relaunch:${ptyId}`, undefined);
   const res = core.pty.spawn(
-    { id: ptyId, cwd: agent.cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
+    { id: ptyId, cwd: agent.cwd, command: launch.command, args: launch.args, env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
     null
   );
   if (!res.ok) return { ok: false, error: res.error ?? 'spawn failed' };
@@ -502,8 +529,15 @@ function buildHandlers(): Map<string, Handler> {
     let tookSlot = false;
     const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown; departmentId?: unknown; isDirector?: unknown } | null;
     if (meta && typeof meta === 'object' && core.hive.enabled()) {
-      const provider = normalizeAgentProvider(meta.provider) ?? 'claude';
       if (typeof meta.id === 'string' && meta.id && meta.id !== id) agentId = meta.id;
+      // RESET_AGENTES_MOTOR: a contract identity runs on its configured engine,
+      // whatever command the UI sent (validated at boot, so this cannot throw).
+      const asked = normalizeAgentProvider(meta.provider) ?? 'claude';
+      const provider = normalizeAgentProvider(identityEngine(agentId, asked)) ?? asked;
+      if (provider !== asked) {
+        meta.provider = provider;
+        full.command = providerPreset(provider).defaultCommand;
+      }
       // Contract identities run in RESET_AGENTES_CWD, not in the UI's default folder.
       full.cwd = identityCwd(agentId, full.cwd as string);
       // The send-only prep assistant is not an agent identity: it takes no slot.
@@ -1174,6 +1208,10 @@ export async function startWebServer(opts?: {
   // D19: check the read-only setting once at boot, so a typo stops the server
   // instead of every agent spawn failing later.
   sandboxSpawn('god', 'true', [], '/');
+  identityEngine('god', 'opencode');
+  if (process.env.RESET_AGENTES_MOTOR?.trim()) {
+    console.log(`[reset] contract agents engine: ${process.env.RESET_AGENTES_MOTOR.trim()}`);
+  }
   if (process.env.RESET_AGENTES_SOLO_LECTURA?.trim()) {
     console.log(`[reset] contract agents run with read-only: ${process.env.RESET_AGENTES_SOLO_LECTURA.trim()}`);
   }

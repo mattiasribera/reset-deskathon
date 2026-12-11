@@ -116,6 +116,38 @@ export function identityCwd(id: string, requested: string, env: NodeJS.ProcessEn
   return fixed;
 }
 
+/** Engine of a contract identity. RESET_AGENTES_MOTOR is a comma list: a bare
+ *  engine is the default for every contract identity, `<id>=<engine>` sets one
+ *  (e.g. `pi,god=opencode`). Engines: pi, opencode. Unset: the registered
+ *  provider. Any other agent always keeps its own. A bad value throws. */
+export const IDENTITY_ENGINES = ['pi', 'opencode'] as const;
+export function identityEngine(id: string, provider: string, env: NodeJS.ProcessEnv = process.env): string {
+  const raw = env.RESET_AGENTES_MOTOR?.trim();
+  if (!raw) return provider;
+  const bad = (why: string): never => {
+    throw new Error(`RESET_AGENTES_MOTOR: ${why} (got "${raw}"; use e.g. "pi" or "pi,god=opencode")`);
+  };
+  const isEngine = (e: string) => (IDENTITY_ENGINES as readonly string[]).includes(e);
+  let fallback: string | undefined;
+  const perId: Record<string, string> = {};
+  for (const part of raw.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const eq = part.indexOf('=');
+    if (eq < 0) {
+      if (!isEngine(part)) bad(`unknown engine ${part}`);
+      if (fallback) bad('more than one default engine');
+      fallback = part;
+      continue;
+    }
+    const who = part.slice(0, eq).trim();
+    const engine = part.slice(eq + 1).trim();
+    if (!Object.hasOwn(CONTRACT_IDENTITIES, who)) bad(`unknown identity ${who}`);
+    if (!isEngine(engine)) bad(`unknown engine "${engine}" for ${who}`);
+    perId[who] = engine;
+  }
+  if (!Object.hasOwn(CONTRACT_IDENTITIES, id)) return provider;
+  return perId[id] ?? fallback ?? provider;
+}
+
 /** D19: folders the 9 contract identities may read but never write.
  *  RESET_AGENTES_SOLO_LECTURA is a `:`-separated list of absolute folders (the
  *  repo they run in, at least). The agent then runs under bubblewrap with those
