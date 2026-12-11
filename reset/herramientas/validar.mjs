@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { VALIDADORES, validarPedido, validarEvento } from '../contratos/esquemas.mjs';
 import { calcularFinanzas } from './finanzas.mjs';
+import { leerVersiones, tareasAnteriores } from './plan.mjs';
 import { resolverMision, rutaEnMision, leerJson, fallar } from './mision.mjs';
 
 const CAMPOS_FINANZAS = [
@@ -42,6 +43,16 @@ export function validarArchivo(dir, archivo) {
 
   if (archivo === 'brief.json') return validador(datos, leerJson(dir, 'finanzas.json', { opcional: true }) ?? null);
   if (archivo === 'guion.json') return validador(datos, leerJson(dir, 'brief.json', { opcional: true }));
+  if (archivo === 'plan.json') {
+    // v2: plan.json es la copia de la última versión de planes/; las dependencias pueden
+    // apuntar a tareas de versiones anteriores.
+    const vs = leerVersiones(dir);
+    const r = validador(datos, tareasAnteriores(vs, datos.version ?? Infinity));
+    if (vs.length && datos.version !== vs.at(-1).version) r.errores.push({ campo: 'version', mensaje: `plan.json tiene que ser la última versión registrada (v${vs.at(-1).version}); usa plan.mjs registrar` });
+    if (!vs.length) r.errores.push({ campo: 'planes/', mensaje: 'no hay versiones registradas; usa plan.mjs registrar' });
+    r.ok = r.errores.length === 0;
+    return r;
+  }
 
   const r = validador(datos);
   if (archivo === 'finanzas.json' && r.ok) {

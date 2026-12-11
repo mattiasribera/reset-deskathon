@@ -21,6 +21,28 @@ export const REGISTRO = Object.freeze({
   revisor: ['verificar.mjs', 'validar.mjs', 'evento.mjs']
 });
 
+/**
+ * v2 (constitución, 2026-12-11): las 9 identidades del MVP. `agente` es la clave de
+ * departamento que usan los eventos de la API (compatibilidad con v1); `depto` es la
+ * carpeta del vault corporativo.
+ */
+const H = ['validar.mjs', 'evento.mjs', 'conocimiento.mjs'];
+export const IDENTIDADES = Object.freeze({
+  god: { rol: 'god', agente: 'ceo', depto: 'direccion', herramientas: ['plan.mjs', 'verificar.mjs', ...H] },
+  'jefe-mercado': { rol: 'jefe', agente: 'mercado', depto: 'mercado', herramientas: [...H] },
+  'investigador-mercado': { rol: 'especialista', agente: 'mercado', depto: 'mercado', herramientas: ['websearch', 'webfetch', ...H] },
+  'jefe-finanzas': { rol: 'jefe', agente: 'finanzas', depto: 'finanzas', herramientas: [...H] },
+  'especialista-precios': { rol: 'especialista', agente: 'finanzas', depto: 'finanzas', herramientas: ['finanzas.mjs', ...H] },
+  'jefe-creatividad': { rol: 'jefe', agente: 'creativo', depto: 'creatividad', herramientas: [...H] },
+  'productor-audiovisual': { rol: 'especialista', agente: 'creativo', depto: 'creatividad', herramientas: ['video.mjs', ...H] },
+  'jefe-tecnologia': { rol: 'jefe', agente: 'tecnologia', depto: 'tecnologia', herramientas: [...H] },
+  'generador-landing': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', herramientas: ['landing.mjs', ...H] }
+});
+export const ROLES = ['god', 'jefe', 'especialista', 'sistema'];
+export const ACCIONES_GOD = ['DELEGATE', 'DELEGATE_PARALLEL', 'REQUEST_INFORMATION', 'REQUEST_DEPARTMENT_REPORT', 'REVIEW', 'REPLAN', 'CHANGE_PRIORITY', 'CANCEL_TASK', 'REQUEST_APPROVAL', 'WAIT', 'COMPLETE', 'FAIL'];
+export const MAX_VERSIONES_PLAN = 5;
+export const MAX_SLOT = 16;
+
 export const MAX_TAREAS_PLAN = 8;
 export const MAX_RECURSOS = 6;
 export const MAX_MENSAJE_EVENTO = 200;
@@ -32,6 +54,8 @@ const RE_WHATSAPP = /^\+?[0-9]{8,15}$/;
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_COLOR = /^#[0-9a-fA-F]{6}$/;
 const RE_ID_TAREA = /^[a-z0-9_-]{1,32}$/;
+export const RE_EMPRESA = /^emp_[a-z0-9]{10}$/;
+export const RE_TRABAJO = /^trb_[a-z0-9]{10}$/;
 
 // ── utilidades ────────────────────────────────────────────────────────────────
 
@@ -137,7 +161,8 @@ export function validarPedido(p) {
     err('', 'el pedido debe ser un objeto JSON');
     return fin();
   }
-  soloCampos(p, '', ['pedido', 'negocio', 'finanzas', 'recursos'], err);
+  soloCampos(p, '', ['pedido', 'negocio', 'finanzas', 'recursos', 'empresa_id'], err);
+  if (p.empresa_id !== undefined && (typeof p.empresa_id !== 'string' || !RE_EMPRESA.test(p.empresa_id))) err('empresa_id', 'formato emp_ + 10 caracteres [a-z0-9]');
   texto(p.pedido, 'pedido', err, { max: 1000 });
 
   if (!esObjeto(p.negocio)) err('negocio', 'es obligatorio');
@@ -189,7 +214,13 @@ export function validarEvento(e) {
     err('', 'el evento debe ser un objeto');
     return fin();
   }
-  soloCampos(e, '', ['seq', 'agente', 'estado', 'mensaje', 'ts', 'artefacto'], err);
+  soloCampos(e, '', ['seq', 'agente', 'estado', 'mensaje', 'ts', 'artefacto', 'identidad', 'rol', 'slot'], err);
+  if (e.identidad !== undefined && e.identidad !== null) {
+    if (!Object.hasOwn(IDENTIDADES, e.identidad)) err('identidad', 'identidad no registrada');
+    else if (e.agente !== undefined && IDENTIDADES[e.identidad].agente !== e.agente) err('agente', `para ${e.identidad} debe ser "${IDENTIDADES[e.identidad].agente}"`);
+  }
+  if (e.rol !== undefined && e.rol !== null && !ROLES.includes(e.rol)) err('rol', `debe ser uno de: ${ROLES.join(', ')}`);
+  if (e.slot !== undefined && e.slot !== null && !(Number.isInteger(e.slot) && e.slot >= 1 && e.slot <= MAX_SLOT)) err('slot', `entero de 1 a ${MAX_SLOT} o null`);
   if (!AGENTES_EVENTO.includes(e.agente)) err('agente', `debe ser uno de: ${AGENTES_EVENTO.join(', ')}`);
   if (!ESTADOS_AGENTE.includes(e.estado)) err('estado', `debe ser uno de: ${ESTADOS_AGENTE.join(', ')}`);
   texto(e.mensaje, 'mensaje', err, { max: MAX_MENSAJE_EVENTO });
@@ -206,43 +237,54 @@ export function validarEvento(e) {
   return fin();
 }
 
-// ── plan.json (ceo) ───────────────────────────────────────────────────────────
+// ── plan versionado (GOD, v2) ─────────────────────────────────────────────────
 
-export function validarPlan(plan) {
+/**
+ * Valida una propuesta de plan (o una versión ya registrada).
+ * `anteriores`: tareas de versiones previas (para dependencias y CANCEL_TASK).
+ */
+export function validarPlan(plan, anteriores = []) {
   const { err, fin } = nuevo();
   if (!esObjeto(plan) || !Array.isArray(plan.tareas)) {
-    err('tareas', 'el plan debe ser { "tareas": [...] }');
+    err('tareas', 'el plan debe tener "tareas": [...]');
     return fin();
   }
-  soloCampos(plan, '', ['tareas'], err);
+  soloCampos(plan, '', ['version', 'creado', 'motivo', 'basado_en', 'acciones', 'tareas'], err);
+  if (plan.version !== undefined && !(Number.isInteger(plan.version) && plan.version >= 1 && plan.version <= MAX_VERSIONES_PLAN)) {
+    err('version', `entero de 1 a ${MAX_VERSIONES_PLAN}`);
+  }
+  texto(plan.motivo, 'motivo', err, { max: 300 });
+  if (plan.basado_en !== undefined && (!Array.isArray(plan.basado_en) || plan.basado_en.some((n) => !Number.isInteger(n) || n < 1))) {
+    err('basado_en', 'lista de números de evento (seq)');
+  }
   const { tareas } = plan;
-  if (tareas.length === 0) err('tareas', 'el plan no tiene tareas');
-  if (tareas.length > MAX_TAREAS_PLAN) err('tareas', `máximo ${MAX_TAREAS_PLAN} tareas`);
+  if (tareas.length > MAX_TAREAS_PLAN) err('tareas', `máximo ${MAX_TAREAS_PLAN} tareas por versión`);
+  const previas = new Map(anteriores.filter((t) => esObjeto(t) && typeof t.id === 'string').map((t) => [t.id, t]));
   const ids = new Map();
   tareas.forEach((t, i) => {
     const c = `tareas[${i}]`;
     if (!esObjeto(t)) return err(c, 'debe ser un objeto');
     soloCampos(t, c, ['id', 'agente', 'objetivo', 'dependencias', 'herramientas', 'entregable'], err);
     if (typeof t.id !== 'string' || !RE_ID_TAREA.test(t.id)) err(`${c}.id`, 'id inválido');
-    else if (ids.has(t.id)) err(`${c}.id`, `id repetido: ${t.id}`);
+    else if (ids.has(t.id) || previas.has(t.id)) err(`${c}.id`, `id repetido (también cuenta en versiones anteriores): ${t.id}`);
     else ids.set(t.id, t);
-    if (!AGENTES.includes(t.agente)) err(`${c}.agente`, `agente no registrado: ${t.agente}`);
+    const ident = IDENTIDADES[t.agente];
+    if (!Object.hasOwn(IDENTIDADES, t.agente)) err(`${c}.agente`, `identidad no registrada: ${t.agente}`);
     texto(t.objetivo, `${c}.objetivo`, err, { max: 300 });
     texto(t.entregable, `${c}.entregable`, err, { max: 80 });
     if (!Array.isArray(t.dependencias)) err(`${c}.dependencias`, 'debe ser una lista');
     if (!Array.isArray(t.herramientas)) err(`${c}.herramientas`, 'debe ser una lista');
-    else if (AGENTES.includes(t.agente)) {
-      for (const h of t.herramientas) {
-        if (!REGISTRO[t.agente].includes(h)) err(`${c}.herramientas`, `herramienta no permitida para ${t.agente}: ${h}`);
-      }
+    else if (ident) {
+      for (const h of t.herramientas) if (!ident.herramientas.includes(h)) err(`${c}.herramientas`, `herramienta no permitida para ${t.agente}: ${h}`);
     }
   });
-  // dependencias existentes y sin ciclos
+  const existe = (id) => ids.has(id) || previas.has(id);
   for (const [id, t] of ids) {
     for (const d of Array.isArray(t.dependencias) ? t.dependencias : []) {
-      if (!ids.has(d)) err(`tareas.${id}.dependencias`, `depende de una tarea que no existe: ${d}`);
+      if (!existe(d)) err(`tareas.${id}.dependencias`, `depende de una tarea que no existe: ${d}`);
     }
   }
+  // ciclos (solo dentro de esta versión: las anteriores ya fueron validadas)
   const estado = new Map();
   const visitar = (id, camino) => {
     if (estado.get(id) === 'hecho') return false;
@@ -251,14 +293,34 @@ export function validarPlan(plan) {
       return true;
     }
     estado.set(id, 'visitando');
-    const t = ids.get(id);
-    for (const d of Array.isArray(t?.dependencias) ? t.dependencias : []) {
+    for (const d of Array.isArray(ids.get(id)?.dependencias) ? ids.get(id).dependencias : []) {
       if (ids.has(d) && visitar(d, [...camino, id])) return true;
     }
     estado.set(id, 'hecho');
     return false;
   };
   for (const id of ids.keys()) if (visitar(id, [])) break;
+
+  if (!Array.isArray(plan.acciones) || plan.acciones.length === 0) err('acciones', 'debe ser una lista con al menos una acción');
+  else plan.acciones.forEach((a, i) => {
+    const c = `acciones[${i}]`;
+    if (!esObjeto(a)) return err(c, 'debe ser un objeto');
+    soloCampos(a, c, ['accion', 'destino', 'tarea', 'nota'], err);
+    if (!ACCIONES_GOD.includes(a.accion)) return err(`${c}.accion`, `debe ser una de: ${ACCIONES_GOD.join(', ')}`);
+    if (a.nota !== undefined) texto(a.nota, `${c}.nota`, err, { max: 300 });
+    if (a.accion === 'DELEGATE' || a.accion === 'DELEGATE_PARALLEL' || a.accion === 'REQUEST_DEPARTMENT_REPORT') {
+      if (!Object.hasOwn(IDENTIDADES, a.destino) || IDENTIDADES[a.destino].rol !== 'jefe') err(`${c}.destino`, 'GOD solo delega a jefes de departamento');
+    } else if (a.destino !== undefined && !Object.hasOwn(IDENTIDADES, a.destino)) err(`${c}.destino`, 'identidad no registrada');
+    if (['DELEGATE', 'DELEGATE_PARALLEL', 'CANCEL_TASK', 'CHANGE_PRIORITY', 'REVIEW'].includes(a.accion)) {
+      if (typeof a.tarea !== 'string' || !existe(a.tarea)) err(`${c}.tarea`, 'tiene que nombrar una tarea existente');
+    }
+    if ((a.accion === 'DELEGATE' || a.accion === 'DELEGATE_PARALLEL') && ids.has(a.tarea)) {
+      const t = ids.get(a.tarea);
+      if (IDENTIDADES[t.agente] && IDENTIDADES[a.destino] && IDENTIDADES[t.agente].depto !== IDENTIDADES[a.destino].depto) {
+        err(`${c}.destino`, `la tarea ${a.tarea} es de otro departamento`);
+      }
+    }
+  });
   return fin();
 }
 

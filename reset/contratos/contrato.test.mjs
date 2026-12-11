@@ -73,6 +73,14 @@ test('pedido: campo faltante, desconocido y valores fuera de rango', () => {
   for (const c of ['finanzas.otros_costos_unitarios', 'finanzas.margen_objetivo', 'negocio.pais', 'extra']) assert.ok(campos.includes(c), c);
 });
 
+test('pedido: empresa_id opcional con formato', () => {
+  const p = pedidoDemo();
+  p.empresa_id = 'emp_abc123def4';
+  assert.equal(validarPedido(p).ok, true);
+  p.empresa_id = '../otra';
+  assert.equal(validarPedido(p).ok, false);
+});
+
 test('pedido: recursos solo como ids, nunca rutas', () => {
   const p = pedidoDemo();
   p.recursos = [{ id: '../../etc/passwd' }];
@@ -132,20 +140,36 @@ test('finanzas: regla de redondeo (terminación en 9 solo si sube ≤ 7 %)', () 
 });
 
 // ── otros esquemas ──
-test('plan: rechaza agentes y herramientas fuera del registro, dependencias inexistentes y ciclos', () => {
-  const bueno = { tareas: [
-    { id: 't1', agente: 'mercado', objetivo: 'x', dependencias: [], herramientas: ['websearch'], entregable: 'investigacion.json' },
-    { id: 't2', agente: 'finanzas', objetivo: 'x', dependencias: ['t1'], herramientas: ['finanzas.mjs'], entregable: 'brief.json' }
-  ] };
+test('plan v2: identidades, acciones de GOD, dependencias y ciclos', () => {
+  const bueno = {
+    motivo: 'Plan inicial',
+    acciones: [{ accion: 'DELEGATE_PARALLEL', destino: 'jefe-mercado', tarea: 't1' }],
+    tareas: [
+      { id: 't1', agente: 'investigador-mercado', objetivo: 'x', dependencias: [], herramientas: ['websearch'], entregable: 'investigacion.json' },
+      { id: 't2', agente: 'especialista-precios', objetivo: 'x', dependencias: ['t1'], herramientas: ['finanzas.mjs'], entregable: 'finanzas.json' }
+    ]
+  };
   assert.deepEqual(validarPlan(bueno).errores, []);
   const malo = structuredClone(bueno);
   malo.tareas[0].agente = 'hacker';
   malo.tareas[1].herramientas = ['bash'];
   malo.tareas[1].dependencias = ['t9'];
-  assert.equal(validarPlan(malo).errores.length, 3);
+  assert.equal(validarPlan(malo).ok, false);
+  assert.ok(validarPlan(malo).errores.length >= 3);
   const ciclo = structuredClone(bueno);
   ciclo.tareas[0].dependencias = ['t2'];
   assert.ok(validarPlan(ciclo).errores.some((e) => e.mensaje.includes('ciclo')));
+  const aEspecialista = structuredClone(bueno);
+  aEspecialista.acciones[0].destino = 'investigador-mercado';
+  assert.ok(validarPlan(aEspecialista).errores.some((e) => e.mensaje.includes('solo delega a jefes')));
+  const otroDepto = structuredClone(bueno);
+  otroDepto.acciones[0].destino = 'jefe-finanzas';
+  assert.ok(validarPlan(otroDepto).errores.some((e) => e.mensaje.includes('otro departamento')));
+  // una versión nueva puede depender de tareas de versiones anteriores, pero no repetir ids
+  const v2 = { motivo: 'REPLAN', acciones: [{ accion: 'REPLAN' }], tareas: [{ id: 't3', agente: 'jefe-mercado', objetivo: 'y', dependencias: ['t1'], herramientas: [], entregable: 'investigacion.json' }] };
+  assert.deepEqual(validarPlan(v2, bueno.tareas).errores, []);
+  v2.tareas[0].id = 't1';
+  assert.equal(validarPlan(v2, bueno.tareas).ok, false);
 });
 
 test('investigación: fuente https obligatoria', () => {
@@ -178,6 +202,10 @@ test('revisión, resultado y evento', () => {
   assert.equal(validarRevision({ aprobado: true, intento: 1, comprobaciones: [{ nombre: 'x', ok: false, detalle: '' }], devoluciones: [] }).ok, false);
   assert.equal(validarResultado({ estado: 'listo', tipo: 'enlace', resumen: 'Campaña lista', advertencias: [] }).ok, true);
   assert.equal(validarEvento({ agente: 'mercado', estado: 'trabajando', mensaje: 'ok', ts: new Date().toISOString(), artefacto: { tipo: 'x', ruta: '../a' } }).ok, false);
+  const ts = new Date().toISOString();
+  assert.equal(validarEvento({ agente: 'finanzas', identidad: 'especialista-precios', rol: 'especialista', slot: 3, estado: 'trabajando', mensaje: 'ok', ts }).ok, true);
+  assert.equal(validarEvento({ agente: 'mercado', identidad: 'especialista-precios', estado: 'trabajando', mensaje: 'ok', ts }).ok, false); // agente no coincide
+  assert.equal(validarEvento({ agente: 'ceo', identidad: 'god', rol: 'god', slot: 99, estado: 'trabajando', mensaje: 'ok', ts }).ok, false);
 });
 
 // ── herramientas por línea de comandos ──
