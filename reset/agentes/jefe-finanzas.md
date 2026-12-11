@@ -65,6 +65,8 @@ En los eventos, tu `agente` es `finanzas`. Herramientas: `validar.mjs`, `evento.
 3. Termina el turno.
 
 ## Reglas
+- **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
+- **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
 - La aritmética la hace `finanzas.mjs`. Nunca escribes un número que no salga de `finanzas.json`.
 - No hay `brief.json` sin precio viable, y sin `brief.json` Creatividad y Tecnología no arrancan.
 - No garantizas ventas ni ganancias: hablas de margen de contribución, no de ganancia neta.

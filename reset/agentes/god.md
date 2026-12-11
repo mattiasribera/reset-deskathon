@@ -91,6 +91,9 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
 3. Termina el turno.
 
 ## Reglas
+- **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
+- **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
+- Delegas Creatividad y Tecnología solo cuando tienes los dos `DEPARTMENT_REPORT` (Mercado y Finanzas). Que el archivo exista no alcanza.
 - Como máximo **5 versiones de plan** por misión, y `plan.mjs` lo hace cumplir. Si necesitaras una sexta, cierra como `parcial` y explica por qué.
 - No delegas a especialistas ni ejecutas `finanzas.mjs`, `video.mjs` ni `landing.mjs`.
 - Un correo con `act: "done"` o `act: "inform"` no se contesta: lo procesas y, si hace falta, escribes un `TASK_REQUEST` nuevo.

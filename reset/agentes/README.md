@@ -29,6 +29,8 @@ Dueño: alexis. Contrato: `wiki/arquitectura.md` §9 a §11 del vault. Esquema e
 Inferencia: el paso 2 todavía es manual desde la interfaz (o con el registro del hive). Un script de carga automática queda fuera de esta tarea porque toca archivos de otros dueños.
 
 ## Convenciones que comparten las 9
+- **Solo escriben en la misión.** Ningún agente crea ni modifica archivos del repo; si falta una herramienta, `TASK_FAILED`. En la prueba en el hive (2026-12-11), un jefe escribió su propio `landing.mjs` y tocó `mision.mjs` al no encontrar la herramienta. El cierre de fondo es de permisos (servidor).
+- **Correo JSON válido, rutas con `/`.** El hive descarta sin aviso un correo que no se puede leer (`outbox/.sent/bad-*`). En la prueba se perdió así una devolución de GOD por un `C:\...` en el cuerpo.
 - **Precedencia.** Cada `.md` empieza diciendo que manda sobre `PROTOCOL.md` y el texto base del hive (tablero, ASK ME, spawn, MemPalace). Nadie le pide nada a una persona y los especialistas solo hablan con su jefe.
 - **Encabezado de cada correo.** El `body` empieza con dos líneas que se copian sin cambios en toda la cadena:
   ```
