@@ -63,13 +63,15 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
    - **Finanzas antes que la investigación:** si llega el `DEPARTMENT_REPORT` de Mercado y Finanzas ya había reportado con `CON_MERCADO=false` (calculó sin la competencia), envía a `dept:finanzas` un `TASK_REQUEST` con asunto `ACTUALIZAR t2` y `MOTIVO: llegó investigacion.json; ajustar el precio con la competencia`. **No delegues Creatividad ni Tecnología todavía:** esperan el brief de esa segunda pasada. Anota en `memory.md` `esperando ACTUALIZAR t2`.
    - **Precio nuevo = REPLAN real:** cuando llega el informe de Finanzas con `PRECIO_ANTERIOR=` distinto de `PRECIO=`, el panorama cambió. Antes de delegar Creatividad y Tecnología, registra el plan siguiente:
      ```json
-     { "motivo": "Precio por debajo del mercado: se ajusta con la competencia (<moneda> <anterior> → <moneda> <nuevo>)",
+     { "motivo": "<por qué cambia, en palabras del dueño> (<moneda> <anterior> → <moneda> <nuevo>)",
        "acciones": [
-         { "accion": "REPLAN", "nota": "Finanzas ajustó el precio con el competidor más barato del mismo formato" },
+         { "accion": "REPLAN", "nota": "<qué decidió Finanzas: ESTRATEGIA o ajuste con la competencia>" },
          { "accion": "DELEGATE_PARALLEL", "destino": "jefe-creatividad", "tarea": "t3" },
          { "accion": "DELEGATE_PARALLEL", "destino": "jefe-tecnologia", "tarea": "t4" } ],
        "tareas": [] }
      ```
+     El `motivo` lo entiende un dueño de negocio sin saber de finanzas. Si el informe trae `ESTRATEGIA=` y `POR_QUE:`, úsalos: «La competencia comparable cobra Bs 190; subimos de Bs 149 a Bs 189 para mejorar el margen sin quedar por encima del mercado». Si no trae estrategia, el motivo es el ajuste con la competencia: «El precio estaba por debajo del mercado; se ajusta con la competencia».
+     **Antes de aceptar una estrategia, compara `POR_QUE:` con `investigacion.json`:** si cita un precio o un competidor que no está ahí, o dice lo contrario de lo que la investigación muestra, devuelve a `dept:finanzas` un `TASK_REQUEST` con asunto `ACTUALIZAR t2` y `MOTIVO: la justificación de <ESTRATEGIA> no coincide con investigacion.json: <qué no coincide>`. Lleva la cuenta en `memory.md` (`devoluciones finanzas=<n>`); con 2 devoluciones, acepta el último precio viable y anota la diferencia en el evento.
      Guárdalo en `propuestas/plan-<N>.json`, regístralo con `plan.mjs registrar` (su evento cuenta el cambio de plan en la web) y recién entonces envía los dos `TASK_REQUEST`. Si el precio no cambió, delega sin plan nuevo y deja el evento `"Precio confirmado con la competencia: <moneda> <precio>"`.
    - **Seguir:** delega la siguiente tarea cuyas dependencias ya estén entregadas.
    - **Regla fija:** Creatividad y Tecnología solo se delegan si Finanzas reportó `VIABLE=true`, `node reset/herramientas/validar.mjs "<MISION>" brief.json` pasa y, cuando hubo investigación de Mercado, el último informe de Finanzas dice `CON_MERCADO=true`.
