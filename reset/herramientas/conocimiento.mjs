@@ -26,8 +26,8 @@ export const TIPOS = ['investigacion', 'procedimiento', 'informe', 'decision', '
 const MAX_NOTA = 200 * 1024;
 const RE_SECRETO = /(sk-[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|LOCAL_LLM_API_KEY\s*=|WEB_TOKEN\s*=|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})/;
 const RE_ID_MISION = /^[A-Za-z0-9_-]{1,40}$/;
-/** Archivos de la misión que viajan como entregables (misma lista blanca que /resultados). */
-const ENTREGABLES = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'guion.json', 'revision.json', 'resultado.json', 'plan.json'];
+/** Archivos de la misión que viajan como entregables del vault. */
+const ENTREGABLES = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'guion.json', 'revision.json', 'resultado.json', 'plan.json', 'informe.md'];
 
 // ── rutas ─────────────────────────────────────────────────────────────────────
 
@@ -358,7 +358,12 @@ export function exportar(empresa, dirMision, salida = 'conocimiento.zip', entorn
       if (e.isDirectory()) { recorrerVault(p); continue; }
       if (!e.isFile()) continue;
       const datos = fs.readFileSync(p);
-      if (/\.(md|json|html|css|txt|csv)$/i.test(e.name) && contieneSecreto(datos.toString('utf8'))) { excluidos.push(`${rel} (parece contener un secreto)`); continue; }
+      if (/\.(md|json|html|css|txt|csv)$/i.test(e.name)) {
+        const texto = datos.toString('utf8');
+        // El informe escapa estos signos en Markdown, incluso dentro de los nombres de variables.
+        const visible = e.name === 'informe.md' ? texto.replace(/\\([_=])/g, '$1') : texto;
+        if (contieneSecreto(visible)) { excluidos.push(`${rel} (parece contener un secreto)`); continue; }
+      }
       entradas.push({ nombre: `${empresa}/${rel}`, datos });
       manifiesto.push(`| ${rel} | ${datos.length} | ${crypto.createHash('sha256').update(datos).digest('hex').slice(0, 16)} |`);
     }

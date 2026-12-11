@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { registrar, leerVersiones } from './plan.mjs';
 import { leerZip } from './zip.mjs';
-import { crear, init, leer, leerFrontmatter } from './conocimiento.mjs';
+import { crear, exportar, init, leer, leerFrontmatter } from './conocimiento.mjs';
 import { MAX_VERSIONES_PLAN } from '../contratos/esquemas.mjs';
 
 const HERR = path.dirname(fileURLToPath(import.meta.url));
@@ -164,6 +164,28 @@ test('conocimiento: exportar arma un ZIP válido con vault, bitácora, planes, e
   assert.match(planes, /Versión 1/);
   const { meta } = leerFrontmatter(entradas.find((e) => e.nombre.endsWith('bitacora.md')).datos.toString('utf8'));
   assert.equal(meta.mission_id, 'trb_prueba0001');
+});
+
+test('conocimiento: exportar incluye el informe si existe y filtra credenciales escapadas en Markdown', (t) => {
+  const { raiz, mision, env } = entorno();
+  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  init(EMP, mision, env);
+  const exportarZip = () => {
+    exportar(EMP, mision, 'conocimiento.zip', env);
+    return leerZip(fs.readFileSync(path.join(mision, 'conocimiento.zip')));
+  };
+  assert.ok(!exportarZip().some((e) => e.nombre.endsWith('/informe.md')));
+
+  const informe = '# Tu plan de acción\n\nPrecio recomendado para la prueba — Bs 189.\n';
+  fs.writeFileSync(path.join(mision, 'informe.md'), informe);
+  const entrada = exportarZip().find((e) => e.nombre === `${EMP}/06_entregables/trb_prueba0001/informe.md`);
+  assert.equal(entrada?.datos.toString('utf8'), informe);
+
+  fs.writeFileSync(path.join(mision, 'informe.md'), 'WEB\\_TOKEN=valor-de-prueba');
+  const entradas = exportarZip();
+  assert.ok(!entradas.some((e) => e.nombre.endsWith('/informe.md')));
+  const manifest = entradas.find((e) => e.nombre.endsWith('MANIFEST.md')).datos.toString('utf8');
+  assert.match(manifest, /informe\.md \(parece contener un secreto\)/);
 });
 
 test('conocimiento: empresa_id inválido o de otra raíz se rechaza', () => {
