@@ -1405,5 +1405,33 @@
     "viewSource": "عرض المصدر",
     "loading": "جارٍ تحميل الصورة…",
     "decodeFailed": "تعذّر فك ترميز هذه الصورة — قد يكون الملف تالفًا أو امتداده خاطئًا"
+  },
+  "org": {
+    "title": "المؤسسة",
+    "summary": "{{departments}} أقسام · {{agents}} وكلاء",
+    "ceo": "المدير التنفيذي",
+    "seedStarter": "إنشاء الأقسام الأولية",
+    "newDepartmentName": "اسم القسم الجديد",
+    "missionOptional": "المهمة (اختياري)",
+    "addDepartment": "قسم",
+    "failed": "حدث خطأ ما",
+    "unassigned": "بدون قسم",
+    "rename": "إعادة تسمية",
+    "delete": "حذف القسم",
+    "confirmDelete": "حذف \"{{name}}\"؟ يبقى وكلاؤه بدون قسم.",
+    "moveTo": "نقل إلى قسم",
+    "makeDirector": "تعيين مديرًا",
+    "removeDirector": "إلغاء المدير",
+    "empty": "لا يوجد وكلاء بعد",
+    "addAgent": "وكيل",
+    "addDirector": "إضافة مدير",
+    "showOrg": "المؤسسة",
+    "showFloor": "أرضية المكتب",
+    "status": {
+      "idle": "خامل",
+      "working": "يعمل",
+      "blocked": "متوقف",
+      "done": "منتهٍ"
+    }
   }
 }

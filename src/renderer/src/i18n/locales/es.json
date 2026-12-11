@@ -1445,5 +1445,33 @@
     "noAgentSelected": "NINGÚN AGENTE SELECCIONADO",
     "spawnFromStrip": "Crea un agente desde la barra inferior.",
     "terminalAndBarLandHere": "El terminal y la barra de comandos aparecerán aquí."
+  },
+  "org": {
+    "title": "Organización",
+    "summary": "{{departments}} departamentos · {{agents}} agentes",
+    "ceo": "CEO",
+    "seedStarter": "Crear departamentos iniciales",
+    "newDepartmentName": "Nombre del nuevo departamento",
+    "missionOptional": "Misión (opcional)",
+    "addDepartment": "Departamento",
+    "failed": "Algo salió mal",
+    "unassigned": "Sin departamento",
+    "rename": "Renombrar",
+    "delete": "Eliminar departamento",
+    "confirmDelete": "¿Eliminar \"{{name}}\"? Sus agentes quedan, sin departamento.",
+    "moveTo": "Mover a departamento",
+    "makeDirector": "Hacer director",
+    "removeDirector": "Quitar director",
+    "empty": "Todavía no hay agentes",
+    "addAgent": "Agente",
+    "addDirector": "Agregar director",
+    "showOrg": "Organización",
+    "showFloor": "Piso de oficina",
+    "status": {
+      "idle": "libre",
+      "working": "trabajando",
+      "blocked": "bloqueado",
+      "done": "listo"
+    }
   }
 }

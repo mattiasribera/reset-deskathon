@@ -16,6 +16,7 @@ import { MisAgentes } from '@/views/MisAgentes';
 import { AgentDetailPanel } from '@/components/AgentDetailPanel';
 import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
+import { OrgBoard } from '@/components/OrgBoard';
 import { MichaelBooting } from '@/components/MichaelBooting';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { HivePicker } from '@/components/HivePicker';
@@ -53,6 +54,13 @@ export function App() {
   const bootingGodName = useResolvedGodName();
   const addAgentOpen = useStore(s => s.addAgentOpen);
   const setAddAgentOpen = useStore(s => s.setAddAgentOpen);
+  // Main canvas: the office floor or the organization board (departments).
+  const [mainView, setMainView] = useState<'floor' | 'org'>(() =>
+    (typeof localStorage !== 'undefined' && localStorage.getItem('rd.mainView') === 'floor') ? 'floor' : 'org');
+  const switchMainView = (view: 'floor' | 'org') => {
+    setMainView(view);
+    try { localStorage.setItem('rd.mainView', view); } catch { /* private mode */ }
+  };
   const clearPendingHires = useStore(s => s.clearPendingHires);
   const godStatus = useStore(s => s.godStatus);
   const fullscreenAgentId = useStore(s => s.fullscreenAgentId);
@@ -362,6 +370,22 @@ export function App() {
         {/* v0.3.4: the IDE button moved to agent level — every agent's header
             (sidebar detail, god Command Center, fullscreen) carries it. */}
         <button
+          className="cth-titlebar-nodrag cth-tip"
+          onClick={() => switchMainView(mainView === 'org' ? 'floor' : 'org')}
+          data-tip={mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
+          aria-label={mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            height: 28, padding: '0 10px', fontSize: 12,
+            background: 'var(--cth-paper-100)',
+            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+            border: 'none', borderRadius: 2, cursor: 'pointer',
+            color: 'var(--cth-ink-900)'
+          }}
+        >
+          {mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
+        </button>
+        <button
           className="cth-titlebar-nodrag cth-settings-btn cth-tip"
           onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }}
           data-tip="Settings"
@@ -414,10 +438,10 @@ export function App() {
         gap: 0
       }}>
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
-          <OfficeFloor />
+          {mainView === 'org' ? <OrgBoard /> : <OfficeFloor />}
           <MemoryPanel />
           {agentCount === 0 && godStatus === 'booting' && <MichaelBooting />}
-          {agentCount === 0 && godStatus !== 'booting' && (
+          {agentCount === 0 && godStatus !== 'booting' && mainView === 'floor' && (
             <div style={{
               position: 'absolute', inset: 0,
               display: 'flex', alignItems: 'center', justifyContent: 'center',

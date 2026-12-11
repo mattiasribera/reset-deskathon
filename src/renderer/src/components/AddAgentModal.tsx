@@ -6,6 +6,7 @@ import { SpritePortrait } from './SpritePortrait';
 import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, type Agent } from '@/store/store';
+import { useOrgUi } from './OrgBoard';
 import { OFFICE_CAST, DEFAULT_CHARACTER, type OfficeCharacterName } from '@/scene/office/cast';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
@@ -146,6 +147,10 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const { t: tr } = useTranslation();
   const rtl = useRtl();
   const addAgent = useStore(s => s.addAgent);
+  // Set when opened from a department column on the Organization board.
+  const deptPreset = useOrgUi(s => s.addPreset);
+  const setDeptPreset = useOrgUi(s => s.setAddPreset);
+  useEffect(() => () => setDeptPreset(null), [setDeptPreset]);
   // Deep links and file batches share one FIFO. The head alone seeds the form;
   // every item still requires an explicit spawn or skip.
   const hireQueue = useStore(s => s.hireQueue);
@@ -425,7 +430,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
         cwd,
         role: description.trim() || undefined,
         // A hire manifest may carry validated capability tags (routing hints).
-        capabilities: hireMeta?.capabilities
+        capabilities: hireMeta?.capabilities,
+        ...(deptPreset ? { departmentId: deptPreset.departmentId, isDirector: deptPreset.isDirector } : {})
       }
     });
     if (!spawnRes.ok) {

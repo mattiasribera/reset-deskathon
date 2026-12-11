@@ -1405,5 +1405,33 @@
     "viewSource": "查看源码",
     "loading": "正在加载图片…",
     "decodeFailed": "无法解码此图片——文件可能已损坏或扩展名有误"
+  },
+  "org": {
+    "title": "组织",
+    "summary": "{{departments}} 个部门 · {{agents}} 个代理",
+    "ceo": "首席执行官",
+    "seedStarter": "创建初始部门",
+    "newDepartmentName": "新部门名称",
+    "missionOptional": "使命（可选）",
+    "addDepartment": "部门",
+    "failed": "出了点问题",
+    "unassigned": "无部门",
+    "rename": "重命名",
+    "delete": "删除部门",
+    "confirmDelete": "删除“{{name}}”？其代理将保留，但不属于任何部门。",
+    "moveTo": "移至部门",
+    "makeDirector": "设为主管",
+    "removeDirector": "取消主管",
+    "empty": "还没有代理",
+    "addAgent": "代理",
+    "addDirector": "添加主管",
+    "showOrg": "组织",
+    "showFloor": "办公楼层",
+    "status": {
+      "idle": "空闲",
+      "working": "工作中",
+      "blocked": "受阻",
+      "done": "完成"
+    }
   }
 }

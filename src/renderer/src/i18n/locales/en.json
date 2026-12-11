@@ -1445,5 +1445,33 @@
     "noAgentSelected": "NO AGENT SELECTED",
     "spawnFromStrip": "Spawn an agent from the strip below.",
     "terminalAndBarLandHere": "The terminal and command bar will land here."
+  },
+  "org": {
+    "title": "Organization",
+    "summary": "{{departments}} departments · {{agents}} agents",
+    "ceo": "CEO",
+    "seedStarter": "Create starter departments",
+    "newDepartmentName": "New department name",
+    "missionOptional": "Mission (optional)",
+    "addDepartment": "Department",
+    "failed": "Something went wrong",
+    "unassigned": "No department",
+    "rename": "Rename",
+    "delete": "Delete department",
+    "confirmDelete": "Delete \"{{name}}\"? Its agents stay, without a department.",
+    "moveTo": "Move to department",
+    "makeDirector": "Make director",
+    "removeDirector": "Not director",
+    "empty": "No agents yet",
+    "addAgent": "Agent",
+    "addDirector": "Add director",
+    "showOrg": "Organization",
+    "showFloor": "Office floor",
+    "status": {
+      "idle": "idle",
+      "working": "working",
+      "blocked": "blocked",
+      "done": "done"
+    }
   }
 }
