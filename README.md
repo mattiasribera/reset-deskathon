@@ -96,10 +96,43 @@ node tools/cargar-organizacion.mjs --url ws://127.0.0.1:8890/cth/v1 --token-file
 
 It creates the 4 departments, registers each identity (jefes as directors), sets its role and pins `Mis instrucciones: reset/agentes/<id>.md…` at the top of its `memory.md`. `--cwd` is the agents' working folder: the repo root, because the instructions and `node reset/herramientas/…` are relative to it. Running it again changes nothing. `--reemplazar` also archives agents that are not in the roster and deletes departments it does not use. The agents start when they get mail.
 
+## Deska community panel
+
+`deska-panel/` is a Deska community panel: it shows the organization —
+Dirección and the hive departments, the 23 contract identities (GOD, jefes and
+especialistas, per `reset/contratos/esquemas.mjs`), open tasks and the
+inter-agent message feed — and exposes six actions that any other Deska agent
+can call through the panel MCP (`mcp__reset_deskathon_org__*`):
+
+- `get_org_status` (read) — departments, agents, tasks and recent messages.
+- `register_agent` (write) — track a new agent in a department.
+- `add_task` / `update_task` (write) — create tasks and move them
+  open → done / blocked.
+- `post_message` / `list_messages` — the organization feed.
+
+### Install
+
+Requires Deska 2.9.0+ (SDK 8 for the agent actions).
+
+1. Open Deska → Marketplace → **Yours** → **My panels** → **Create a panel**.
+2. Choose **Load a folder** and select `deska-panel/` from this repository.
+   Deska validates `panel.json` and loads the panel.
+3. Open it from your panels list. Other Deska agents can then call its actions
+   through the panel MCP.
+
+The panel is self-contained: its state lives in Deska panel storage
+(`deska.storage`), so it works even when the web server is not running.
+
 ## Tests
 
 ```bash
 npm run test:web
+```
+
+The panel manifest is validated separately (no dependencies needed):
+
+```bash
+node --test test/deska-panel.test.cjs
 ```
 
 ## Credits

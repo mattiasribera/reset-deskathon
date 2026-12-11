@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "id": "reset-deskathon-org",
+  "name": "Reset Org Board",
+  "version": "1.0.0",
+  "description": "Organization panel for Reset Deskathon: departments, agents, tasks and inter-agent messages.",
+  "author": "Reset Deskathon Team",
+  "sdk": 8,
+  "permissions": ["agent"],
+  "contributes": {
+    "panel": {
+      "entry": "index.html"
+    }
+  },
+  "agent": {
+    "summary": "Track and steer the Reset Deskathon organization: read departments, agents, tasks and messages; register agents, add or update tasks and post messages.",
+    "actions": [
+      {
+        "name": "get_org_status",
+        "kind": "read",
+        "description": "Read the organization state: departments with agent and open-task counts, plus agents, tasks and recent messages.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "departmentId": {
+              "type": "string",
+              "description": "Optional department id; when given, tasks and messages are filtered to that department."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "revision": { "type": "number" },
+            "departments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "name": { "type": "string" },
+                  "agentCount": { "type": "number" },
+                  "openTasks": { "type": "number" }
+                }
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "name": { "type": "string" },
+                  "role": { "type": "string" },
+                  "departmentId": { "type": "string" }
+                }
+              }
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "state": { "type": "string" },
+                  "departmentId": { "type": "string" },
+                  "agentId": { "type": "string" }
+                }
+              }
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "from": { "type": "string" },
+                  "to": { "type": "string" },
+                  "act": { "type": "string" },
+                  "subject": { "type": "string" },
+                  "at": { "type": "number" }
+                }
+              }
+            }
+          },
+          "required": ["revision", "departments", "agents", "tasks", "messages"]
+        }
+      },
+      {
+        "name": "register_agent",
+        "kind": "write",
+        "description": "Register an agent in a department so the board tracks its work.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "description": "Agent display name." },
+            "departmentId": { "type": "string", "description": "Department id reported by get_org_status." },
+            "role": { "type": "string", "description": "Short role description." },
+            "provider": { "type": "string", "description": "CLI the agent runs on: opencode, claude, codex, grok, antigravity or custom." }
+          },
+          "required": ["name", "departmentId"]
+        }
+      },
+      {
+        "name": "add_task",
+        "kind": "write",
+        "description": "Add a task to the board, optionally assigned to an agent or a department.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string", "description": "What has to be done." },
+            "departmentId": { "type": "string", "description": "Department the task belongs to." },
+            "agentId": { "type": "string", "description": "Agent that owns the task, if any." },
+            "notes": { "type": "string", "description": "Extra context for whoever picks it up." }
+          },
+          "required": ["title"]
+        }
+      },
+      {
+        "name": "update_task",
+        "kind": "write",
+        "description": "Update a task's state to open, done or blocked, with an optional note.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "taskId": { "type": "string", "description": "Task id reported by get_org_status." },
+            "state": { "type": "string", "enum": ["open", "done", "blocked"] },
+            "note": { "type": "string", "description": "Short note about the change." }
+          },
+          "required": ["taskId", "state"]
+        }
+      },
+      {
+        "name": "post_message",
+        "kind": "write",
+        "description": "Post an inter-agent message to the organization feed.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "description": "Agent name or id sending the message." },
+            "to": { "type": "string", "description": "Recipient agent name or id; omit for the whole organization." },
+            "act": { "type": "string", "enum": ["request", "inform", "propose", "query", "agree", "refuse", "done"], "description": "Speech-act kind of the message." },
+            "subject": { "type": "string", "description": "One-line subject." },
+            "body": { "type": "string", "description": "Message body." }
+          },
+          "required": ["from", "subject"]
+        }
+      },
+      {
+        "name": "list_messages",
+        "kind": "read",
+        "description": "List recent messages posted to the organization feed, newest first.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "limit": { "type": "number", "description": "Maximum messages to return (default 20, at most 100)." }
+          }
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "from": { "type": "string" },
+                  "to": { "type": "string" },
+                  "act": { "type": "string" },
+                  "subject": { "type": "string" },
+                  "body": { "type": "string" },
+                  "at": { "type": "number" }
+                }
+              }
+            }
+          },
+          "required": ["messages"]
+        }
+      }
+    ]
+  }
+}

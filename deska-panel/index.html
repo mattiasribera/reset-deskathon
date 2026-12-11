@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reset Org Board</title>
+  <script src="/__deska/sdk.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Reset Org Board</h1>
+    <span class="rev" id="rev"></span>
+  </header>
+  <main>
+    <section>
+      <h2>Departamentos</h2>
+      <div class="dept-grid" id="departments"></div>
+    </section>
+    <section>
+      <h2>Tareas</h2>
+      <form class="add-task" id="add-task-form">
+        <input type="text" id="task-title" placeholder="Nueva tarea…" required maxlength="120" />
+        <select id="task-dept"><option value="">Sin departamento</option></select>
+        <button type="submit">Agregar</button>
+      </form>
+      <div class="list" id="tasks"></div>
+    </section>
+    <section>
+      <h2>Mensajes</h2>
+      <div class="list" id="messages"></div>
+    </section>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

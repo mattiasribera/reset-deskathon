@@ -1,0 +1,134 @@
+/* Reset Org Board — pixel-office look matching the product. */
+:root {
+  --bg: #14121f;
+  --panel: #1e1b2e;
+  --panel-2: #262239;
+  --line: #383352;
+  --text: #e8e4f5;
+  --muted: #9a93b8;
+  --accent: #f7b84f;
+  --ok: #3ecf8e;
+  --warn: #f77f4f;
+  --bad: #d45f5f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 2px solid var(--line);
+  background: var(--panel);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+header .rev {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+main {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 20px;
+}
+
+section h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
+.dept-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.dept {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--dept-color, var(--accent));
+  padding: 8px 10px;
+  min-height: 64px;
+}
+
+.dept .name { font-weight: bold; }
+.dept .mission { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.dept .counts { margin-top: 6px; font-size: 11px; color: var(--text); }
+.dept .counts b { color: var(--accent); }
+
+.list { display: grid; gap: 6px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+}
+
+.card .title { font-weight: bold; }
+.card .meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+.state-open { color: var(--accent); }
+.state-done { color: var(--ok); }
+.state-blocked { color: var(--bad); }
+
+form.add-task {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+form.add-task input,
+form.add-task select {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 8px;
+}
+
+form.add-task input[type="text"] { flex: 1 1 180px; }
+
+form.add-task button {
+  background: var(--accent);
+  border: none;
+  color: #14121f;
+  font: inherit;
+  font-weight: bold;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.empty { color: var(--muted); font-style: italic; }
+
+.msg .act {
+  display: inline-block;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  padding: 0 5px;
+  margin-right: 6px;
+  text-transform: uppercase;
+}
