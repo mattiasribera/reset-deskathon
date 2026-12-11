@@ -7,10 +7,20 @@
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-  <header class="hero">
+  <nav class="nav">
+    <a class="nav-marca" href="#inicio">{{negocio}}</a>
+    <div class="nav-enlaces">
+      <a href="#beneficios">Beneficios</a>
+      <a href="#oferta">Oferta</a>
+      <a href="#publico">Para quién</a>
+    </div>
+  </nav>
+
+  <header class="hero" id="inicio">
     <div class="hero-content">
       <h1>{{negocio}}</h1>
       <p class="tagline">{{mensaje_principal}}</p>
+      <p class="badge">{{producto}}</p>
       <div class="price">{{precio}}</div>
       {{#if cta_url}}
       <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
@@ -18,7 +28,7 @@
       <button class="cta" disabled>{{cta_texto}}</button>
       {{/if}}
     </div>
-      {{#if imagen_principal}}
+    {{#if imagen_principal}}
     <div class="hero-image">
       <img src="{{imagen_principal}}" alt="{{producto}}">
     </div>
@@ -26,7 +36,7 @@
   </header>
 
   <main>
-    <section class="beneficios">
+    <section class="beneficios" id="beneficios">
       <h2>Beneficios</h2>
       <ul>
         {{#each beneficios}}
@@ -35,12 +45,12 @@
       </ul>
     </section>
 
-    <section class="oferta">
+    <section class="oferta" id="oferta">
       <h2>Nuestra oferta</h2>
       <p>{{oferta}}</p>
     </section>
 
-    <section class="publico">
+    <section class="publico" id="publico">
       <h2>¿Para quién es?</h2>
       <p>{{publico}}</p>
     </section>
