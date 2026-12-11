@@ -96,16 +96,30 @@ export const CONTRACT_IDENTITIES: Readonly<Record<string, { role: Role; agente: 
   god: { role: 'god', agente: 'ceo' },
   'jefe-mercado': { role: 'jefe', agente: 'mercado' },
   'investigador-mercado': { role: 'especialista', agente: 'mercado' },
+  'analista-consumidor': { role: 'especialista', agente: 'mercado' },
+  'analista-tendencias': { role: 'especialista', agente: 'mercado' },
+  'analista-resenas': { role: 'especialista', agente: 'mercado' },
   'jefe-finanzas': { role: 'jefe', agente: 'finanzas' },
   'especialista-precios': { role: 'especialista', agente: 'finanzas' },
+  'analista-costos': { role: 'especialista', agente: 'finanzas' },
+  'analista-presupuesto-publicitario': { role: 'especialista', agente: 'finanzas' },
+  'analista-escenarios': { role: 'especialista', agente: 'finanzas' },
   'jefe-creatividad': { role: 'jefe', agente: 'creativo' },
   'productor-audiovisual': { role: 'especialista', agente: 'creativo' },
+  guionista: { role: 'especialista', agente: 'creativo' },
+  copywriter: { role: 'especialista', agente: 'creativo' },
+  'director-arte': { role: 'especialista', agente: 'creativo' },
   'jefe-tecnologia': { role: 'jefe', agente: 'tecnologia' },
-  'generador-landing': { role: 'especialista', agente: 'tecnologia' }
+  'generador-landing': { role: 'especialista', agente: 'tecnologia' },
+  'arquitecto-web': { role: 'especialista', agente: 'tecnologia' },
+  'redactor-web-seo': { role: 'especialista', agente: 'tecnologia' },
+  'especialista-integraciones': { role: 'especialista', agente: 'tecnologia' },
+  'revisor-codigo': { role: 'especialista', agente: 'tecnologia' },
+  'qa-web': { role: 'especialista', agente: 'tecnologia' }
 });
 
 /** Role of a hive agent: a contract id wins, then god, then a department director. */
-/** Working folder for an agent terminal. The 9 contract identities always run in
+/** Working folder for an agent terminal. The contract identities always run in
  *  RESET_AGENTES_CWD when it is set (the repo root: their instructions and
  *  `node reset/herramientas/…` are relative to it), whoever starts them, so the
  *  UI's default folder cannot send GOD somewhere it cannot read its instructions.
@@ -148,7 +162,7 @@ export function identityEngine(id: string, provider: string, env: NodeJS.Process
   return perId[id] ?? fallback ?? provider;
 }
 
-/** D19: folders the 9 contract identities may read but never write.
+/** D19: folders the contract identities may read but never write.
  *  RESET_AGENTES_SOLO_LECTURA is a `:`-separated list of absolute folders (the
  *  repo they run in, at least). The agent then runs under bubblewrap with those
  *  folders bind-mounted read-only, so no tool (edit, bash, sed -i) can change
