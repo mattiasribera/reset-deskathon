@@ -289,7 +289,7 @@ test('SSE: id, event: evento, Last-Event-ID y event: fin al terminar', async (t)
   assert.match(texto, /^id: 2\nevent: evento\ndata: \{.*"mensaje":"Dos"/m);
   assert.match(texto, /^id: 3\nevent: evento\ndata: \{.*"mensaje":"Tres"/m);
   assert.match(texto, /^: latido$/m, 'heartbeat comment');
-  assert.match(texto, /event: fin\ndata: \{"estado":"listo"\}/);
+  assert.match(texto, /event: fin\ndata: \{"estado":"listo","plan_version":null\}/);
 });
 
 test('/resultados: lista blanca, Range en el video, 404 para pedido.json y ../', async (t) => {
@@ -511,6 +511,31 @@ test('§10: slots y plan_version en el GET', async (t) => {
   const j = await (await fetch(`${env.base}/api/trabajos/${id}`)).json();
   assert.deepEqual(j.slots, slots);
   assert.equal(j.plan_version, 2);
+});
+
+test('§10: /eventos?formato=json también trae slots y plan_version (la web los lee de ahí)', async (t) => {
+  const slots = { usados: 2, maximo: 8, ocupantes: [{ slot: 1, identidad: 'god', rol: 'god', desde: '2026-12-11T14:00:00Z' }], cola: [] };
+  const env = await entorno(t, { slots: () => slots });
+  const id = await crear(env);
+  const sinPlan = await (await fetch(`${env.base}/api/trabajos/${id}/eventos?formato=json`)).json();
+  assert.equal(sinPlan.plan_version, null);
+  assert.deepEqual(sinPlan.slots, slots);
+  fs.mkdirSync(path.join(env.raizMisiones, id, 'planes'));
+  fs.writeFileSync(path.join(env.raizMisiones, id, 'planes', 'plan-v2.json'), '{}');
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}/eventos?desde=1&formato=json`)).json();
+  assert.deepEqual(j.eventos, []);
+  assert.equal(j.ultimo_seq, 1);
+  assert.equal(j.estado, 'pendiente');
+  assert.equal(j.plan_version, 2);
+  assert.deepEqual(j.slots, slots);
+});
+
+test('§10: sin slots configurados, /eventos no inventa la barra', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}/eventos?formato=json`)).json();
+  assert.equal('slots' in j, false);
+  assert.equal(j.plan_version, null);
 });
 
 test('CORS: OPTIONS responde 204 con los permisos', async (t) => {
