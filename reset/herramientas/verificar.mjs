@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { esUrlHttps, validarRevision } from '../contratos/esquemas.mjs';
+import { esUrlHttps, validarFinanzasForma, validarRevision } from '../contratos/esquemas.mjs';
 import { calcularFinanzas } from './finanzas.mjs';
 import { agregarEvento, escribirJson, fallar, leerJson, resolverMision, rutaEnMision } from './mision.mjs';
 import { validarArchivo } from './validar.mjs';
@@ -147,7 +147,13 @@ function archivosPlan(dir) {
 
 function verificarEsquema(dir, archivo) {
   if (archivo === 'plan.json') archivosPlan(dir); // Comprueba las rutas antes de que validarArchivo lea el historial.
-  const { errores } = validarArchivo(dir, archivo);
+  let validacion;
+  if (archivo === 'finanzas.json') {
+    const finanzas = leerJson(dir, archivo);
+    // Los importes de mercado se recalculan en la comprobación finanzas_recalculadas.
+    if (finanzas?.origen_precio === 'mercado') validacion = validarFinanzasForma(finanzas);
+  }
+  const { errores } = validacion ?? validarArchivo(dir, archivo);
   return errores.map(({ campo, mensaje }) => `${archivo}${campo ? ` · ${campo}` : ''}: ${mensaje}`).join('\n');
 }
 
@@ -155,10 +161,17 @@ function verificarFinanzas(dir) {
   const pedido = leerJson(dir, 'pedido.json');
   const investigacion = leerJson(dir, 'investigacion.json');
   const original = leerJson(dir, 'finanzas.json');
-  const opciones = original?.origen_precio === 'agente' ? { precio: original.precio_propuesto } : {};
+  const origen = original.origen_precio;
+  const mercado = origen === 'mercado';
+  const opciones = mercado || origen === 'agente' ? { precio: original.precio_propuesto, mercado } : {};
   const esperado = calcularFinanzas(pedido, investigacion, opciones);
+  if (mercado && !esperado.viable) return 'El precio de mercado debe alcanzar el mínimo viable calculado por finanzas.mjs.';
   const campos = [...new Set([...Object.keys(esperado), ...Object.keys(original)])];
   const diferencias = campos.filter((campo) => !isDeepStrictEqual(esperado[campo], original[campo]));
+  if (origen === 'regla' && diferencias.length === 1 && diferencias[0] === 'advertencias') {
+    // --mercado también puede devolver el precio por regla con una advertencia adicional.
+    if (isDeepStrictEqual(calcularFinanzas(pedido, investigacion, { mercado: true }), original)) return '';
+  }
   return diferencias.length ? `El recálculo de finanzas.mjs difiere en ${diferencias.join(', ')}.` : '';
 }
 

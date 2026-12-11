@@ -12,7 +12,7 @@ import {
   validarPedido, validarPlan, validarInvestigacion, validarBrief, validarGuion,
   validarRevision, validarResultado, validarEvento, textoContienePrecio, esUrlHttps
 } from './esquemas.mjs';
-import { calcularFinanzas, precioPorRegla, precioMinimoCentavos } from '../herramientas/finanzas.mjs';
+import { calcularFinanzas, main as ejecutarFinanzas, precioPorRegla, precioMinimoCentavos } from '../herramientas/finanzas.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const HERR = path.join(RAIZ, 'reset', 'herramientas');
@@ -137,6 +137,85 @@ test('finanzas: regla de redondeo (terminación en 9 solo si sube ≤ 7 %)', () 
   assert.equal(precioPorRegla(1300), 1300); // 13 → 19 sería +46 %
   assert.equal(precioPorRegla(141667), 141900);
   assert.equal(precioMinimoCentavos(6000, 0.4, 0), 10000); // sin ruido de coma flotante
+});
+
+test('finanzas: --mercado escribe Bs 189 con los valores de trb_6febydvna2', (t) => {
+  const pedido = pedidoDemo();
+  pedido.finanzas.tasa_comision = 0;
+  const investigacion = investigacionDemo();
+  // Valores de la misión archivada. Las URLs del fixture siguen siendo de ejemplo.
+  investigacion.competidores = investigacion.competidores.slice(0, 3);
+  Object.assign(investigacion.competidores[0], { nombre: 'Casa Mirra', producto: 'Perfume floral de 50 ml', precio: 190 });
+  Object.assign(investigacion.competidores[1], { nombre: 'PARFUM SHOP Bolivia', producto: 'Extracto de 30 ml, sin formato de 50 ml', precio: 210 });
+  Object.assign(investigacion.competidores[2], { nombre: 'Dunas Perfumes', producto: 'Mykonos Glitch 50 ml', precio: 479 });
+  const dir = misionTemporal({ 'pedido.json': pedido, 'investigacion.json': investigacion });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  ejecutarFinanzas([dir, '--mercado']);
+  const r = JSON.parse(fs.readFileSync(path.join(dir, 'finanzas.json'), 'utf8'));
+  assert.equal(r.precio_minimo, 141.67);
+  assert.equal(r.precio_propuesto, 189);
+  assert.equal(r.origen_precio, 'mercado');
+  assert.equal(r.contribucion_unitaria, 104);
+  assert.equal(r.viable, true);
+  assert.ok(r.supuestos.some((s) => /Casa Mirra.*190 BOB/.test(s)));
+});
+
+test('finanzas: --mercado prioriza el tamaño entre los precios publicados en la misma moneda', () => {
+  const pedido = pedidoDemo();
+  const investigacion = investigacionDemo();
+  const [otroTamano, mismoTamano, sinPrecio, otraMoneda] = investigacion.competidores;
+  Object.assign(otroTamano, { producto: 'Perfume 150 ml, no disponible en 50 ml', precio: 170 });
+  Object.assign(mismoTamano, { producto: 'Perfume 50ML', precio: 190 });
+  sinPrecio.precio = null;
+  otraMoneda.precio = 110;
+
+  const comparable = calcularFinanzas(pedido, investigacion, { mercado: true });
+  assert.equal(comparable.precio_propuesto, 189);
+  assert.ok(comparable.supuestos.some((s) => /Tienda B.*190 BOB/.test(s)));
+  assert.deepEqual(comparable.referencia_competencia, { n: 2, minimo: 170, mediana: 180, maximo: 190 });
+
+  pedido.negocio.producto = 'Perfume de 100 ml';
+  const sinMismoTamano = calcularFinanzas(pedido, investigacion, { mercado: true });
+  assert.equal(sinMismoTamano.precio_propuesto, 169);
+  assert.equal(sinMismoTamano.origen_precio, 'mercado');
+  assert.ok(sinMismoTamano.supuestos.some((s) => /Tienda A.*170 BOB/.test(s)));
+});
+
+test('finanzas: --mercado incluye el mínimo y exige quedar estrictamente por debajo del piso', () => {
+  const pedido = pedidoDemo();
+  pedido.finanzas.otros_costos_unitarios = 14.5;
+  pedido.finanzas.margen_objetivo = 0.5;
+  const investigacion = investigacionDemo();
+  investigacion.competidores = [investigacion.competidores[0]];
+  const [competidor] = investigacion.competidores;
+  competidor.precio = 149.01;
+
+  const enElMinimo = calcularFinanzas(pedido, investigacion, { mercado: true });
+  assert.equal(enElMinimo.precio_minimo, 149);
+  assert.equal(enElMinimo.precio_propuesto, 149);
+  assert.equal(enElMinimo.origen_precio, 'mercado');
+
+  competidor.precio = 149;
+  const enElPiso = calcularFinanzas(pedido, investigacion, { mercado: true });
+  assert.equal(enElPiso.precio_propuesto, 149);
+  assert.equal(enElPiso.origen_precio, 'regla');
+  assert.ok(enElPiso.advertencias.some((a) => a.includes('piso de mercado')));
+});
+
+test('finanzas: --mercado conserva Bs 149 y advierte si el piso es Bs 140 o faltan precios', () => {
+  const investigacion = investigacionDemo();
+  investigacion.competidores = [investigacion.competidores[0]];
+  investigacion.competidores[0].precio = 140;
+  const conPisoBajo = calcularFinanzas(pedidoDemo(), investigacion, { mercado: true });
+  assert.equal(conPisoBajo.precio_propuesto, 149);
+  assert.equal(conPisoBajo.origen_precio, 'regla');
+  assert.ok(conPisoBajo.advertencias.some((a) => /mínimo viable \(141\.67 BOB\).*piso de mercado \(140 BOB\)/.test(a)));
+
+  const sinPrecios = calcularFinanzas(pedidoDemo(), undefined, { mercado: true });
+  assert.equal(sinPrecios.precio_propuesto, 149);
+  assert.equal(sinPrecios.origen_precio, 'regla');
+  assert.ok(sinPrecios.advertencias.some((a) => a.includes('no hay precios de competencia en BOB')));
 });
 
 // ── otros esquemas ──

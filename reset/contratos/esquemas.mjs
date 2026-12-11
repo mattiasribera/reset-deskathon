@@ -383,7 +383,7 @@ export function validarFinanzasForma(f) {
   if (f.viable) {
     for (const k of ['precio_minimo', 'precio_propuesto', 'contribucion_unitaria', 'cpa_maximo']) numero(f[k], k, err, { minExclusivo: 0 });
   }
-  if (!['regla', 'agente', null].includes(f.origen_precio ?? null)) err('origen_precio', 'debe ser "regla" o "agente"');
+  if (!['regla', 'agente', 'mercado', null].includes(f.origen_precio ?? null)) err('origen_precio', 'debe ser "regla", "agente" o "mercado"');
   listaTextos(f.supuestos, 'supuestos', err, { max: 20 });
   listaTextos(f.advertencias, 'advertencias', err, { max: 20 });
   if (!Array.isArray(f.escenarios)) err('escenarios', 'debe ser una lista');

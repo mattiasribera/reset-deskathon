@@ -20,7 +20,7 @@ function escribirLanding(dir, html) {
   fs.writeFileSync(path.join(dir, 'landing', 'index.html'), html);
 }
 
-function misionDePrueba(t, precio) {
+function misionDePrueba(t, { precio, mercado, piso = 150 } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reset-verificar-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const pedido = {
@@ -34,10 +34,10 @@ function misionDePrueba(t, precio) {
     consultado_en: '2026-12-11', mercado: 'Santa Cruz, BO', oportunidades: [], limitaciones: ['Fixture de prueba'],
     competidores: [{
       nombre: 'Tienda de prueba', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml',
-      precio: 150, moneda: 'BOB', fuente: 'https://example.com/perfume', consultado_en: '2026-12-11'
+      precio: piso, moneda: 'BOB', fuente: 'https://example.com/perfume', consultado_en: '2026-12-11'
     }]
   };
-  const finanzas = calcularFinanzas(pedido, investigacion, { precio });
+  const finanzas = calcularFinanzas(pedido, investigacion, { precio, mercado });
   const brief = {
     negocio: 'Demo', producto: 'Perfume 50 ml', mercado: 'Santa Cruz', moneda: 'BOB', precio_aprobado: finanzas.precio_propuesto,
     oferta: 'Envío gratis', beneficios: [], mensaje_principal: 'Elige tu aroma', publico: 'Perfumería en Santa Cruz',
@@ -104,7 +104,7 @@ test('rechaza la landing con otro precio y detalla el importe observado y el esp
 });
 
 test('acepta miles y decimales con separadores locales y exige el importe completo en el guion', (t) => {
-  const dir = misionDePrueba(t, 1499.9);
+  const dir = misionDePrueba(t, { precio: 1499.9 });
   const guion = leerJson(dir, 'guion.json');
   guion.cierre.precio_texto = 'Bs 1.499,90';
   escribirJson(dir, 'guion.json', guion);
@@ -147,6 +147,37 @@ test('recalcula también los campos financieros que quedan fuera de la comparaci
   assert.equal(revision.aprobado, false);
   assert.equal(comprobacion(revision, 'esquema_finanzas').ok, true);
   assert.match(comprobacion(revision, 'finanzas_recalculadas').detalle, /escenarios/);
+});
+
+test('acepta una campaña con precio de mercado y respeta el precio guardado al recalcular', (t) => {
+  const dir = misionDePrueba(t, { mercado: true, piso: 190, precio: 179 });
+  const finanzas = leerJson(dir, 'finanzas.json');
+  assert.equal(finanzas.origen_precio, 'mercado');
+  assert.equal(finanzas.precio_propuesto, 179);
+
+  const revision = revisar(dir);
+  assert.ok(revision.aprobado, JSON.stringify(revision.comprobaciones));
+});
+
+test('rechaza un precio de mercado por debajo del mínimo viable aunque coincidan los importes', (t) => {
+  const dir = misionDePrueba(t, { mercado: true, piso: 190, precio: 139 });
+  const finanzas = leerJson(dir, 'finanzas.json');
+  assert.equal(finanzas.viable, false);
+  assert.equal(finanzas.origen_precio, 'mercado');
+
+  const revision = revisar(dir);
+  assert.equal(revision.aprobado, false);
+  assert.match(comprobacion(revision, 'finanzas_recalculadas').detalle, /mínimo viable/);
+});
+
+test('acepta el precio por regla con advertencia cuando el piso de mercado es insuficiente', (t) => {
+  const dir = misionDePrueba(t, { mercado: true, piso: 140 });
+  const finanzas = leerJson(dir, 'finanzas.json');
+  assert.equal(finanzas.origen_precio, 'regla');
+  assert.ok(finanzas.advertencias.some((a) => a.includes('piso de mercado')));
+
+  const revision = revisar(dir);
+  assert.ok(revision.aprobado, JSON.stringify(revision.comprobaciones));
 });
 
 test('un documento inválido queda reflejado en revision.json', (t) => {
