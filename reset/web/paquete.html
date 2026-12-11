@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resultados de tu campaña - Reset Enterprise</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <h1>Reset Enterprise</h1>
+      <p class="subtitle">Resultados de tu campaña</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="cargando" class="estado-general">
+      <div class="spinner"></div>
+      <p>Cargando resultados...</p>
+    </div>
+
+    <div id="error" class="error-global" style="display:none;"></div>
+
+    <div id="contenido" style="display:none;">
+      <div id="advertencias" class="advertencias" style="display:none;"></div>
+
+      <section class="seccion" id="seccion-finanzas" style="display:none;">
+        <h2>Análisis financiero</h2>
+        <div class="precio-grid" id="grid-finanzas"></div>
+      </section>
+
+      <section class="seccion" id="seccion-competidores" style="display:none;">
+        <h2>Competidores analizados</h2>
+        <table class="tabla-competidores" id="tabla-competidores">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Alcance</th>
+              <th>Producto</th>
+              <th>Precio</th>
+              <th>Fuente</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="seccion" id="seccion-video" style="display:none;">
+        <h2>Tu anuncio</h2>
+        <div class="video-container">
+          <video id="video-anuncio" controls playsinline></video>
+        </div>
+        <div style="text-align:center;">
+          <button id="btn-landing" class="btn btn-primary">Abrir mi página</button>
+        </div>
+      </section>
+
+      <section class="seccion" id="seccion-revision" style="display:none;">
+        <h2>Revisión de calidad</h2>
+        <div id="detalle-revision"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Reset Enterprise - Powered by IA</p>
+  </footer>
+
+  <script>
+    // Paquete results page logic
+    const API_BASE = window.RESET_API_BASE || '';
+    const params = new URLSearchParams(window.location.search);
+    const trabajoId = params.get('id') || (window.location.pathname.match(/\/resultados\/([^/]+)\//) || [])[1];
+
+    function $(id) { return document.getElementById(id); }
+
+    async function cargarResultados() {
+      if (!trabajoId) {
+        $('error').textContent = 'ID de trabajo no encontrado';
+        $('error').style.display = 'block';
+        $('cargando').style.display = 'none';
+        return;
+      }
+      try {
+        const r = await fetch(`${API_BASE}/api/trabajos/${trabajoId}`);
+        if (!r.ok) throw new Error('No se pudo cargar');
+        const data = await r.json();
+        renderResultados(data);
+      } catch (e) {
+        $('error').textContent = 'Error cargando resultados: ' + e.message;
+        $('error').style.display = 'block';
+        $('cargando').style.display = 'none';
+      }
+    }
+
+    function renderResultados(data) {
+      $('cargando').style.display = 'none';
+      $('contenido').style.display = 'block';
+
+      if (data.advertencias && data.advertencias.length > 0) {
+        const adv = $('advertencias');
+        adv.style.display = 'block';
+        adv.innerHTML = '<h3>Advertencias</h3><ul>' + data.advertencias.map(a => '<li>' + escapeHtml(a) + '</li>').join('') + '</ul>';
+      }
+
+      if (data.tipo === 'informe') {
+        renderInforme(data);
+        return;
+      }
+      if (data.tipo === 'parcial') {
+        renderParcial(data);
+      }
+
+      if (data.entregables) {
+        data.entregables.forEach(e => {
+          if (e.tipo === 'finanzas') cargarFinanzas(e.url);
+          else if (e.tipo === 'investigacion') cargarInvestigacion(e.url);
+          else if (e.tipo === 'video') cargarVideo(e.url);
+          else if (e.tipo === 'landing') cargarLanding(e.url);
+          else if (e.tipo === 'revision') cargarRevision(e.url);
+        });
+      }
+    }
+
+    function renderInforme(data) {
+      const c = $('contenido');
+      c.innerHTML = `
+        <div class="informe">
+          <h2>No hay precio viable</h2>
+          <p>Los números no permiten un precio que cumpla tu margen objetivo.</p>
+          ${data.resumen ? '<p>' + escapeHtml(data.resumen) + '</p>' : ''}
+        </div>
+      `;
+    }
+
+    function renderParcial(data) {
+      const c = $('contenido');
+      const div = document.createElement('div');
+      div.className = 'parcial';
+      div.innerHTML = `
+        <h2>Entrega parcial</h2>
+        <p>La revisión encontró problemas que no se pudieron resolver a tiempo.</p>
+        ${data.resumen ? '<p>' + escapeHtml(data.resumen) + '</p>' : ''}
+      `;
+      c.insertBefore(div, c.firstChild);
+    }
+
+    async function cargarFinanzas(url) {
+      try {
+        const r = await fetch(`${API_BASE}${url}`);
+        if (!r.ok) return;
+        const f = await r.json();
+        if (!f.viable) return;
+        $('seccion-finanzas').style.display = 'block';
+        $('grid-finanzas').innerHTML = `
+          <div class="precio-item"><div class="etiqueta">Precio mínimo</div><div class="valor">${formatearMoneda(f.precio_minimo, f.moneda)}</div></div>
+          <div class="precio-item"><div class="etiqueta">Precio propuesto</div><div class="valor">${formatearMoneda(f.precio_propuesto, f.moneda)}</div></div>
+          <div class="precio-item"><div class="etiqueta">Contribución por venta</div><div class="valor">${formatearMoneda(f.contribucion_unitaria, f.moneda)}</div></div>
+          <div class="precio-item"><div class="etiqueta">CPA máximo</div><div class="valor">${formatearMoneda(f.cpa_maximo, f.moneda)}</div></div>
+        `;
+        if (f.advertencias && f.advertencias.length) {
+          const adv = $('advertencias');
+          adv.style.display = 'block';
+          const ul = adv.querySelector('ul') || document.createElement('ul');
+          f.advertencias.forEach(a => { const li = document.createElement('li'); li.textContent = a; ul.appendChild(li); });
+          if (!adv.querySelector('ul')) adv.appendChild(ul);
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function cargarInvestigacion(url) {
+      try {
+        const r = await fetch(`${API_BASE}${url}`);
+        if (!r.ok) return;
+        const inv = await r.json();
+        if (!inv.competidores || !inv.competidores.length) return;
+        $('seccion-competidores').style.display = 'block';
+        const tbody = $('tabla-competidores').querySelector('tbody');
+        tbody.innerHTML = inv.competidores.map(c => `
+          <tr>
+            <td>${escapeHtml(c.nombre)}</td>
+            <td>${escapeHtml(c.alcance)}</td>
+            <td>${escapeHtml(c.producto)}</td>
+            <td>${c.precio ? formatearMoneda(c.precio, c.moneda) : 'N/D'}</td>
+            <td><a href="${escapeHtml(c.fuente)}" target="_blank" rel="noopener">Ver fuente</a></td>
+          </tr>
+        `).join('');
+      } catch (e) { console.error(e); }
+    }
+
+    async function cargarVideo(url) {
+      try {
+        const r = await fetch(`${API_BASE}${url}`, { method: 'HEAD' });
+        if (!r.ok) return;
+        $('seccion-video').style.display = 'block';
+        $('video-anuncio').src = `${API_BASE}${url}`;
+        $('btn-landing').onclick = () => window.open(`${API_BASE}/resultados/${trabajoId}/landing/`, '_blank');
+      } catch (e) { console.error(e); }
+    }
+
+    async function cargarLanding(url) {
+      // El botón "Abrir mi página" ya navega a la landing
+    }
+
+    async function cargarRevision(url) {
+      try {
+        const r = await fetch(`${API_BASE}${url}`);
+        if (!r.ok) return;
+        const rev = await r.json();
+        $('seccion-revision').style.display = 'block';
+        const div = $('detalle-revision');
+        div.innerHTML = `
+          <p><strong>Estado:</strong> ${rev.aprobado ? '✅ Aprobado' : '❌ Rechazado'} (Intento ${rev.intento})</p>
+          <p><strong>Comprobaciones:</strong></p>
+          <ul>${rev.comprobaciones.map(c => `<li>${c.nombre}: ${c.ok ? '✅' : '❌'} ${escapeHtml(c.detalle || '')}</li>`).join('')}</ul>
+          ${rev.devoluciones && rev.devoluciones.length ? `
+            <p><strong>Devoluciones:</strong></p>
+            <ul>${rev.devoluciones.map(d => `<li>${d.agente}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul>
+          ` : ''}
+        `;
+      } catch (e) { console.error(e); }
+    }
+
+    function formatearMoneda(valor, moneda) {
+      if (moneda === 'BOB') return 'Bs ' + valor;
+      try {
+        return new Intl.NumberFormat('es', { style: 'currency', currency: moneda, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(valor);
+      } catch {
+        return valor + ' ' + moneda;
+      }
+    }
+
+    function escapeHtml(t) {
+      return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    document.addEventListener('DOMContentLoaded', cargarResultados);
+  </script>
+</body>
+</html>
