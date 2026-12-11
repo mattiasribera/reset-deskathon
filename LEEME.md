@@ -25,6 +25,15 @@ El cargador de [la organización](reset/agentes/organizacion.json) registra a GO
 | `RESET_TIMEOUT_ACTIVACION_MIN` | `15` | Tiempo máximo de una activación de un jefe o especialista. |
 | `RESET_AGENTES_SOLO_LECTURA` | Sin definir | En Linux, lista de rutas absolutas separadas por `:` que bubblewrap monta en solo lectura para las identidades del contrato. La carpeta de misión sigue siendo escribible. |
 
+## Memoria de cada agente por empresa
+
+Cada identidad del contrato tiene una memoria por empresa (BE-009, D32), para que los datos de un cliente nunca lleguen a otro.
+- **Al activarse para una misión**, el Process Manager guarda `memory.md` en `agents/<id>/memorias/<empresa_id>.md` (la empresa anterior) y le pone la memoria de la empresa de esa misión. Arriba quedan la línea `Mis instrucciones:` y las lecciones sin datos de clientes de `agents/<id>/lecciones.md`.
+- **Al dormir**, `memory.md` se guarda en la memoria de su empresa.
+- Una memoria de antes de este cambio va a `memorias/_sin-empresa.md` y no se le muestra a ninguna empresa. Un correo sin misión no toca la memoria.
+- GOD nunca duerme, así que su memoria cambia de empresa solo cuando se lanza.
+- Con más de una misión activa (`RESET_MISIONES_ACTIVAS` > 1) dos empresas podrían compartir una identidad a la vez; eso necesita una carpeta por empresa (después de la hackathon).
+
 ## Rutas públicas y administración
 
 | Ruta | Función |

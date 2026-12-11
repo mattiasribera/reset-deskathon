@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, identityEngine
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, identityEngine
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -536,4 +536,83 @@ test('D09 mailWakes: requests, results, refusals and replies still wake it', () 
 
 test('D09 mailWakes: GOD wakes for every mail, informs included', () => {
   assert.equal(mailWakes({ act: 'inform', subject: '[agente detenido: tiempo] x' }, true), true);
+});
+
+// BE-009 (D32): one memory.md per identity was shared by every company, so the
+// investigador carried competitors and prices from one client to another.
+// The ProcessManager swaps memory.md per company when it activates an identity
+// and saves it when the identity sleeps; lecciones.md holds client-free lessons.
+function agentFolder(t) {
+  const fsx = require('node:fs'); const os = require('node:os'); const p = require('node:path');
+  const root = fsx.mkdtempSync(p.join(os.tmpdir(), 'be009-'));
+  t.after(() => fsx.rmSync(root, { recursive: true, force: true }));
+  const dir = p.join(root, 'investigador-mercado');
+  fsx.mkdirSync(dir);
+  fsx.writeFileSync(p.join(dir, 'memory.md'), '# Memory\n');
+  fsx.writeFileSync(p.join(dir, 'lecciones.md'), 'Verificar el tamaño (ml) antes de comparar precios.\n');
+  const mission = (id, empresa) => { const m = p.join(root, 'misiones', id); fsx.mkdirSync(m, { recursive: true }); fsx.writeFileSync(p.join(m, 'pedido.json'), JSON.stringify({ empresa_id: empresa })); return m; };
+  const read = (f = 'memory.md') => fsx.readFileSync(p.join(dir, f), 'utf8');
+  const append = (s) => fsx.appendFileSync(p.join(dir, 'memory.md'), s);
+  return { dir, mission, read, append, fsx, p };
+}
+
+test('BE-009 companyOfMission reads empresa_id from pedido.json, or null', (t) => {
+  const { mission } = agentFolder(t);
+  assert.equal(companyOfMission(mission('trb_aaaaaaaaaa', 'emp_a')), 'emp_a');
+  assert.equal(companyOfMission('/no/such/mission'), null);
+});
+
+test('BE-009 a company never sees another company memory, and gets it back later', (t) => {
+  const { dir, read, append } = agentFolder(t);
+  activateCompanyMemory(dir, 'emp_a');
+  append('- competidor de A: Casa Mirra Bs 190\n');
+  saveCompanyMemory(dir);
+
+  activateCompanyMemory(dir, 'emp_b');
+  assert.doesNotMatch(read(), /competidor de A/);
+  assert.match(read(), /Verificar el tamaño \(ml\)/, 'the client-free lessons are there');
+  assert.match(read(), /<!-- empresa: emp_b -->/);
+  append('- competidor de B: Tienda Sur\n');
+  saveCompanyMemory(dir);
+
+  activateCompanyMemory(dir, 'emp_a');
+  assert.match(read(), /competidor de A: Casa Mirra/);
+  assert.doesNotMatch(read(), /competidor de B/);
+  assert.equal((read().match(/Verificar el tamaño/g) || []).length, 1, 'lessons are not duplicated');
+  assert.doesNotMatch(read('memorias/emp_a.md'), /Verificar el tamaño/, 'saved memory carries no lessons');
+});
+
+test('BE-009 an activation without a mission leaves memory.md as it is', (t) => {
+  const { dir, read } = agentFolder(t);
+  const before = read();
+  activateCompanyMemory(dir, null);
+  assert.equal(read(), before);
+  saveCompanyMemory(dir);
+  assert.equal(read(), before);
+});
+
+test('BE-009 a memory from before the swap is kept aside, never shown to a company', (t) => {
+  const { dir, read, append, fsx, p } = agentFolder(t);
+  append('- dato viejo de otro cliente\n');
+  activateCompanyMemory(dir, 'emp_b');
+  assert.doesNotMatch(read(), /dato viejo/);
+  assert.match(fsx.readFileSync(p.join(dir, 'memorias', '_sin-empresa.md'), 'utf8'), /dato viejo/);
+  assert.throws(() => activateCompanyMemory(dir, '../x'), /empresa/);
+});
+
+test('BE-009 the "Mis instrucciones" pointer stays the first line for every company', (t) => {
+  const { dir, read, append, fsx, p } = agentFolder(t);
+  const pointer = 'Mis instrucciones: reset/agentes/investigador-mercado.md. Léelas antes de cada turno.';
+  fsx.writeFileSync(p.join(dir, 'memory.md'), `${pointer}\n\n# Memory\n`);
+  activateCompanyMemory(dir, 'emp_a');
+  assert.equal(read().split('\n')[0], pointer);
+  append('- dato A\n');
+  saveCompanyMemory(dir);
+  activateCompanyMemory(dir, 'emp_b');
+  assert.equal(read().split('\n')[0], pointer);
+  activateCompanyMemory(dir, 'emp_a');
+  assert.equal(read().split('\n')[0], pointer);
+  assert.match(read(), /dato A/);
+  assert.equal((read().match(/Mis instrucciones/g) || []).length, 1);
+  assert.doesNotMatch(read('memorias/emp_a.md'), /Mis instrucciones/);
 });

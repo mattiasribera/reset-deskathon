@@ -12,8 +12,8 @@
  * fakes (test/reset-procesos.test.cjs). server.ts supplies the real adapters.
  */
 
-import { existsSync } from 'node:fs';
-import { resolve, relative, isAbsolute } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export type Role = 'god' | 'jefe' | 'especialista';
 
@@ -482,4 +482,87 @@ export function slotEvent(change: SlotChange, at: Date): Record<string, unknown>
     ts: at.toISOString(),
     artefacto: null
   };
+}
+
+// — BE-009 (D32): one agent memory per company —
+// memory.md was one file per identity shared by every company, so client data
+// (competitors, prices) leaked from one company's mission into another's. The
+// ProcessManager now swaps memory.md when it activates an identity for a
+// mission and saves it when the identity sleeps:
+//   memorias/<empresa_id>.md  — that company's memory for this identity
+//   lecciones.md              — client-free lessons, shown to every company
+// With RESET_MISIONES_ACTIVAS=1 only one company is active at a time. With
+// more, two missions could share an identity: that needs one folder per
+// company (after the hackathon).
+
+const COMPANY_TAG = /^<!-- empresa: ([A-Za-z0-9_-]+) -->\n?/;
+// cargar-organizacion pins this as the first line (reset/agentes/README.md):
+// it is the identity's own, so it stays first for every company.
+const POINTER = /^Mis instrucciones: [^\n]*\n+/;
+const LESSONS_START = '<!-- lecciones: inicio (no edites; vienen de lecciones.md) -->';
+const LESSONS_END = '<!-- lecciones: fin -->';
+const SAFE_COMPANY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+/** The empresa_id of a mission folder (its pedido.json), or null. */
+export function companyOfMission(missionDir: string | null | undefined): string | null {
+  if (!missionDir) return null;
+  try {
+    const id = (JSON.parse(readFileSync(join(missionDir, 'pedido.json'), 'utf8')) as { empresa_id?: unknown }).empresa_id;
+    return typeof id === 'string' && SAFE_COMPANY.test(id) ? id : null;
+  } catch { return null; }
+}
+
+function readText(file: string): string {
+  try { return readFileSync(file, 'utf8'); } catch { return ''; }
+}
+
+function writeAtomic(file: string, text: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, text, 'utf8');
+  renameSync(tmp, file);
+}
+
+/** memory.md split into its instructions pointer, its company tag and its own
+ *  text (pointer, tag and lessons removed). */
+function splitMemory(text: string): { pointer: string; company: string | null; body: string } {
+  const ptr = POINTER.exec(text);
+  const pointer = ptr ? ptr[0].trimEnd() : '';
+  const rest = ptr ? text.slice(ptr[0].length) : text;
+  const tag = COMPANY_TAG.exec(rest);
+  let body = tag ? rest.slice(tag[0].length) : rest;
+  const a = body.indexOf(LESSONS_START);
+  const b = body.indexOf(LESSONS_END);
+  if (a !== -1 && b > a) body = body.slice(0, a) + body.slice(b + LESSONS_END.length).replace(/^\n+/, '');
+  return { pointer, company: tag ? tag[1] : null, body };
+}
+
+/** Before an identity starts work for a mission: file away the memory of the
+ *  company it last worked for and give it this company's memory plus the
+ *  lessons. No company (a loose notice) leaves memory.md untouched. */
+export function activateCompanyMemory(agentDir: string, empresaId: string | null): void {
+  if (empresaId === null) return;
+  if (!SAFE_COMPANY.test(empresaId)) throw new Error(`invalid empresa_id "${empresaId}"`);
+  const memory = join(agentDir, 'memory.md');
+  const current = splitMemory(readText(memory));
+  if (current.company && current.company !== empresaId) {
+    writeAtomic(join(agentDir, 'memorias', `${current.company}.md`), current.body);
+  } else if (!current.company && /^\s*-\s|\n##\s/m.test(current.body)) {
+    // A memory from before this change may hold any client's data: keep it
+    // aside for the team, never show it to a company.
+    const aside = join(agentDir, 'memorias', '_sin-empresa.md');
+    writeAtomic(aside, readText(aside) + current.body);
+  }
+  const own = current.company === empresaId ? current.body : readText(join(agentDir, 'memorias', `${empresaId}.md`));
+  const lessons = readText(join(agentDir, 'lecciones.md')).trim();
+  const lessonsBlock = lessons ? `${LESSONS_START}\n${lessons}\n${LESSONS_END}\n\n` : '';
+  const head = current.pointer ? `${current.pointer}\n` : '';
+  writeAtomic(memory, `${head}<!-- empresa: ${empresaId} -->\n${lessonsBlock}${own || '# Memory\n'}`);
+}
+
+/** When an identity sleeps: save memory.md as its company's memory. */
+export function saveCompanyMemory(agentDir: string): void {
+  const current = splitMemory(readText(join(agentDir, 'memory.md')));
+  if (!current.company) return;
+  writeAtomic(join(agentDir, 'memorias', `${current.company}.md`), current.body);
 }
