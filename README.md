@@ -63,6 +63,24 @@ A sleeping identity is relaunched when new mail reaches its inbox. A live agent 
 
 Each OpenCode agent uses about 1 GB of RAM, so size the maximum to the machine.
 
+### Public job gate (web server)
+
+The web server also serves the consumer side of Reset Enterprise, without `WEB_TOKEN` (contract §2):
+
+| Route | What it is |
+|---|---|
+| `POST /api/trabajos` | Request a campaign. Returns `201 {id, empresa_id}` and mails GOD. |
+| `GET /api/trabajos/{id}` and `/eventos` | Job state and progress (SSE or `?desde=N&formato=json`). |
+| `GET /resultados/{id}/` | The finished package, including the landing page. |
+| `GET /app/` | The consumer web (`reset/web/`). |
+
+Everything else (`/`, `/cth/v1`, `pty.*`) still needs the token.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RESET_MISIONES` | `$HARNESS_HOME/misiones` | Where missions are created. |
+| `RESET_HOST_PUBLICO` | unset | Public hostname, e.g. `reset.stupdsscz.com`. Requests for it get only the routes above: `/` redirects to `/app/` and anything else is 404, so the admin console never answers there. |
+
 ## Tests
 
 ```bash

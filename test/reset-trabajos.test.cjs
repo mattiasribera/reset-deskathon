@@ -371,3 +371,23 @@ test('las demás rutas no son del manejador', async (t) => {
   assert.equal((await fetch(`${env.base}/cth/v1`)).status, 418);
   assert.equal((await fetch(`${env.base}/api/otra`)).status, 418);
 });
+
+test('host público: / va a /app/ y nada fuera de las rutas públicas llega a la consola', async (t) => {
+  const env = await entorno(t, { hostPublico: 'reset.example.com' });
+  const pedir = (ruta, host) => new Promise((resolver, rechazar) => {
+    const { port } = new URL(env.base);
+    http.get({ host: '127.0.0.1', port, path: ruta, headers: { host } }, (res) => {
+      res.resume();
+      resolver({ status: res.statusCode, location: res.headers.location });
+    }).on('error', rechazar);
+  });
+  assert.deepEqual(await pedir('/', 'reset.example.com'), { status: 302, location: '/app/' });
+  assert.equal((await pedir('/app/', 'reset.example.com')).status, 200);
+  assert.equal((await pedir('/api/trabajos/trb_0000000000', 'reset.example.com')).status, 404);
+  for (const ruta of ['/index.html', '/agentes', '/cth/v1', '/healthz', '/assets/x.js']) {
+    assert.equal((await pedir(ruta, 'reset.example.com')).status, 404, ruta);
+  }
+  assert.equal((await pedir('/', 'RESET.example.com:443')).status, 302, 'host match ignores case and port');
+  assert.equal((await pedir('/', 'deska.example.com')).status, 418, 'other hosts keep the admin routes');
+  assert.equal((await pedir('/index.html', '127.0.0.1')).status, 418);
+});
