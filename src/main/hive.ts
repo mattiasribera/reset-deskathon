@@ -1749,18 +1749,16 @@ export class HiveManager {
           let partial: Partial<HiveMessage>;
           try {
             partial = JSON.parse(raw) as Partial<HiveMessage>;
-          } catch {
+          } catch (firstError) {
             const repaired = repairLiteralLineBreaksInJsonStrings(raw);
             if (!repaired.changed) {
-              this.appendLog({ kind: 'drop', reason: 'malformed-json', from: id, file: f });
-              try { renameSync(full, join(outbox, '.sent', `bad-${f}`)); } catch { /* noop */ }
+              this.rejectOutboxFile(id, outbox, f, raw, firstError);
               continue;
             }
             try {
               partial = JSON.parse(repaired.text) as Partial<HiveMessage>;
-            } catch {
-              this.appendLog({ kind: 'drop', reason: 'malformed-json', from: id, file: f });
-              try { renameSync(full, join(outbox, '.sent', `bad-${f}`)); } catch { /* noop */ }
+            } catch (repairError) {
+              this.rejectOutboxFile(id, outbox, f, raw, repairError);
               continue;
             }
             this.appendLog({
@@ -1775,14 +1773,43 @@ export class HiveManager {
           this.routeMessage(msg);
           renameSync(full, join(outbox, '.sent', f)); // archive, don't reprocess
           routed++;
-        } catch {
-          // malformed file — quarantine so we don't spin on it
-          try { renameSync(full, join(outbox, '.sent', `bad-${f}`)); } catch { /* noop */ }
+        } catch (err) {
+          // unreadable or unroutable file — quarantine so we don't spin on it
+          let raw = '';
+          try { raw = readFileSync(full, 'utf8'); } catch { /* already gone */ }
+          this.rejectOutboxFile(id, outbox, f, raw, err);
         }
       }
     }
     if (routed > 0) this.commit(`hive: routed ${routed} message(s)`);
     return routed;
+  }
+
+  /** D20: quarantine an outbox file the router cannot read, and tell its
+   *  sender. Before, the file was renamed to `bad-*` silently: the sender
+   *  believed the mail was sent and the mission waited until its time limit.
+   *  The notice is written straight into the sender's inbox (it wakes them);
+   *  it is never routed, so it cannot loop. */
+  private rejectOutboxFile(from: string, outbox: string, file: string, raw: string, error: unknown): void {
+    try { renameSync(join(outbox, file), join(outbox, '.sent', `bad-${file}`)); } catch { /* noop */ }
+    const reason = error instanceof Error ? error.message : String(error);
+    const excerpt = raw.length > 400 ? `${raw.slice(0, 400)}…` : raw;
+    const notice = this.normalize({
+      to: from,
+      act: 'refuse',
+      subject: `Correo no entregado: ${file}`,
+      body: [
+        `Tu correo outbox/${file} NO se entregó: no es JSON válido (${reason}).`,
+        'Vuelve a escribirlo completo como un archivo nuevo en tu outbox.',
+        'En un texto JSON, una barra invertida se escribe doble (\\\\) y una comilla como \\"; mejor usa rutas con /.',
+        `Inicio de lo descartado: ${excerpt}`
+      ].join('\n'),
+      requires_reply: false
+    }, 'system');
+    const notified = this.deliver(notice, from);
+    // The parse error and payload stay out of the durable log (see the #430 test);
+    // only the sender, who wrote them, sees them in the notice.
+    this.appendLog({ kind: 'drop', reason: 'malformed-json', from, file, notified });
   }
 
   // — read helpers (for IPC / UI) —
