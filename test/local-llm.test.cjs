@@ -125,3 +125,16 @@ test('D23 modeloLocalResponde: true only when the endpoint answers and lists the
   await modeloLocalResponde({ baseUrl: 'http://x/v1', model: 'm' }, responde(200, { data: [{ id: 'm' }] }));
   assert.equal(pedidos[0].auth, undefined, 'no key, no Authorization header');
 });
+
+// D21 (wiki/mejoras): the hive's OpenCode read the host user's ~/.claude (global
+// CLAUDE.md and ~300 skills) and ~/.agents skills: 58.5K tokens before GOD read
+// its mail, 20.6K without them. An agent sees only its identity and the repo.
+test('D21 opencodeLocalEnv: the agent never loads the host user\'s Claude Code files, skills or plugins', () => {
+  for (const autoMode of [true, false]) {
+    const env = opencodeLocalEnv({ baseUrl: 'http://x/v1', model: 'm' }, { command: 'opencode', autoMode, configHome: '/h' });
+    assert.equal(env.OPENCODE_DISABLE_CLAUDE_CODE, '1');
+    assert.equal(env.OPENCODE_DISABLE_EXTERNAL_SKILLS, '1');
+    assert.equal(env.OPENCODE_DISABLE_DEFAULT_PLUGINS, '1');
+    assert.equal(env.XDG_CONFIG_HOME, '/h', 'the config home isolation stays');
+  }
+});
