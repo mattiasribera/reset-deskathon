@@ -121,6 +121,23 @@ export function ajustarTexto(texto, tam, max) {
   return { tam: Math.round(tam * 0.64), max: Math.floor(max / 0.64) };
 }
 
+/** Líneas listas para dibujar: corta palabras más largas que la línea y deja como máximo 2, con "…" si sobra texto. */
+export function dosLineas(texto, max) {
+  const partido = String(texto).trim().split(/\s+/)
+    .flatMap((w) => (w.length <= max ? [w] : w.match(new RegExp(`.{1,${max - 1}}`, 'gu')).map((t, i, a) => (i < a.length - 1 ? `${t}-` : t))))
+    .join(' ');
+  const l = envolver(partido, max).split('\n');
+  if (l.length <= 2) return l;
+  return [l[0], `${l[1].slice(0, max - 1).trimEnd()}…`];
+}
+
+/** Negro o blanco, el que contraste más con el color de fondo #RRGGBB. */
+export function colorSobre(hex, claro = 'white') {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 160 ? 'black' : claro;
+}
+
 /** Movimiento de cámara de la escena con foto número `n` (alterna acercar, alejar y paneo). */
 export function camara(n, cuadros, zoom) {
   const a = fmt(zoom - 1);
@@ -132,7 +149,7 @@ export function camara(n, cuadros, zoom) {
   }
 }
 
-const TRANSICIONES = ['fade', 'slideleft', 'smoothup', 'slideright', 'fade'];
+const TRANSICIONES = ['fade', 'slideleft', 'smoothup', 'slideright'];
 
 /** Construye los argumentos de FFmpeg. Los textos y la fuente van como archivos relativos a `cwd`. */
 export function argumentosFfmpeg(plan, p, salida) {
@@ -147,11 +164,11 @@ export function argumentosFfmpeg(plan, p, salida) {
   // porque llevan comas.
   const entrada = (demora) => `min(1,max(0,(t-${fmt(demora)})/${fmt(mov.entrada_segundos ?? 0.35)}))`;
   // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
-  const dt = (archivo, tam, y, demora = 0, color = p.colores.texto, conCaja = true) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${color}`
-    + `${conCaja ? `:${caja}` : ''}:alpha='${entrada(demora)}':x=(w-text_w)/2:y='${y}+${mov.deslizamiento ?? 24}*(1-${entrada(demora)})'`;
+  const dt = (archivo, tam, y, demora = 0) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}`
+    + `:${caja}:alpha='${entrada(demora)}':x=(w-text_w)/2:y='${y}+${mov.deslizamiento ?? 24}*(1-${entrada(demora)})'`;
   // Un drawtext por línea, sin saltos en el archivo: FFmpeg 8 dibuja el \n de un
   // textfile como un glifo (▯). Las cajas de líneas seguidas se tocan sin encimarse.
-  const lineas = (nombre, texto, max, tam, y, demora = 0) => envolver(texto, max).split('\n').map((l, j) => {
+  const lineas = (nombre, texto, max, tam, y, demora = 0) => (Array.isArray(texto) ? texto : envolver(texto, max).split('\n')).map((l, j) => {
     textos[`${nombre}-${j}.txt`] = l;
     return dt(`${nombre}-${j}.txt`, tam, j ? `${y}+${j * (tam + 2 * p.margenes.caja_borde)}` : y, demora + j * 0.08);
   }).join(',');
@@ -161,8 +178,10 @@ export function argumentosFfmpeg(plan, p, salida) {
   // Barra de marca: el nombre del negocio sobre su color principal, en todas las escenas.
   const barra = mov.barra_alto ?? 96;
   textos['marca.txt'] = plan.cierre.negocio.length > 34 ? `${plan.cierre.negocio.slice(0, 33).trimEnd()}…` : plan.cierre.negocio;
+  // 0,7 × tamaño por carácter cubre DejaVuSans (más ancha que Arial) con 40 px de margen
+  const tamMarca = Math.min(mov.marca_tamano ?? 36, Math.floor((W - 40) / (Math.max(1, [...textos['marca.txt']].length) * 0.7)));
   const capaMarca = `drawbox=x=0:y=0:w=iw:h=${barra}:color=${colorFfmpeg(plan.color)}@0.92:t=fill,`
-    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${mov.marca_tamano ?? 36}:fontcolor=${p.colores.texto}:x=(w-text_w)/2:y=(${barra}-text_h)/2`;
+    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${tamMarca}:fontcolor=${colorSobre(plan.color, p.colores.texto)}:x=(w-text_w)/2:y=(${barra}-text_h)/2`;
 
   // Cuadros enteros por escena; el cierre absorbe el redondeo para que el total sea exacto.
   const cuadros = plan.escenas.map((e) => Math.max(1, Math.round(e.segundos * fps)));
@@ -187,8 +206,8 @@ export function argumentosFfmpeg(plan, p, salida) {
       base = `[${i}:v]null`;
     }
     const { tam, max } = ajustarTexto(e.texto, p.tamanos.escena, p.caracteres_por_linea);
-    filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,settb=1/${fps},${capaMarca},`
-      + `${lineas(`t${i}`, e.texto, max, tam, `h*${p.margenes.texto_escena_y}`, 0.15)}`
+    filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},${capaMarca},`
+      + `${lineas(`t${i}`, dosLineas(e.texto, max), max, tam, `h*${p.margenes.texto_escena_y}`, 0.15)}`
       + `${i === 0 ? `,fade=t=in:st=0:d=${fundidoInicial}` : ''}[v${i}]`);
   });
 
@@ -203,11 +222,13 @@ export function argumentosFfmpeg(plan, p, salida) {
   const conCierre = !igual(c.texto, c.cta);
   // el precio se achica si es largo, para que no se salga del ancho
   const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
-  filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,settb=1/${fps},`
+  filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},`
     + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18', 0.1)},`
     + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32', 0.3)},` : '')
     + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40', 0.5)},`
-    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, 'h*0.72', 0.8)}[v${k}]`);
+    + `${lineas('cta', c.cta, p.caracteres_por_linea, p.tamanos.llamada_accion, 'h*0.72', 0.8)},`
+    // el anuncio no corta en seco: los últimos 0,4 s (o un tercio del cierre) se funden a negro
+    + `fade=t=out:st=${fmt(durC - Math.min(0.4, durC / 3))}:d=${fmt(Math.min(0.4, durC / 3))}[v${k}]`);
 
   const total = (cuadros.reduce((a, b) => a + b, 0) + cuadrosCierre) / fps;
   // Encadena las partes con xfade: cada una empieza donde termina la anterior sin su cruce.

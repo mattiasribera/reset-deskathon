@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { envolver, ajustarTexto, camara, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
+import { envolver, ajustarTexto, dosLineas, colorSobre, camara, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
 
 const VIDEO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'video.mjs');
 const { ffmpeg, ffprobe } = binarios();
@@ -280,4 +280,31 @@ test('los textos entran con fundido: cada drawtext lleva su alpha y las comas va
   const conTexto = (f.match(/drawtext=fontfile=fuente\.ttf:textfile=(?!marca)/g) ?? []).length;
   assert.equal((f.match(/:alpha='min\(1,max\(0,/g) ?? []).length, conTexto);
   assert.doesNotMatch(f, /alpha=min/, 'una expresión con comas sin comillas rompería el grafo');
+});
+
+test('una palabra más larga que la línea se corta y nunca salen más de 2 líneas', () => {
+  const l = dosLineas('Superextraordinariamenteperfumadísimo aroma', 20);
+  assert.ok(l.every((x) => x.length <= 20), JSON.stringify(l));
+  assert.match(l[0], /-$/);
+  const largo = dosLineas('uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece', 20);
+  assert.equal(largo.length, 2);
+  assert.match(largo[1], /…$/);
+  assert.deepEqual(dosLineas('Perfume floral de larga duración', 20), ['Perfume floral de', 'larga duración']);
+});
+
+test('la barra usa letra negra sobre un color claro y achica nombres largos', () => {
+  assert.equal(colorSobre('#F5E6A3'), 'black');
+  assert.equal(colorSobre('#5B2A86'), 'white');
+  const base = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const claro = { ...base, color: '#F5E6A3', cierre: { ...base.cierre, negocio: 'Perfumería Fina Aroma del Oriente Boliviano SRL' } };
+  const { args, textos } = argumentosFfmpeg(claro, cargarPlantilla(), 's.mp4');
+  assert.ok([...textos['marca.txt']].length <= 34);
+  const tam = Number(filtroDe(args).match(/textfile=marca\.txt:expansion=none:fontsize=(\d+):fontcolor=black/)[1]);
+  assert.ok(tam < 36 && tam * 0.7 * 34 <= 680, `tamaño ${tam}`);
+});
+
+test('el anuncio termina con fundido y cada parte fija su cadencia antes de xfade', () => {
+  const f = filtroDe(argumentosFfmpeg(planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), cargarPlantilla(), 's.mp4').args);
+  assert.match(f, /fade=t=out:st=2\.6:d=0\.4\[v3\]/);
+  assert.equal((f.match(/setpts=PTS-STARTPTS,fps=30,/g) ?? []).length, 4);
 });
