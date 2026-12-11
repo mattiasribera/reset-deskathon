@@ -134,6 +134,11 @@ export function defaultWsUrl(): string {  if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem(URL_KEY);
       if (saved) return saved;
     } catch { /* sin storage — usa default */ }
+    // Served by the web server itself: talk back to the same origin (ws/wss).
+    const { protocol, host } = window.location ?? {};
+    if (host && (protocol === 'http:' || protocol === 'https:')) {
+      return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/cth/v1`;
+    }
   }
   return `ws://${WEB_TAILNET_IP}:${WEB_DEFAULT_PORT}/cth/v1`;
 }

@@ -16,6 +16,7 @@ import { MisAgentes } from '@/views/MisAgentes';
 import { AgentDetailPanel } from '@/components/AgentDetailPanel';
 import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
+import { OrgBoard, useOrgUi, useDepartmentMembership } from '@/components/OrgBoard';
 import { MichaelBooting } from '@/components/MichaelBooting';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { HivePicker } from '@/components/HivePicker';
@@ -53,6 +54,16 @@ export function App() {
   const bootingGodName = useResolvedGodName();
   const addAgentOpen = useStore(s => s.addAgentOpen);
   const setAddAgentOpen = useStore(s => s.setAddAgentOpen);
+  // Main canvas: the office floor or the organization board (departments).
+  // Clicking a department on the board opens its own office floor.
+  useDepartmentMembership();
+  const mainView = useOrgUi(s => s.mainView);
+  const switchMainView = useOrgUi(s => s.setMainView);
+  const floorDepartment = useOrgUi(s => s.floorDepartment);
+  const membership = useOrgUi(s => s.membership);
+  const departmentAgentCount = floorDepartment
+    ? agents.filter(a => !a.isGod && membership[a.id] === floorDepartment.id).length
+    : 0;
   const clearPendingHires = useStore(s => s.clearPendingHires);
   const godStatus = useStore(s => s.godStatus);
   const fullscreenAgentId = useStore(s => s.fullscreenAgentId);
@@ -323,7 +334,7 @@ export function App() {
           fontSize: 13,
           color: 'var(--cth-ink-500)'
         }}>
-          {config.autoMode ? 'auto mode on' : 'auto mode off'}
+          {config.autoMode ? t('web.autoModeOn') : t('web.autoModeOff')}
         </span>
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals
@@ -361,6 +372,22 @@ export function App() {
         </button>
         {/* v0.3.4: the IDE button moved to agent level — every agent's header
             (sidebar detail, god Command Center, fullscreen) carries it. */}
+        <button
+          className="cth-titlebar-nodrag cth-tip"
+          onClick={() => switchMainView(mainView === 'org' ? 'floor' : 'org')}
+          data-tip={mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
+          aria-label={mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            height: 28, padding: '0 10px', fontSize: 12,
+            background: 'var(--cth-paper-100)',
+            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+            border: 'none', borderRadius: 2, cursor: 'pointer',
+            color: 'var(--cth-ink-900)'
+          }}
+        >
+          {mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
+        </button>
         <button
           className="cth-titlebar-nodrag cth-settings-btn cth-tip"
           onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }}
@@ -414,10 +441,37 @@ export function App() {
         gap: 0
       }}>
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
-          <OfficeFloor />
+          {mainView === 'org' ? <OrgBoard /> : <OfficeFloor />}
+          {mainView === 'floor' && floorDepartment && (
+            <div
+              role="region"
+              aria-label={t('org.officeOf', { name: floorDepartment.name })}
+              style={{
+                position: 'absolute', top: 8, left: 8, zIndex: 5,
+                display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px',
+                background: 'var(--cth-paper-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                borderLeft: `4px solid ${floorDepartment.color ?? 'var(--cth-ink-300)'}`, borderRadius: 2, fontSize: 12
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => switchMainView('org')}
+                style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, fontSize: 12, color: 'var(--cth-ink-700)' }}
+              >
+                ← {t('org.backToOrg')}
+              </button>
+              <strong>{floorDepartment.name}</strong>
+              <span style={{ color: 'var(--cth-ink-500)' }}>
+                {departmentAgentCount === 0 ? t('org.empty') : t('org.agentCount', { count: departmentAgentCount })}
+              </span>
+              <PixelButton variant="secondary" size="sm" onClick={() => setAddAgentOpen(true)}>
+                <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Icon name="plus" /> {t('org.addAgent')}</span>
+              </PixelButton>
+            </div>
+          )}
           <MemoryPanel />
           {agentCount === 0 && godStatus === 'booting' && <MichaelBooting />}
-          {agentCount === 0 && godStatus !== 'booting' && (
+          {agentCount === 0 && godStatus !== 'booting' && mainView === 'floor' && !floorDepartment && (
             <div style={{
               position: 'absolute', inset: 0,
               display: 'flex', alignItems: 'center', justifyContent: 'center',

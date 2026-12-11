@@ -594,17 +594,22 @@ function migrateTriggersV1(cfg: HarnessConfig): HarnessConfig {
 }
 
 export function readConfig(): HarnessConfig {
+  return applyLocalLlmEnvDefaults(readStoredConfig());
+}
+
+/** The config as stored (defaults + config.json), without the env overlay. */
+function readStoredConfig(): HarnessConfig {
   const p = configPath();
   // No file yet = a first run with nothing to migrate; the defaults ARE the
   // post-migration shape. Deliberately does not persist — a bare read must not
   // conjure a config.json before onboarding has written one.
-  if (!existsSync(p)) return applyLocalLlmEnvDefaults(withTriggerDefaults({ ...DEFAULTS }));
+  if (!existsSync(p)) return withTriggerDefaults({ ...DEFAULTS });
   try {
     const raw = readFileSync(p, 'utf8');
     const parsed = JSON.parse(raw);
-    return applyLocalLlmEnvDefaults(normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed }))));
+    return normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed })));
   } catch {
-    return applyLocalLlmEnvDefaults(withTriggerDefaults({ ...DEFAULTS }));
+    return withTriggerDefaults({ ...DEFAULTS });
   }
 }
 
@@ -632,21 +637,41 @@ function normalizeStoredHomes(cfg: HarnessConfig): HarnessConfig {
 }
 
 /**
- * Env-seeded local-LLM endpoint (web-tailnet / Spark deploy path).
- * `docker-compose.web.yml` exports OLLAMA_HOST (bare Ollama origin, e.g.
- * http://100.x.y.z:11434) but nothing consumed it — the spawn path only
- * reads `providerBaseUrls`. Fill the local-capable engines (opencode/crush/
- * qwen; pi stays file-based per AiEnginesSettings) where the user hasn't set
- * an explicit value. Read-only overlay: never persisted, saved config wins.
+ * Env-seeded local-LLM endpoint (web deploy path). Read-only overlay: applied
+ * on every read, never persisted (writeConfig saves the stored config, not this
+ * view).
+ *
+ * - OLLAMA_HOST (bare Ollama origin, e.g. http://100.x.y.z:11434) fills the
+ *   local-capable engines (opencode/crush/qwen; pi stays file-based per
+ *   AiEnginesSettings) where the user hasn't set an explicit base URL.
+ * - LOCAL_LLM_BASE_URL (+ LOCAL_LLM_MODEL) makes one self-hosted
+ *   OpenAI-compatible model the default engine: new agents and the CEO run
+ *   OpenCode on `local/<model>`. It only replaces the built-in Claude defaults;
+ *   a value someone picked on purpose is kept. The key (LOCAL_LLM_API_KEY[_FILE])
+ *   is read at spawn time by localLlm.ts and never enters this config.
  */
 const LOCAL_LLM_ENGINES = ['opencode', 'crush', 'qwen'] as const;
 function applyLocalLlmEnvDefaults(cfg: HarnessConfig): HarnessConfig {
   const host = (process.env.OLLAMA_HOST ?? '').trim().replace(/\/+$/, '');
-  if (!host) return cfg;
-  const baseUrl = host.endsWith('/v1') ? host : `${host}/v1`;
-  if (!cfg.providerBaseUrls) cfg.providerBaseUrls = {};
-  for (const engine of LOCAL_LLM_ENGINES) {
-    if (!cfg.providerBaseUrls[engine]) cfg.providerBaseUrls[engine] = baseUrl;
+  if (host) {
+    const baseUrl = host.endsWith('/v1') ? host : `${host}/v1`;
+    cfg.providerBaseUrls = { ...(cfg.providerBaseUrls ?? {}) };
+    for (const engine of LOCAL_LLM_ENGINES) {
+      if (!cfg.providerBaseUrls[engine]) cfg.providerBaseUrls[engine] = baseUrl;
+    }
+  }
+  const localUrl = (process.env.LOCAL_LLM_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  if (localUrl) {
+    const slug = `local/${(process.env.LOCAL_LLM_MODEL ?? '').trim() || 'local'}`;
+    cfg.providerBaseUrls = { ...(cfg.providerBaseUrls ?? {}), opencode: localUrl };
+    cfg.providerDefaultModels = { ...(cfg.providerDefaultModels ?? {}) };
+    if (!cfg.providerDefaultModels.opencode) cfg.providerDefaultModels.opencode = slug;
+    if (cfg.defaultCommand === DEFAULTS.defaultCommand) cfg.defaultCommand = 'opencode';
+    if ((cfg.godProvider ?? DEFAULTS.godProvider) === DEFAULTS.godProvider
+      && (cfg.godModel ?? DEFAULTS.godModel) === DEFAULTS.godModel) {
+      cfg.godProvider = 'opencode';
+      cfg.godModel = slug;
+    }
   }
   return cfg;
 }
@@ -678,11 +703,13 @@ function persistConfig(next: HarnessConfig): HarnessConfig {
   for (const listener of configWriteListeners) {
     try { listener(view); } catch { /* a broken listener is not a failed save */ }
   }
-  return next;
+  // Callers get what a read gives (with the env overlay), not the bytes on disk.
+  return view;
 }
 
 export function writeConfig(patch: Partial<HarnessConfig>): HarnessConfig {
-  const current = readConfig();
+  // Stored config, not readConfig(): the env overlay must never reach disk.
+  const current = readStoredConfig();
   const next: HarnessConfig = { ...current, ...patch };
   // Project INGESTION — a registered repo is typed by hand ("~/dev/foo") as often
   // as it is picked from the folder dialog. Expand `~` here so the persisted list
@@ -733,7 +760,7 @@ export function setAgentTokenCap(agentId: unknown, tokenCap: unknown): HarnessCo
     )
   ) throw new Error('invalid agent token cap');
 
-  const current = readConfig();
+  const current = readStoredConfig();
   const agentTokenCaps = { ...(current.agentTokenCaps ?? {}) };
   if (tokenCap === undefined) delete agentTokenCaps[agentId];
   else agentTokenCaps[agentId] = tokenCap;

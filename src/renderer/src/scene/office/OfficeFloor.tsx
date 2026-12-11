@@ -4,6 +4,8 @@ import { Application, Container, Graphics, Ticker, Texture } from 'pixi.js';
 // PixiJS uses new Function() internally, blocked by Electron CSP — this patches it.
 import 'pixi.js/unsafe-eval';
 import { useStore, type Agent } from '@/store/store';
+import { useOrgUi } from '@/components/OrgBoard';
+import { visibleOnFloor } from './floorFilter';
 import { TiledMapRenderer } from './TiledMapRenderer';
 import { Camera } from './Camera';
 import { Character, paintCup } from './Character';
@@ -1377,6 +1379,12 @@ export function OfficeFloor() {
       const taskBoardPoll = setInterval(() => { void pollTaskBoard(); }, 5000);
       (app as any).__taskBoardPoll = taskBoardPoll;
 
+      // Only the open department's office (plus the CEO), or everyone.
+      const floorAgents = (): Agent[] => {
+        const { floorDepartment, membership } = useOrgUi.getState();
+        return useStore.getState().agents.filter((a) => visibleOnFloor(a, floorDepartment?.id ?? null, membership));
+      };
+
       const addCharacter = async (agent: Agent) => {
         const charName = theme.cast.byName[agent.character] ? agent.character : theme.cast.defaultCharacter;
         const member = theme.cast.byName[charName];
@@ -1388,7 +1396,7 @@ export function OfficeFloor() {
         const frames = await theme.cast.getFrames(charName);
         // Bail if the agent was removed (or scene torn down) while loading.
         if (mountIdRef.current !== mountId) return;
-        if (!useStore.getState().agents.some((a) => a.id === agent.id)) {
+        if (!floorAgents().some((a) => a.id === agent.id)) {
           if (seatIndex != null) seatClaims.delete(seatIndex);
           return;
         }
@@ -1572,7 +1580,7 @@ export function OfficeFloor() {
       };
 
       const syncAgents = () => {
-        const { agents } = useStore.getState();
+        const agents = floorAgents();
         const present = new Set(agents.map((a) => a.id));
         for (const id of Array.from(runtimes.keys())) {
           if (!present.has(id)) removeCharacter(id);
@@ -1586,6 +1594,10 @@ export function OfficeFloor() {
 
       syncAgents();
 
+      const unsubscribeOrg = useOrgUi.subscribe((s, prev) => {
+        if (s.floorDepartment !== prev.floorDepartment || s.membership !== prev.membership) syncAgents();
+      });
+
       let lastSelected: string | null = useStore.getState().selectedId;
       const unsubscribe = useStore.subscribe((s, prev) => {
         if (s.agents !== prev.agents) syncAgents();
@@ -1598,7 +1610,7 @@ export function OfficeFloor() {
           }
         }
       });
-      (app as any).__unsub = unsubscribe;
+      (app as any).__unsub = () => { unsubscribe(); unsubscribeOrg(); };
 
       // Fly an envelope from a sender's desk to each recipient when the hive
       // routes a message. Endpoints are snapshotted at spawn, so the paper flies

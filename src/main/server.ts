@@ -1,7 +1,7 @@
 import './electronStub';
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
@@ -19,6 +19,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
+import { isOpencodeCommand, localLlmFromEnv, opencodeLocalEnv, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -82,6 +83,13 @@ export function matchesPush(channel: string): boolean {
 
 type Handler = (params: Record<string, unknown>, core: CoreServices, broadcast?: PushEmit) => unknown | Promise<unknown>;
 
+/** Department fields of a spawn request, only when present, so a respawn keeps
+ *  the membership recorded in the registry. */
+function departmentFields(src: { departmentId?: unknown; isDirector?: unknown }): { departmentId?: string; isDirector?: boolean } {
+  if (typeof src.departmentId !== 'string' || !src.departmentId) return {};
+  return { departmentId: src.departmentId, isDirector: src.isDirector === true };
+}
+
 function needStr(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
@@ -90,6 +98,18 @@ const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf
 
 /** Tabla de despacho: cada método WEB_V1_INVOKE → llamada directa al core. */
 function buildHandlers(): Map<string, Handler> {
+  /** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
+   *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
+   *  no restart; it only ever travels in the agent's own env. */
+  const localLlmSpawn = (command: string): { command: string; env: Record<string, string> } | null => {
+    const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
+    if (!llm || !isOpencodeCommand(command)) return null;
+    const cfg = readConfig();
+    const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
+    try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
+    const withModel = withLocalModel(command, llm.model);
+    return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome }) };
+  };
   const h = new Map<string, Handler>();
   // ── PTY ──
   h.set('pty.spawn', async (p, core, broadcast) => {
@@ -110,7 +130,7 @@ function buildHandlers(): Map<string, Handler> {
     // Se registra el agente con meta.id y se mapea PTY→agente como en desktop.
     let seedPrompt: string | null = null;
     let agentId = id;
-    const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown } | null;
+    const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown; departmentId?: unknown; isDirector?: unknown } | null;
     if (meta && typeof meta === 'object' && core.hive.enabled()) {
       const provider = normalizeAgentProvider(meta.provider) ?? 'claude';
       if (typeof meta.id === 'string' && meta.id && meta.id !== id) agentId = meta.id;
@@ -122,13 +142,19 @@ function buildHandlers(): Map<string, Handler> {
           cwd: full.cwd as string,
           role: typeof meta.role === 'string' && meta.role ? meta.role : 'agent',
           isGod: meta.isGod === true,
-          isAssistant: meta.isAssistant === true
+          isAssistant: meta.isAssistant === true,
+          ...departmentFields(meta)
         },
         { semanticMemory: core.memory.active(), theme: 'dark' }
       );
       full.args = [...((full.args as string[] | undefined) ?? []), ...inj.args];
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...inj.env };
       seedPrompt = inj.seedPrompt ?? null;
+    }
+    const local = localLlmSpawn(full.command as string);
+    if (local) {
+      full.command = local.command;
+      full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
     }
     const res = core.pty.spawn(full as never, null);
     if (meta && typeof meta === 'object') {
@@ -216,18 +242,20 @@ function buildHandlers(): Map<string, Handler> {
     const ptyId = `pty-${id}`;
     const provider = normalizeAgentProvider(a.provider) ?? 'claude';
     const preset = providerPreset(provider);
-    const cmdLine = typeof a.command === 'string' && a.command.trim() ? a.command.trim() : preset.defaultCommand;
+    const requested = typeof a.command === 'string' && a.command.trim() ? a.command.trim() : preset.defaultCommand;
+    const local = localLlmSpawn(requested);
+    const cmdLine = local?.command ?? requested;
     const [bin, ...extraArgs] = cmdLine.split(/\s+/);
     if (!core.pty.isCommandAvailable(bin)) {
       throw httpErr('ERR-W07', `engine CLI not installed: ${bin}`, 503);
     }
     const cwd = expandTilde(cwdIn);
     const inj = await core.hive.ensureAgent(
-      { id, name, provider, cwd, role: typeof a.role === 'string' && a.role ? a.role : 'agent' },
+      { id, name, provider, cwd, role: typeof a.role === 'string' && a.role ? a.role : 'agent', ...departmentFields(a) },
       { semanticMemory: core.memory.active(), theme: 'dark' }
     );
     const res = core.pty.spawn(
-      { id: ptyId, cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env }, cols: 100, rows: 30 } as never,
+      { id: ptyId, cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
       null
     );
     if (!res.ok) throw httpErr('ERR-W05', res.error ?? 'spawn failed', 500);
@@ -328,6 +356,27 @@ function buildHandlers(): Map<string, Handler> {
   h.set('hive.patchAgentRole', (_p, core) => core.hive.patchAgentRole(needStr(_p.id) ?? '', needStr(_p.role) ?? ''));
   h.set('hive.renameAgent', (_p, core) => core.hive.renameAgent(needStr(_p.id) ?? '', needStr(_p.name) ?? ''));
   h.set('hive.setAgentHold', (_p, core) => core.hive.setAgentHold(needStr(_p.id) ?? '', _p.hold === true));
+  // ── Departments ── every change pushes the full list so open tabs stay in sync.
+  const departmentsChanged = <T extends { ok: boolean }>(res: T, core: CoreServices, broadcast?: PushEmit): T => {
+    if (res.ok) broadcast?.('hive:departments', core.hive.departments());
+    return res;
+  };
+  h.set('hive.departments', (_p, core) => core.hive.departments());
+  h.set('hive.saveDepartment', (p, core, broadcast) => {
+    const i = (p.input ?? {}) as Record<string, unknown>;
+    const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+    return departmentsChanged(
+      core.hive.saveDepartment({ id: str(i.id), name: str(i.name), mission: str(i.mission), color: str(i.color) }),
+      core, broadcast
+    );
+  });
+  h.set('hive.deleteDepartment', (p, core, broadcast) =>
+    departmentsChanged(core.hive.deleteDepartment(needStr(p.id) ?? ''), core, broadcast));
+  h.set('hive.setAgentDepartment', (p, core, broadcast) => {
+    const dept = p.departmentId === null ? null : needStr(p.departmentId);
+    if (p.departmentId !== null && dept === null) throw httpErr('ERR-W03', 'hive.setAgentDepartment needs departmentId (string or null)', 400);
+    return departmentsChanged(core.hive.setAgentDepartment(needStr(p.agentId) ?? '', dept, p.isDirector === true), core, broadcast);
+  });
   h.set('hive.setArchived', (_p, core) => core.hive.setArchived(needStr(_p.id) ?? '', _p.archived === true));
   h.set('hive.log', (_p, core) => core.hive.logTail(typeof _p.n === 'number' ? _p.n : 200));
   h.set('hive.messages', (_p, core) => core.hive.voiceMessages(((_p.opts ?? {}) as Record<string, unknown>) as never));

@@ -27,8 +27,27 @@ Open `http://<host>:8888/` and enter the `WEB_TOKEN` (or append `?token=<WEB_TOK
 `WEB_PORT` and `WEB_HOST` change the address; state lives in `HARNESS_HOME`.
 Details: `docs/WEB-TAILNET.md`.
 
-To run agents on a local or self-hosted model, set `OLLAMA_HOST` to an
-OpenAI-compatible origin; opencode, crush and qwen agents use it by default.
+### Self-hosted model for every agent
+
+Point the server at one OpenAI-compatible endpoint and new agents and the CEO
+run OpenCode on it by default:
+
+```bash
+LOCAL_LLM_BASE_URL=http://10.77.72.233:3000/api   # Open WebUI (…/api) or vLLM/Ollama (…/v1)
+LOCAL_LLM_MODEL=qwen4-35b
+LOCAL_LLM_API_KEY_FILE=/path/to/llm-key           # or LOCAL_LLM_API_KEY=…
+```
+
+- Agents start as `opencode --model local/<LOCAL_LLM_MODEL>`. A model or engine
+  picked on purpose (in Add agent or Settings) is kept.
+- The key is read from the file at each spawn and passed only in that agent's
+  env; it is never written to `config.json` or sent to the browser. Use a
+  service key, not a personal one: any agent can read its own env.
+- Agents use their own OpenCode config home (`$HARNESS_HOME/.opencode-config`),
+  so the host user's `~/.config/opencode` agents and plugins do not apply.
+
+`OLLAMA_HOST` (a bare Ollama origin) still fills the base URL for opencode,
+crush and qwen without changing the default engine.
 
 ## Tests
 

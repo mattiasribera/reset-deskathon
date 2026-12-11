@@ -6,6 +6,7 @@ import { SpritePortrait } from './SpritePortrait';
 import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, type Agent } from '@/store/store';
+import { useOrgUi } from './OrgBoard';
 import { OFFICE_CAST, DEFAULT_CHARACTER, type OfficeCharacterName } from '@/scene/office/cast';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
@@ -146,6 +147,14 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const { t: tr } = useTranslation();
   const rtl = useRtl();
   const addAgent = useStore(s => s.addAgent);
+  // Set when opened from a department column on the Organization board.
+  const explicitPreset = useOrgUi(s => s.addPreset);
+  // Adding from a department's office floor puts the agent in that department.
+  const floorDepartment = useOrgUi(s => (s.mainView === 'floor' ? s.floorDepartment : null));
+  const deptPreset = explicitPreset
+    ?? (floorDepartment ? { departmentId: floorDepartment.id, isDirector: false } : null);
+  const setDeptPreset = useOrgUi(s => s.setAddPreset);
+  useEffect(() => () => setDeptPreset(null), [setDeptPreset]);
   // Deep links and file batches share one FIFO. The head alone seeds the form;
   // every item still requires an explicit spawn or skip.
   const hireQueue = useStore(s => s.hireQueue);
@@ -184,9 +193,12 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   };
 
   // Default provider follows whatever the global default command is (claude
-  // unless the user reconfigured it); the model only carries over for Claude.
+  // unless the user reconfigured it, or the server runs a self-hosted model).
+  // Claude starts on defaultModel; other engines on their configured default.
   const initialProvider = inferAgentProvider(config.defaultCommand);
-  const initialModel = isClaudeProvider(initialProvider) ? config.defaultModel : undefined;
+  const initialModel = isClaudeProvider(initialProvider)
+    ? config.defaultModel
+    : config.providerDefaultModels?.[initialProvider];
 
   const [name, setName] = useState(pendingHire?.name ?? 'Jim');
   const [character, setCharacter] = useState<OfficeCharacterName>(knownCharacter(pendingHire?.character));
@@ -425,7 +437,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
         cwd,
         role: description.trim() || undefined,
         // A hire manifest may carry validated capability tags (routing hints).
-        capabilities: hireMeta?.capabilities
+        capabilities: hireMeta?.capabilities,
+        ...(deptPreset ? { departmentId: deptPreset.departmentId, isDirector: deptPreset.isDirector } : {})
       }
     });
     if (!spawnRes.ok) {

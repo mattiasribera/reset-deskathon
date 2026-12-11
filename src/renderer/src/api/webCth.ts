@@ -75,6 +75,12 @@ export const webCth: CthApi = {
   hiveRegistry: () => req('hive.registry'),
   hivePatchAgentRole: (id, role) => req('hive.patchAgentRole', { id, role }),
   hiveRenameAgent: (id, name) => req('hive.renameAgent', { id, name }),
+  hiveDepartments: () => req('hive.departments'),
+  hiveSaveDepartment: (input) => req('hive.saveDepartment', { input: input as unknown as Record<string, unknown> }),
+  hiveDeleteDepartment: (id) => req('hive.deleteDepartment', { id }),
+  hiveSetAgentDepartment: (agentId, departmentId, isDirector) =>
+    req('hive.setAgentDepartment', { agentId, departmentId, isDirector: isDirector === true }),
+  onHiveDepartments: (cb) => sub('hive:departments', cb),
   hiveSetAgentHold: (id, hold) => req('hive.setAgentHold', { id, hold }),
   hiveBoard: () => req('hive.board'),
   hiveTasks: () => req('hive.tasks'),
