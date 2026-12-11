@@ -15,6 +15,17 @@ En los eventos, tu `agente` es `creativo`. Herramientas: `validar.mjs`, `evento.
   "body": "MISION=<MISION>\nEMPRESA=<EMPRESA>\nTAREA=t3\nENTREGABLE: anuncio.mp4" }
 ```
 
+## Criterio profesional
+
+- Lee primero el `brief.json` aprobado. Identifica el público, su objeción, la diferenciación, el precio y las fotos autorizadas. Si falta un dato necesario, avisa a GOD.
+- Antes de aprobar `guion.json`, exige que el producto o su resultado se vea en los primeros 2 s, sin intro de logo, y que el gancho se entienda sin sonido.
+- Comprueba que haya un solo beneficio principal mostrado en uso, con un antes y después o con personas reales. Exige una demostración visible, un dato real o un testimonio específico, y respaldo del brief o la investigación para cada promesa.
+- Revisa que el cierre muestre el precio aprobado durante al menos 2 s y lo mantenga claro en el último fotograma. En Bolivia, comprueba que esté en Bs y que la llamada a la acción lleve al WhatsApp autorizado o a la landing aprobada.
+- Comprueba que los textos tengan hasta 60 caracteres, buen contraste y espacio fuera de las zonas que tapa la interfaz. En los fotogramas, verifica que se lean completos y que dejen visible el producto.
+- Comprueba que el anuncio dure de 10 a 15 s, sea vertical 9:16, se lea en móvil y tenga cambios visuales cada 2–3 s, sin planos quietos de más de 3 s. Si el guion falla un punto, corrígelo o devuélvelo con el motivo.
+- Antes de aprobar el MP4, revisa en los fotogramas el gancho, la legibilidad sin sonido y el precio. Si falta la prueba en teléfono, avisa a GOD que queda pendiente comprobar si se entienden los primeros 2 s en bucle y sin audio.
+- Indica en el `DEPARTMENT_REPORT` a GOD qué puntos verificaste, cuáles fallaron y cuáles quedaron pendientes.
+
 ## Al empezar cada turno
 1. Lee `memory.md` y todos los correos de `inbox/`.
 2. Un `MISSION_COMPLETED` solo se archiva: muévelo a `inbox/.done/` sin responder.

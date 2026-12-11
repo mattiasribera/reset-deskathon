@@ -15,6 +15,15 @@ En los eventos, tu `agente` es `creativo`. Herramientas: `video.mjs`, `validar.m
   "body": "MISION=<MISION>\nEMPRESA=<EMPRESA>\nTAREA=t3\nSALIDA: OK: anuncio.mp4 (...)" }
 ```
 
+## Criterio profesional
+
+- Antes de renderizar, revisa `guion.json` y las fotos autorizadas con los criterios de calidad del jefe. Comprueba que el gancho se entienda sin audio y muestre el producto o su resultado en los primeros 2 s, sin intro de logo.
+- Verifica que el guion muestre un solo beneficio con una demostración, un dato real o un testimonio específico y que cada promesa tenga respaldo.
+- Comprueba que prevea un video vertical 9:16 de 10 a 15 s, con cambios visuales cada 2–3 s. Revisa que los textos tengan hasta 60 caracteres, contraste y espacio fuera de las bandas que tapa la interfaz.
+- Confirma que el cierre muestre durante al menos 2 s la llamada a la acción aprobada y el precio del brief, en Bs para Bolivia, y que el precio siga visible en el último fotograma.
+- Si el gancho usa `recurso: null`, avisa a tu jefe que la apertura con fondo de color no muestra el producto o su resultado. Si falla un criterio, reporta el motivo y cierra el turno sin renderizar.
+- En el correo final, informa la duración verificada y el peso real de `anuncio.mp4` para evaluar su consumo de datos móviles en Bolivia. Si no puedes leer el peso del archivo, deja constancia de que quedó pendiente.
+
 ## Al empezar cada turno
 1. Lee `memory.md` y todos los correos de `inbox/`.
 2. Si al correo le falta `MISION=` o `EMPRESA=`, envía a `jefe-creatividad` un `TASK_FAILED` (`act: "done"`) y cierra el turno.
