@@ -6,7 +6,7 @@ import { useStore } from '@/store/store';
 import { PixelButton } from '@/components/PixelButton';
 import { Icon } from '@/components/Icon';
 
-export type MainView = 'org' | 'floor';
+export type MainView = 'org' | 'floor' | 'mission';
 export type FloorDepartment = { id: string; name: string; color?: string };
 
 interface OrgUiState {
@@ -26,7 +26,10 @@ interface OrgUiState {
 
 const VIEW_KEY = 'rd.mainView';
 const initialView = (): MainView => {
-  try { return localStorage.getItem(VIEW_KEY) === 'floor' ? 'floor' : 'org'; } catch { return 'org'; }
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === 'floor' || v === 'mission' ? v : 'org';
+  } catch { return 'org'; }
 };
 const persistView = (view: MainView): void => {
   try { localStorage.setItem(VIEW_KEY, view); } catch { /* private mode */ }

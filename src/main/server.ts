@@ -41,6 +41,8 @@ import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
+import { correoDeMision, eventosDeMision, listarMisiones, organizacionVisible } from './reset/consola';
+import { redactSecrets } from './hive';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
 import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
@@ -690,6 +692,28 @@ function buildHandlers(): Map<string, Handler> {
     return resolveSessionCwd(p.sessionId);
   });
   // ── Hive ──
+  // ── Reset: live mission view ──
+  h.set('reset.organization', () => organizacionVisible(repoRoot));
+  h.set('reset.slots', (_p, core) => slotRuntimes.get(core)?.pm.state() ?? null);
+  h.set('reset.missions', () => listarMisiones(missionsRoot()));
+  h.set('reset.missionEvents', (p) => {
+    if (typeof p.id !== 'string') throw httpErr('ERR-W03', 'reset.missionEvents needs {id}', 400);
+    try {
+      return eventosDeMision(missionsRoot(), p.id, typeof p.desde === 'number' ? p.desde : 0);
+    } catch (e) {
+      throw httpErr('ERR-W03', e instanceof Error ? e.message : String(e), 400);
+    }
+  });
+  h.set('reset.missionMail', (p, core) => {
+    if (typeof p.id !== 'string') throw httpErr('ERR-W03', 'reset.missionMail needs {id}', 400);
+    const root = core.hive.root();
+    if (!root) return [];
+    try {
+      return correoDeMision(join(root, 'agents'), p.id, redactSecrets);
+    } catch (e) {
+      throw httpErr('ERR-W03', e instanceof Error ? e.message : String(e), 400);
+    }
+  });
   h.set('hive.registry', (_p, core) => core.hive.registry());
   h.set('hive.board', (_p, core) => core.hive.board());
   h.set('hive.tasks', (_p, core) => core.hive.tasks());

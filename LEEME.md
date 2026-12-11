@@ -47,6 +47,19 @@ Cada identidad del contrato tiene una memoria por empresa (BE-009, D32), para qu
 
 `RESET_HOST_PUBLICO` limita el host público a las rutas de consumo. La consola administrativa y el WebSocket `/cth/v1`, incluidas las operaciones `pty.*`, requieren `WEB_TOKEN` y quedan en acceso privado por Tailscale o detrás de Cloudflare Access. La receta de Docker del proyecto base se documenta para la oficina web. Para una misión local completa usa los pasos del README, que incluyen el repo de Reset, el CLI del agente y FFmpeg. [Oficina web en Tailscale](docs/WEB-TAILNET.md)
 
+## Misión en vivo en la consola
+
+En la consola (`deska.stupdsscz.com`), el botón **Misión en vivo** muestra la organización trabajando en una misión de Reset.
+
+- **Organigrama:** las 23 identidades de `reset/agentes/organizacion.json`, de GOD a los especialistas de cada departamento. Cada una aparece como trabajando (con su lugar), esperando lugar, terminó su parte o no participa.
+- **Correo entre agentes:** cada línea une a quien escribe con quien recibe. La más gruesa es por donde pasó más correo. La devolución de `verificar` se ve como una línea punteada hacia el departamento.
+- **Archivos:** cada archivo se muestra en el agente que lo produjo y se abre desde ahí. También se ve lo que cada agente guardó en la memoria de la empresa.
+- **Decisiones:** pedido entendido, versiones del plan, despachos, precio aprobado, revisiones, devoluciones y cierre.
+- **Lugares y cola:** se actualizan en vivo mientras la misión corre.
+- **Reproducir desde el inicio:** repasa una misión terminada a 4×, 16× o 64×.
+
+Tocar un agente abre su detalle en el panel derecho. Los datos llegan por el WebSocket con `reset.organization`, `reset.slots`, `reset.missions`, `reset.missionEvents` y `reset.missionMail`. Son de solo lectura. Del correo salen el remitente, el destinatario, el tipo y el asunto, con los secretos tapados; nunca el cuerpo.
+
 ## Pruebas
 
 ```bash

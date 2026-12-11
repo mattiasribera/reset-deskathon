@@ -13,6 +13,7 @@ import { useDirectionSync } from '@/i18n/useDirection';
 import { useArabicTerminalSync } from '@/terminal/useArabicTerminalSync';
 import { MemoryPanel } from '@/components/MemoryPanel';
 import { MisAgentes } from '@/views/MisAgentes';
+import { MisionEnVivo } from '@/views/mision/MisionEnVivo';
 import { AgentDetailPanel } from '@/components/AgentDetailPanel';
 import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
@@ -374,6 +375,23 @@ export function App() {
             (sidebar detail, god Command Center, fullscreen) carries it. */}
         <button
           className="cth-titlebar-nodrag cth-tip"
+          onClick={() => switchMainView('mission')}
+          data-tip={t('mission.button')}
+          aria-label={t('mission.button')}
+          aria-pressed={mainView === 'mission'}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            height: 28, padding: '0 10px', fontSize: 12,
+            background: mainView === 'mission' ? 'var(--cth-lemon-light)' : 'var(--cth-paper-100)',
+            boxShadow: mainView === 'mission' ? 'inset 0 0 0 1px var(--cth-lemon)' : 'inset 0 0 0 1px var(--cth-ink-300)',
+            border: 'none', borderRadius: 2, cursor: 'pointer',
+            color: 'var(--cth-ink-900)'
+          }}
+        >
+          {t('mission.button')}
+        </button>
+        <button
+          className="cth-titlebar-nodrag cth-tip"
           onClick={() => switchMainView(mainView === 'org' ? 'floor' : 'org')}
           data-tip={mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
           aria-label={mainView === 'org' ? t('org.showFloor') : t('org.showOrg')}
@@ -441,7 +459,7 @@ export function App() {
         gap: 0
       }}>
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
-          {mainView === 'org' ? <OrgBoard /> : <OfficeFloor />}
+          {mainView === 'mission' ? <MisionEnVivo /> : mainView === 'org' ? <OrgBoard /> : <OfficeFloor />}
           {mainView === 'floor' && floorDepartment && (
             <div
               role="region"
