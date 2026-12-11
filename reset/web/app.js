@@ -1,6 +1,6 @@
 // reset/web/app.js - Web del consumidor para Reset Enterprise
 // HTML, CSS y JS sin compilar ni dependencias npm
-// Dueño: Cris. Contrato: wiki/arquitectura.md §2, §4, §8
+// Dueño: Cris. Contrato: wiki/arquitectura.md §2, §4, §8, §9, §10, §11
 
 const API_BASE = window.RESET_API_BASE || '';
 const RECURSOS_DEMO = [
@@ -9,7 +9,21 @@ const RECURSOS_DEMO = [
   { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.svg' }
 ];
 
-const AGENTES = [
+// 9 identidades v2 (arquitectura §9)
+const IDENTIDADES = [
+  { key: 'god', nombre: 'GOD', depto: 'Dirección', rol: 'god', agente: 'ceo', icono: '👑', orden: 1 },
+  { key: 'jefe-mercado', nombre: 'Jefe Mercado', depto: 'Mercado', rol: 'jefe', agente: 'mercado', icono: '🎯', orden: 2 },
+  { key: 'investigador-mercado', nombre: 'Investigador', depto: 'Mercado', rol: 'especialista', agente: 'mercado', icono: '🔍', orden: 3 },
+  { key: 'jefe-finanzas', nombre: 'Jefe Finanzas', depto: 'Finanzas', rol: 'jefe', agente: 'finanzas', icono: '📊', orden: 4 },
+  { key: 'especialista-precios', nombre: 'Especialista Precios', depto: 'Finanzas', rol: 'especialista', agente: 'finanzas', icono: '💰', orden: 5 },
+  { key: 'jefe-creatividad', nombre: 'Jefe Creatividad', depto: 'Creatividad', rol: 'jefe', agente: 'creativo', icono: '🎨', orden: 6 },
+  { key: 'productor-audiovisual', nombre: 'Productor', depto: 'Creatividad', rol: 'especialista', agente: 'creativo', icono: '🎬', orden: 7 },
+  { key: 'jefe-tecnologia', nombre: 'Jefe Tecnología', depto: 'Tecnología', rol: 'jefe', agente: 'tecnologia', icono: '⚙️', orden: 8 },
+  { key: 'generador-landing', nombre: 'Generador Landing', depto: 'Tecnología', rol: 'especialista', agente: 'tecnologia', icono: '🌐', orden: 9 }
+];
+
+// Compatibilidad v1: 6 tarjetas por departamento
+const AGENTES_V1 = [
   { key: 'ceo', nombre: 'Dirección', icono: '👑', orden: 1 },
   { key: 'mercado', nombre: 'Mercado', icono: '🔍', orden: 2 },
   { key: 'finanzas', nombre: 'Finanzas', icono: '💰', orden: 3 },
@@ -23,6 +37,8 @@ let ultimoSeq = 0;
 let pollingInterval = null;
 let pasoActual = 1;
 const datosFormulario = {};
+let slotsData = { usados: 0, maximo: 8, ocupantes: [] };
+let planVersion = 1;
 
 function $(id) { return document.getElementById(id); }
 
@@ -184,13 +200,93 @@ function enviarFormulario() {
 function mostrarProgreso() {
   document.querySelectorAll('.paso').forEach(p => p.style.display = 'none');
   $('progreso').style.display = 'block';
-  renderTarjetasAgentes();
+  renderOrganigrama();
+  renderSlotsBar();
+  renderTarjetasAgentesV1();
 }
 
-function renderTarjetasAgentes() {
-  const cont = $('tarjetas-agentes');
+function renderOrganigrama() {
+  const cont = $('organigrama');
+  if (!cont) return;
   cont.innerHTML = '';
-  AGENTES.forEach(a => {
+  
+  // GOD
+  const god = IDENTIDADES.find(i => i.key === 'god');
+  const godDiv = crearNodoOrganigrama(god, true);
+  cont.appendChild(godDiv);
+  
+  // 4 departamentos
+  const departamentos = [
+    { jefe: 'jefe-mercado', especialista: 'investigador-mercado' },
+    { jefe: 'jefe-finanzas', especialista: 'especialista-precios' },
+    { jefe: 'jefe-creatividad', especialista: 'productor-audiovisual' },
+    { jefe: 'jefe-tecnologia', especialista: 'generador-landing' }
+  ];
+  
+  const deptosCont = document.createElement('div');
+  deptosCont.className = 'organigrama-deptos';
+  departamentos.forEach(d => {
+    const jefe = IDENTIDADES.find(i => i.key === d.jefe);
+    const esp = IDENTIDADES.find(i => i.key === d.especialista);
+    const deptoDiv = document.createElement('div');
+    deptoDiv.className = 'organigrama-depto';
+    deptoDiv.appendChild(crearNodoOrganigrama(jefe, false));
+    deptoDiv.appendChild(crearNodoOrganigrama(esp, false));
+    deptosCont.appendChild(deptoDiv);
+  });
+  cont.appendChild(deptosCont);
+}
+
+function crearNodoOrganigrama(idt, esGod) {
+  const div = document.createElement('div');
+  div.className = 'nodo-organigrama';
+  div.id = `nodo-${idt.key}`;
+  div.dataset.key = idt.key;
+  const slot = slotsData.ocupantes.find(o => o.identidad === idt.key);
+  const slotNum = slot ? slot.slot : null;
+  div.innerHTML = `
+    <div class="icono">${idt.icono}</div>
+    <div class="nombre">${idt.nombre}</div>
+    <div class="depto">${idt.depto}</div>
+    <div class="estado">${slotNum ? `slot ${slotNum}` : 'dormido'}</div>
+    ${slotNum ? `<div class="slot-badge">Slot ${slotNum}</div>` : ''}
+  `;
+  return div;
+}
+
+function renderSlotsBar() {
+  const cont = $('slots-bar');
+  if (!cont) return;
+  cont.innerHTML = '';
+  for (let i = 1; i <= 8; i++) {
+    const ocupante = slotsData.ocupantes.find(o => o.slot === i);
+    const div = document.createElement('div');
+    div.className = `slot ${ocupante ? 'ocupado' : 'libre'}`;
+    div.dataset.slot = i;
+    if (ocupante) {
+      const idt = IDENTIDADES.find(i => i.key === ocupante.identidad);
+      div.innerHTML = `
+        <div class="slot-num">${i}</div>
+        <div class="slot-agente">${idt ? idt.icono + ' ' + idt.nombre : ocupante.identidad}</div>
+        <div class="slot-rol">${ocupante.rol}</div>
+      `;
+    } else {
+      div.innerHTML = `<div class="slot-num">${i}</div><div class="slot-vacio">libre</div>`;
+    }
+    cont.appendChild(div);
+  }
+  // Indicador 9 agentes, 8 slots
+  const info = document.createElement('div');
+  info.className = 'slots-info';
+  info.textContent = `9 identidades · 8 slots máximos · Usados: ${slotsData.usados}`;
+  cont.appendChild(info);
+}
+
+function renderTarjetasAgentesV1() {
+  const cont = $('tarjetas-agentes');
+  if (!cont) return;
+  cont.innerHTML = '';
+  AGENTES_V1.forEach(a => {
     const div = document.createElement('div');
     div.className = 'tarjeta-agente';
     div.id = `tarjeta-${a.key}`;
@@ -214,15 +310,48 @@ function actualizarTarjeta(agenteKey, estado, mensaje) {
   if (estadoEl) estadoEl.textContent = mensaje || estado;
 }
 
+function actualizarOrganigrama(evento) {
+  const key = evento.identidad || evento.agente;
+  const nodo = $(`nodo-${key}`);
+  if (!nodo) return;
+  const slot = slotsData.ocupantes.find(o => o.identidad === key);
+  const slotNum = slot ? slot.slot : null;
+  const estadoEl = nodo.querySelector('.estado');
+  const badge = nodo.querySelector('.slot-badge');
+  if (estadoEl) estadoEl.textContent = slotNum ? `slot ${slotNum}` : (evento.estado === 'trabajando' ? 'trabajando' : evento.estado);
+  if (badge) badge.remove();
+  if (slotNum) {
+    const span = document.createElement('div');
+    span.className = 'slot-badge';
+    span.textContent = `Slot ${slotNum}`;
+    nodo.appendChild(span);
+  }
+  nodo.classList.remove('trabajando', 'listo', 'error', 'dormido');
+  if (evento.estado === 'trabajando') nodo.classList.add('trabajando');
+  else if (evento.estado === 'listo') nodo.classList.add('listo');
+  else if (evento.estado === 'error') nodo.classList.add('error');
+  else nodo.classList.add('dormido');
+}
+
+function actualizarSlotsBar() {
+  renderSlotsBar();
+}
+
 function agregarEventoTimeline(evento) {
   const cont = $('timeline');
+  if (!cont) return;
   const div = document.createElement('div');
   div.className = 'evento';
   const fecha = new Date(evento.ts);
   const hora = fecha.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  
+  // Detectar evento de plan (v2+)
+  const esPlan = evento.mensaje && evento.mensaje.startsWith('Plan v');
+  if (esPlan) div.classList.add('evento-plan');
+  
   div.innerHTML = `
     <span class="hora">${hora}</span>
-    <span class="agente">${evento.agente}</span>
+    <span class="agente">${evento.identidad || evento.agente}</span>
     <span class="mensaje">${escapeHtml(evento.mensaje)}</span>
   `;
   cont.insertBefore(div, cont.firstChild);
@@ -248,8 +377,18 @@ async function pollEventos() {
       data.eventos.forEach(e => {
         ultimoSeq = e.seq;
         actualizarTarjeta(e.agente, e.estado, e.mensaje);
+        actualizarOrganigrama(e);
         agregarEventoTimeline(e);
       });
+      actualizarSlotsBar();
+    }
+    // Actualizar slots y plan_version si vienen en la respuesta
+    if (data.slots) {
+      slotsData = data.slots;
+      actualizarSlotsBar();
+    }
+    if (data.plan_version) {
+      planVersion = data.plan_version;
     }
     if (data.estado === 'listo' || data.estado === 'error' || data.estado === 'cancelado') {
       clearInterval(pollingInterval);

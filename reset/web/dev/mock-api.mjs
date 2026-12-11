@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Mock API server para desarrollo de reset/web/
 // Sirve reset/web/ en /app/ y finge /api/trabajos con eventos guionados
+// Simula v2: 9 identidades, 8 slots, REPLAN, conocimiento.zip
 // Solo para desarrollo. Nunca se despliega.
-// Dueño: Cris. Contrato: wiki/arquitectura.md §2, §8
+// Dueño: Cris. Contrato: wiki/arquitectura.md §2, §8, §9, §10, §11
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -27,19 +28,45 @@ const MIME = {
 const TRABAJOS = new Map();
 let seqGlobal = 0;
 
-const AGENTES_EVENTOS = [
-  { agente: 'sistema', estado: 'trabajando', mensaje: 'Campaña recibida, creando misión', delay: 0 },
-  { agente: 'ceo', estado: 'trabajando', mensaje: 'Analizando pedido y creando plan', delay: 500 },
-  { agente: 'mercado', estado: 'trabajando', mensaje: 'Investigando competidores en Santa Cruz', delay: 1500 },
-  { agente: 'mercado', estado: 'listo', mensaje: 'Encontrados 3 competidores nacionales', delay: 3000 },
-  { agente: 'finanzas', estado: 'trabajando', mensaje: 'Calculando precio viable con margen 40%', delay: 3500 },
-  { agente: 'finanzas', estado: 'listo', mensaje: 'Precio mínimo 141.67 BOB, propuesto 149 BOB', delay: 4500 },
-  { agente: 'creativo', estado: 'trabajando', mensaje: 'Escribiendo guion y produciendo anuncio', delay: 5000 },
-  { agente: 'creativo', estado: 'listo', mensaje: 'Anuncio generado: anuncio.mp4 (12s)', delay: 6500 },
-  { agente: 'tecnologia', estado: 'trabajando', mensaje: 'Construyendo landing page con plantilla', delay: 7000 },
-  { agente: 'tecnologia', estado: 'listo', mensaje: 'Landing lista en landing/index.html', delay: 8000 },
-  { agente: 'revisor', estado: 'trabajando', mensaje: 'Verificando paquete completo', delay: 8500 },
-  { agente: 'revisor', estado: 'listo', mensaje: 'Paquete aprobado en intento 1', delay: 9500 }
+// 9 identidades v2 (arquitectura §9)
+const IDENTIDADES = {
+  'god': { rol: 'god', agente: 'ceo', depto: 'Dirección' },
+  'jefe-mercado': { rol: 'jefe', agente: 'mercado', depto: 'Mercado' },
+  'investigador-mercado': { rol: 'especialista', agente: 'mercado', depto: 'Mercado' },
+  'jefe-finanzas': { rol: 'jefe', agente: 'finanzas', depto: 'Finanzas' },
+  'especialista-precios': { rol: 'especialista', agente: 'finanzas', depto: 'Finanzas' },
+  'jefe-creatividad': { rol: 'jefe', agente: 'creativo', depto: 'Creatividad' },
+  'productor-audiovisual': { rol: 'especialista', agente: 'creativo', depto: 'Creatividad' },
+  'jefe-tecnologia': { rol: 'jefe', agente: 'tecnologia', depto: 'Tecnología' },
+  'generador-landing': { rol: 'especialista', agente: 'tecnologia', depto: 'Tecnología' }
+};
+
+// Eventos con identidad, rol, slot (v2)
+const EVENTOS_SIMULADOS = [
+  { identidad: 'god', agente: 'ceo', estado: 'trabajando', mensaje: 'Analizando pedido y creando plan v1', delay: 500 },
+  { identidad: 'jefe-mercado', agente: 'mercado', estado: 'trabajando', mensaje: 'Jefe Mercado: delegando investigación', delay: 1000 },
+  { identidad: 'investigador-mercado', agente: 'mercado', estado: 'trabajando', mensaje: 'Investigando competidores en Santa Cruz', delay: 1500 },
+  { identidad: 'investigador-mercado', agente: 'mercado', estado: 'listo', mensaje: 'Encontrados 3 competidores nacionales', delay: 3000 },
+  { identidad: 'jefe-mercado', agente: 'mercado', estado: 'listo', mensaje: 'Investigación completada y revisada', delay: 3200 },
+  { identidad: 'jefe-finanzas', agente: 'finanzas', estado: 'trabajando', mensaje: 'Jefe Finanzas: calculando precio viable', delay: 3500 },
+  { identidad: 'especialista-precios', agente: 'finanzas', estado: 'trabajando', mensaje: 'Calculando precio con margen 40%', delay: 3800 },
+  { identidad: 'especialista-precios', agente: 'finanzas', estado: 'listo', mensaje: 'Precio mínimo 141.67 BOB, propuesto 149 BOB', delay: 4500 },
+  { identidad: 'jefe-finanzas', agente: 'finanzas', estado: 'listo', mensaje: 'Brief aprobado con precio 149 BOB', delay: 4700 },
+  // REPLAN: GOD cambia el plan
+  { identidad: 'god', agente: 'ceo', estado: 'trabajando', mensaje: 'Plan v2: Reposicionar oferta, precio competencia >150 BOB', delay: 5000 },
+  { identidad: 'jefe-mercado', agente: 'mercado', estado: 'trabajando', mensaje: 'Buscando 2 competidores premium (>150 BOB)', delay: 5500 },
+  { identidad: 'investigador-mercado', agente: 'mercado', estado: 'trabajando', mensaje: 'Investigando competidores premium', delay: 6000 },
+  { identidad: 'investigador-mercado', agente: 'mercado', estado: 'listo', mensaje: 'Encontrados 2 competidores premium a 165 y 179 BOB', delay: 7000 },
+  { identidad: 'jefe-finanzas', agente: 'finanzas', estado: 'trabajando', mensaje: 'Recalculando precio con nueva referencia', delay: 7200 },
+  { identidad: 'especialista-precios', agente: 'finanzas', estado: 'listo', mensaje: 'Precio ajustado a 159 BOB, sigue viable', delay: 7800 },
+  { identidad: 'jefe-creatividad', agente: 'creativo', estado: 'trabajando', mensaje: 'Jefe Creatividad: produciendo anuncio', delay: 8000 },
+  { identidad: 'productor-audiovisual', agente: 'creativo', estado: 'trabajando', mensaje: 'Escribiendo guion y renderizando video', delay: 8500 },
+  { identidad: 'productor-audiovisual', agente: 'creativo', estado: 'listo', mensaje: 'Anuncio generado: anuncio.mp4 (12s)', delay: 9500 },
+  { identidad: 'jefe-tecnologia', agente: 'tecnologia', estado: 'trabajando', mensaje: 'Jefe Tecnología: construyendo landing', delay: 9700 },
+  { identidad: 'generador-landing', agente: 'tecnologia', estado: 'trabajando', mensaje: 'Generando landing con plantilla', delay: 10000 },
+  { identidad: 'generador-landing', agente: 'tecnologia', estado: 'listo', mensaje: 'Landing lista en landing/index.html', delay: 10800 },
+  { identidad: 'revisor', agente: 'revisor', estado: 'trabajando', mensaje: 'Verificando paquete completo', delay: 11000 },
+  { identidad: 'revisor', agente: 'revisor', estado: 'listo', mensaje: 'Paquete aprobado en intento 1', delay: 11800 }
 ];
 
 function nuevoTrabajoId() {
@@ -49,29 +76,80 @@ function nuevoTrabajoId() {
   return id;
 }
 
-function crearEvento(agente, estado, mensaje, trabajoId) {
+function crearEvento(identidad, agente, estado, mensaje, trabajoId, slot = null) {
   seqGlobal++;
-  return {
+  const evt = {
     seq: seqGlobal,
     agente,
+    identidad,
+    rol: IDENTIDADES[identidad]?.rol || 'sistema',
     estado,
     mensaje,
     ts: new Date().toISOString(),
     artefacto: null
   };
+  if (slot !== null) evt.slot = slot;
+  return evt;
+}
+
+function asignarSlots(eventos) {
+  // Simular asignación de slots (máx 8 concurrentes)
+  const slotsEnUso = new Map(); // identidad -> slot
+  let siguienteSlot = 1;
+  const maxSlots = 8;
+  
+  return eventos.map((e, i) => {
+    if (e.estado === 'trabajando' && !slotsEnUso.has(e.identidad)) {
+      // Liberar slots de agentes que terminaron
+      const terminados = eventos.slice(0, i).filter(ev => 
+        ev.identidad !== e.identidad && ev.estado === 'listo' && slotsEnUso.has(ev.identidad)
+      );
+      terminados.forEach(t => {
+        slotsEnUso.delete(t.identidad);
+      });
+      
+      // Buscar slot libre
+      while (siguienteSlot <= maxSlots && Array.from(slotsEnUso.values()).includes(siguienteSlot)) {
+        siguienteSlot++;
+      }
+      if (siguienteSlot <= maxSlots) {
+        slotsEnUso.set(e.identidad, siguienteSlot);
+        e.slot = siguienteSlot;
+        siguienteSlot++;
+      }
+    } else if (e.estado === 'listo' && slotsEnUso.has(e.identidad)) {
+      e.slot = slotsEnUso.get(e.identidad);
+    }
+    return e;
+  });
 }
 
 function iniciarSimulacion(trabajoId) {
   const trabajo = TRABAJOS.get(trabajoId);
   if (!trabajo) return;
   trabajo.eventos = [];
+  trabajo.slots = { usados: 0, maximo: 8, ocupantes: [] };
+  trabajo.plan_version = 1;
   let acumulado = 0;
-  AGENTES_EVENTOS.forEach((e, i) => {
+  
+  const eventosConSlots = asignarSlots([...EVENTOS_SIMULADOS]);
+  
+  eventosConSlots.forEach((e, i) => {
     acumulado += e.delay;
     setTimeout(() => {
-      const evt = crearEvento(e.agente, e.estado, e.mensaje, trabajoId);
+      const evt = crearEvento(e.identidad, e.agente, e.estado, e.mensaje, trabajoId, e.slot);
       trabajo.eventos.push(evt);
-      if (i === AGENTES_EVENTOS.length - 1) {
+      
+      // Actualizar slots en tiempo real
+      actualizarSlotsTrabajo(trabajo);
+      
+      // Detectar REPLAN (plan v2+)
+      if (evt.mensaje.startsWith('Plan v')) {
+        const version = parseInt(evt.mensaje.match(/Plan v(\d+)/)?.[1] || '1');
+        trabajo.plan_version = version;
+      }
+      
+      if (i === eventosConSlots.length - 1) {
         trabajo.estado = 'listo';
         trabajo.resultado = {
           tipo: 'enlace',
@@ -83,12 +161,45 @@ function iniciarSimulacion(trabajoId) {
           { tipo: 'finanzas', url: `/resultados/${trabajoId}/finanzas.json`, agente: 'finanzas' },
           { tipo: 'video', url: `/resultados/${trabajoId}/anuncio.mp4`, agente: 'creativo' },
           { tipo: 'landing', url: `/resultados/${trabajoId}/landing/`, agente: 'tecnologia' },
-          { tipo: 'revision', url: `/resultados/${trabajoId}/revision.json`, agente: 'revisor' }
+          { tipo: 'revision', url: `/resultados/${trabajoId}/revision.json`, agente: 'revisor' },
+          { tipo: 'conocimiento', url: `/resultados/${trabajoId}/conocimiento.zip`, agente: 'ceo' }
         ];
         trabajo.actualizado = new Date().toISOString();
+        actualizarSlotsTrabajo(trabajo);
       }
     }, acumulado);
   });
+}
+
+function actualizarSlotsTrabajo(trabajo) {
+  const ocupantes = [];
+  const agentesActivos = new Set();
+  
+  // Último evento de cada identidad
+  const ultimos = new Map();
+  trabajo.eventos.forEach(e => {
+    if (e.identidad && (e.estado === 'trabajando' || e.estado === 'listo')) {
+      ultimos.set(e.identidad, e);
+    }
+  });
+  
+  ultimos.forEach((evt, identidad) => {
+    if (evt.slot) {
+      ocupantes.push({
+        slot: evt.slot,
+        identidad: evt.identidad,
+        rol: evt.rol,
+        desde: evt.ts
+      });
+      agentesActivos.add(identidad);
+    }
+  });
+  
+  trabajo.slots = {
+    usados: agentesActivos.size,
+    maximo: 8,
+    ocupantes: ocupantes.sort((a, b) => a.slot - b.slot)
+  };
 }
 
 function servirArchivo(res, archivo, codigo = 200) {
@@ -131,7 +242,9 @@ function apiPostTrabajos(req, res) {
         eventos: [],
         resultado: null,
         entregables: [],
-        advertencias: ['⚠ DATOS DE PRUEBA - Mock API de desarrollo']
+        advertencias: ['⚠ DATOS DE PRUEBA - Mock API de desarrollo'],
+        slots: { usados: 0, maximo: 8, ocupantes: [] },
+        plan_version: 1
       };
       TRABAJOS.set(id, trabajo);
       iniciarSimulacion(id);
@@ -163,6 +276,8 @@ function apiGetTrabajo(req, res, id) {
     resultado: trabajo.resultado,
     entregables: trabajo.entregables,
     advertencias: trabajo.advertencias,
+    slots: trabajo.slots,
+    plan_version: trabajo.plan_version,
     error: estado === 'error' ? 'Error en la simulación' : null
   };
   res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -186,7 +301,9 @@ function apiGetEventos(req, res, id) {
   const respuesta = {
     eventos,
     ultimo_seq: trabajo.eventos.length > 0 ? trabajo.eventos[trabajo.eventos.length - 1].seq : 0,
-    estado
+    estado,
+    slots: trabajo.slots,
+    plan_version: trabajo.plan_version
   };
   res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify(respuesta));
@@ -252,9 +369,20 @@ function apiGetResultados(req, res, pathname) {
     const archivo = path.join(WEB_DIR, '..', 'plantillas', 'landing', recurso.replace('landing/', ''));
     if (fs.existsSync(archivo)) return servirArchivo(res, archivo);
   }
+  if (recurso === 'conocimiento.zip') {
+    // Generar ZIP vacío mock
+    const zip = Buffer.from('UEsDBAoAAAAA'); // Minimal ZIP header
+    res.writeHead(200, { 
+      'Content-Type': 'application/zip', 
+      'Content-Disposition': `attachment; filename="conocimiento-${trabajoId}.zip"`,
+      'Access-Control-Allow-Origin': '*'
+    });
+    res.end(zip);
+    return;
+  }
   const mockData = {
-    'investigacion.json': { consultado_en: '2026-12-11', mercado: 'Santa Cruz, BO', competidores: [{ nombre: 'Competidor Demo', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 150, moneda: 'BOB', fuente: 'https://example.com/demo', consultado_en: '2026-12-11', nota: 'DATOS DE PRUEBA' }], oportunidades: [], limitaciones: ['DATOS DE PRUEBA'] },
-    'finanzas.json': { viable: true, moneda: 'BOB', costo_variable_unitario: 85, tasa_comision: 0, margen_objetivo: 0.4, precio_minimo: 141.67, precio_propuesto: 149, origen_precio: 'regla', contribucion_unitaria: 64, margen_contribucion: 0.4295, cpa_maximo: 64, ventas_para_cubrir_presupuesto: 16, referencia_competencia: { n: 3, minimo: 120, mediana: 150, maximo: 189 }, supuestos: ['DATOS DE PRUEBA'], advertencias: ['DATOS DE PRUEBA'], escenarios: [], calculado_por: 'reset/herramientas/finanzas.mjs' },
+    'investigacion.json': { consultado_en: '2026-12-11', mercado: 'Santa Cruz, BO', competidores: [{ nombre: 'Competidor Demo', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 150, moneda: 'BOB', fuente: 'https://example.com/demo', consultado_en: '2026-12-11', nota: 'DATOS DE PRUEBA' }, { nombre: 'Premium Perfumes', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 165, moneda: 'BOB', fuente: 'https://example.com/premium', consultado_en: '2026-12-11', nota: 'DATOS DE PRUEBA' }, { nombre: 'Luxury Scents', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 179, moneda: 'BOB', fuente: 'https://example.com/luxury', consultado_en: '2026-12-11', nota: 'DATOS DE PRUEBA' }], oportunidades: [], limitaciones: ['DATOS DE PRUEBA'] },
+    'finanzas.json': { viable: true, moneda: 'BOB', costo_variable_unitario: 85, tasa_comision: 0, margen_objetivo: 0.4, precio_minimo: 141.67, precio_propuesto: 159, origen_precio: 'regla', contribucion_unitaria: 74, margen_contribucion: 0.465, cpa_maximo: 74, ventas_para_cubrir_presupuesto: 14, referencia_competencia: { n: 5, minimo: 120, mediana: 150, maximo: 179 }, supuestos: ['DATOS DE PRUEBA'], advertencias: ['DATOS DE PRUEBA'], escenarios: [], calculado_por: 'reset/herramientas/finanzas.mjs' },
     'revision.json': { aprobado: true, intento: 1, comprobaciones: [{ nombre: 'precio_landing_igual_brief', ok: true, detalle: '' }], devoluciones: [] }
   };
   if (mockData[recurso]) {
@@ -309,5 +437,6 @@ const server = http.createServer((req, res) => {
 server.listen(PUERTO, () => {
   console.log(`Mock API escuchando en http://localhost:${PUERTO}`);
   console.log(`Web del consumidor: http://localhost:${PUERTO}/app/`);
+  console.log('Simula: 9 identidades, 8 slots, REPLAN (Plan v2), conocimiento.zip');
   console.log('Solo para desarrollo. Nunca se despliega.');
 });

@@ -51,8 +51,9 @@
         <div class="video-container">
           <video id="video-anuncio" controls playsinline></video>
         </div>
-        <div style="text-align:center;">
+        <div style="text-align:center; display:flex; gap:1rem; justify-content:center; flex-wrap:wrap;">
           <button id="btn-landing" class="btn btn-primary">Abrir mi página</button>
+          <button id="btn-conocimiento" class="btn btn-download" style="display:none;">Descargar conocimiento de tu empresa</button>
         </div>
       </section>
 
@@ -119,6 +120,7 @@
           else if (e.tipo === 'video') cargarVideo(e.url);
           else if (e.tipo === 'landing') cargarLanding(e.url);
           else if (e.tipo === 'revision') cargarRevision(e.url);
+          else if (e.tipo === 'conocimiento') cargarConocimiento(e.url);
         });
       }
     }
@@ -196,6 +198,34 @@
         $('seccion-video').style.display = 'block';
         $('video-anuncio').src = `${API_BASE}${url}`;
         $('btn-landing').onclick = () => window.open(`${API_BASE}/resultados/${trabajoId}/landing/`, '_blank');
+      } catch (e) { console.error(e); }
+    }
+
+    async function cargarConocimiento(url) {
+      try {
+        const r = await fetch(`${API_BASE}${url}`, { method: 'HEAD' });
+        if (!r.ok) return;
+        const btn = $('btn-conocimiento');
+        btn.style.display = 'inline-flex';
+        btn.onclick = async () => {
+          try {
+            const resp = await fetch(`${API_BASE}${url}`);
+            const blob = await resp.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = `conocimiento-${trabajoId}.zip`;
+            a.click();
+            URL.revokeObjectURL(blobUrl);
+            if (window.deska?.files?.save) {
+              const arrayBuffer = await blob.arrayBuffer();
+              window.deska.files.save(new Uint8Array(arrayBuffer), `conocimiento-${trabajoId}.zip`, 'application/zip');
+            }
+          } catch (e) {
+            console.error('Error descargando conocimiento:', e);
+            alert('Error al descargar el conocimiento');
+          }
+        };
       } catch (e) { console.error(e); }
     }
 
