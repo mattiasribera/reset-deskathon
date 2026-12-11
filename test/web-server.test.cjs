@@ -154,3 +154,35 @@ test('pty.spawn sale rápido → push pty:exit:<id>', async (t) => {
   assert.equal(evt.channel, `pty:exit:${id}`);
   ws.close();
 });
+
+test('departments over WS: create, assign, push hive:departments, delete', async () => {
+  const ws = wsConnect(`?token=${TOKEN}`);
+  await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });
+  const pushes = [];
+  ws.on('message', (raw) => {
+    try { const m = JSON.parse(String(raw)); if (m.channel === 'hive:departments') pushes.push(m.payload); } catch { /* not JSON */ }
+  });
+
+  const created = await wsInvoke(ws, 'hive.saveDepartment', { input: { name: 'Finanzas', mission: 'Rentabilidad' } });
+  assert.equal(created.ok, true);
+  assert.equal(created.data.ok, true);
+  assert.equal(created.data.department.id, 'finanzas');
+
+  const list = await wsInvoke(ws, 'hive.departments');
+  assert.deepEqual(list.data.map((d) => d.name), ['Finanzas']);
+
+  const bad = await wsInvoke(ws, 'hive.setAgentDepartment', { agentId: 'nobody', departmentId: 'finanzas' });
+  assert.equal(bad.data.ok, false);
+  assert.equal(bad.data.error, 'Agent not found');
+
+  const invalid = await wsInvoke(ws, 'hive.setAgentDepartment', { agentId: 'x', departmentId: 42 });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.error?.code, 'ERR-W03');
+
+  const removed = await wsInvoke(ws, 'hive.deleteDepartment', { id: 'finanzas' });
+  assert.deepEqual(removed.data, { ok: true, unassigned: 0 });
+
+  await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(pushes.map((p) => p.length), [1, 0], 'one push per successful change, with the full list');
+  ws.close();
+});
