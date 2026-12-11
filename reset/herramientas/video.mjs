@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validarGuion, validarEvento } from '../contratos/esquemas.mjs';
+import { validarBrief, validarGuion, validarEvento } from '../contratos/esquemas.mjs';
 import { resolverMision, rutaEnMision, leerJson, agregarEvento, fallar } from './mision.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -27,7 +27,9 @@ const FUENTES_SISTEMA = [
 ];
 
 export function binarios(entorno = process.env) {
-  return { ffmpeg: entorno.RESET_FFMPEG || 'ffmpeg', ffprobe: entorno.RESET_FFPROBE || 'ffprobe' };
+  // una ruta relativa se resuelve aquí: ffmpeg corre después con cwd en una carpeta temporal
+  const ruta = (v, defecto) => (!v ? defecto : /[\\/]/.test(v) ? path.resolve(v) : v);
+  return { ffmpeg: ruta(entorno.RESET_FFMPEG, 'ffmpeg'), ffprobe: ruta(entorno.RESET_FFPROBE, 'ffprobe') };
 }
 
 /** true si el binario responde a -version. */
@@ -72,6 +74,8 @@ const fmt = (n) => Number(n.toFixed(3)).toString();
 
 /** Valida brief y guion; devuelve el plan de escenas con rutas absolutas de recursos. */
 export function prepararEscenas(dir, brief, guion) {
+  const vb = validarBrief(brief);
+  if (!vb.ok) throw new Error(`brief.json no cumple el contrato: ${vb.errores.map((e) => `${e.campo}: ${e.mensaje}`).join('; ')}`);
   const v = validarGuion(guion, brief);
   if (!v.ok) throw new Error(`guion.json no cumple el contrato: ${v.errores.map((e) => `${e.campo}: ${e.mensaje}`).join('; ')}`);
   const color = brief?.identidad_visual?.color_principal;
@@ -103,47 +107,54 @@ export function argumentosFfmpeg(plan, p, salida) {
   const { fps, ancho: W, alto: H } = p;
   const fun = p.fundido_segundos;
   const caja = `box=1:boxcolor=${p.colores.caja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
-  const dt = (archivo, tam, y) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:fontsize=${tam}:fontcolor=${p.colores.texto}:line_spacing=${p.margenes.interlineado}:${caja}:x=(w-text_w)/2:y=${y}`;
+  // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
+  const dt = (archivo, tam, y) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}:line_spacing=${p.margenes.interlineado}:${caja}:x=(w-text_w)/2:y=${y}`;
   const args = ['-y', '-hide_banner', '-loglevel', 'error'];
   const filtros = [];
   const textos = {};
 
+  // Cuadros enteros por escena; el cierre absorbe el redondeo para que el total sea exacto.
+  const cuadros = plan.escenas.map((e) => Math.max(1, Math.round(e.segundos * fps)));
+  const totalCuadros = Math.round(plan.total * fps);
+  const cuadrosCierre = Math.max(fps, totalCuadros - cuadros.reduce((a, b) => a + b, 0));
+
   plan.escenas.forEach((e, i) => {
-    const frames = Math.max(1, Math.round(e.segundos * fps));
+    const frames = cuadros[i];
     const dur = frames / fps;
     textos[`t${i}.txt`] = envolver(e.texto, p.caracteres_por_linea);
     let base;
     if (e.imagen) {
       args.push('-i', e.imagen);
-      const paso = (p.zoom_maximo - 1) / frames;
       base = `[${i}:v]scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},`
-        + `zoompan=z='min(1+${fmt(paso)}*on,${p.zoom_maximo})':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${W}x${H}:fps=${fps}`;
+        + `zoompan=z='min(1+${fmt(p.zoom_maximo - 1)}*on/${frames},${p.zoom_maximo})':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${W}x${H}:fps=${fps}`;
     } else {
-      args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(plan.color)}:s=${W}x${H}:r=${fps}:d=${fmt(dur)}`);
+      args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(plan.color)}:s=${W}x${H}:r=${fps}:d=${fmt(dur + 1)}`);
       base = `[${i}:v]null`;
     }
-    filtros.push(`${base},setsar=1,format=yuv420p,trim=duration=${fmt(dur)},setpts=PTS-STARTPTS,`
+    filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,`
       + `${dt(`t${i}.txt`, p.tamanos.escena, `h*${p.margenes.texto_escena_y}`)},`
       + `fade=t=in:st=0:d=${fun},fade=t=out:st=${fmt(Math.max(0, dur - fun))}:d=${fun}[v${i}]`);
   });
 
   const k = plan.escenas.length;
   const c = plan.cierre;
-  const durC = Math.max(1, Math.round(c.segundos * fps)) / fps;
+  const durC = cuadrosCierre / fps;
   const fondo = p.colores.fondo_cierre === 'secundario' ? plan.secundario : plan.color;
-  args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(fondo)}:s=${W}x${H}:r=${fps}:d=${fmt(durC)}`);
+  args.push('-f', 'lavfi', '-i', `color=c=${colorFfmpeg(fondo)}:s=${W}x${H}:r=${fps}:d=${fmt(durC + 1)}`);
   textos['negocio.txt'] = envolver(c.negocio, p.caracteres_por_linea);
   textos['cierre.txt'] = envolver(c.texto, p.caracteres_por_linea + 6);
   textos['precio.txt'] = c.precio_texto;
   textos['cta.txt'] = envolver(c.cta, p.caracteres_por_linea);
-  filtros.push(`[${k}:v]setsar=1,format=yuv420p,`
+  // el precio se achica si es largo, para que no se salga del ancho
+  const tamPrecio = Math.min(p.tamanos.precio, Math.floor((W - 80) / (Math.max(1, c.precio_texto.length) * 0.6)));
+  filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,`
     + `${dt('negocio.txt', p.tamanos.nombre, 'h*0.18')},`
     + `${dt('cierre.txt', p.tamanos.cierre_texto, 'h*0.32')},`
-    + `${dt('precio.txt', p.tamanos.precio, '(h-text_h)/2+40')},`
+    + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40')},`
     + `${dt('cta.txt', p.tamanos.llamada_accion, 'h*0.72')},`
     + `fade=t=in:st=0:d=${fun}[v${k}]`);
 
-  const total = plan.escenas.reduce((s, e) => s + Math.max(1, Math.round(e.segundos * fps)) / fps, 0) + durC;
+  const total = (cuadros.reduce((a, b) => a + b, 0) + cuadrosCierre) / fps;
   args.push('-f', 'lavfi', '-t', fmt(total), '-i', 'anullsrc=r=44100:cl=stereo');
   const etiquetas = Array.from({ length: k + 1 }, (_, i) => `[v${i}]`).join('');
   filtros.push(`${etiquetas}concat=n=${k + 1}:v=1:a=0[v]`);
@@ -166,7 +177,8 @@ export function comprobarSondeo(s) {
   const fallas = [];
   if (s.codec !== 'h264') fallas.push(`códec ${s.codec} (se esperaba h264)`);
   if (s.ancho !== 720 || s.alto !== 1280) fallas.push(`tamaño ${s.ancho}×${s.alto} (se esperaba 720×1280)`);
-  if (!(s.duracion >= 10 && s.duracion <= 15.05)) fallas.push(`duración ${s.duracion} s (se esperaba de 10 a 15 s)`);
+  // margen de 0,04 s: el empaquetado AAC puede alargar el contenedor menos de un cuadro
+  if (!(s.duracion >= 9.96 && s.duracion <= 15.04)) fallas.push(`duración ${s.duracion} s (se esperaba de 10 a 15 s)`);
   return fallas;
 }
 

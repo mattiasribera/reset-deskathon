@@ -36,13 +36,19 @@ function guion(precioTexto = 'Bs 149') {
   };
 }
 
-function mision({ b = brief(), g = guion(), foto = true } = {}) {
+const RAICES = [];
+test.after(() => { for (const r of RAICES) fs.rmSync(r, { recursive: true, force: true }); });
+
+// foto: 'real' (la genera ffmpeg), 'falsa' (bytes cualquiera: basta para las validaciones previas) o false
+function mision({ b = brief(), g = guion(), foto = 'real' } = {}) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-video-test-'));
+  RAICES.push(raiz);
   const dir = path.join(raiz, 'trb_video00001');
   fs.mkdirSync(path.join(dir, 'recursos'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(b));
   fs.writeFileSync(path.join(dir, 'guion.json'), JSON.stringify(g));
-  if (foto) {
+  if (foto === 'falsa') fs.writeFileSync(path.join(dir, 'recursos', 'foto1.jpg'), 'x');
+  if (foto === 'real') {
     const r = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x884422:s=1000x700', '-frames:v', '1', path.join(dir, 'recursos', 'foto1.jpg')]);
     assert.equal(r.status, 0, 'no se pudo crear la imagen de prueba');
   }
@@ -86,7 +92,7 @@ test('genera anuncio.mp4 vertical, H.264, de 10 a 15 s, y registra el evento', {
   assert.equal(s.codec, 'h264');
   assert.equal(s.ancho, 720);
   assert.equal(s.alto, 1280);
-  assert.ok(s.duracion >= 10 && s.duracion <= 15.05, `duración ${s.duracion}`);
+  assert.ok(Math.abs(s.duracion - 12) < 0.05, `duración ${s.duracion}`);
   const lineas = fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const ev = lineas.at(-1);
   assert.equal(ev.agente, 'creativo');
@@ -94,26 +100,67 @@ test('genera anuncio.mp4 vertical, H.264, de 10 a 15 s, y registra el evento', {
   assert.deepEqual(ev.artefacto, { tipo: 'video', ruta: 'anuncio.mp4' });
 });
 
-test('sale con 1 si el precio del guion no coincide con el del brief', { skip: !HAY_FFMPEG }, () => {
-  const { dir, env } = mision({ g: guion('Bs 119') });
+test('sale con 1 si el precio del guion no coincide con el del brief', () => {
+  const { dir, env } = mision({ g: guion('Bs 119'), foto: 'falsa' });
   const r = correr(dir, env);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /precio aprobado/);
   assert.ok(!fs.existsSync(path.join(dir, 'anuncio.mp4')));
 });
 
-test('sale con 1 si un recurso del guion no existe', { skip: !HAY_FFMPEG }, () => {
+test('sale con 1 si un recurso del guion no existe', () => {
   const { dir, env } = mision({ foto: false });
   const r = correr(dir, env);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /no existe en la misión/);
 });
 
-test('rechaza recursos fuera de la misión', { skip: !HAY_FFMPEG }, () => {
+test('rechaza recursos fuera de la misión', () => {
   const g = guion();
   g.escenas[0].recurso = 'recursos/../../secreto.jpg';
-  const { dir, env } = mision({ g });
+  const { dir, env } = mision({ g, foto: 'falsa' });
   const r = correr(dir, env);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /recursos\//);
+});
+
+test('sale con 1 si brief.precio_aprobado no es un número', () => {
+  const b = brief();
+  b.precio_aprobado = '149';
+  const { dir, env } = mision({ b, g: guion('Bs 999'), foto: 'falsa' });
+  const r = correr(dir, env);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /brief\.json no cumple/);
+});
+
+test('el total de cuadros es exacto aunque cada escena redondee', () => {
+  const p = cargarPlantilla();
+  const plan = (seg, cierre) => ({
+    escenas: seg.map((s) => ({ texto: 'a', segundos: s, imagen: null })),
+    cierre: { texto: 'c', precio_texto: 'Bs 149', segundos: cierre, negocio: 'N', cta: 'Pide' },
+    color: '#112233', secundario: '#445566', total: seg.reduce((a, b) => a + b, 0) + cierre
+  });
+  assert.equal(argumentosFfmpeg(plan([2.64, 2.64, 2.64], 2.08), p, 's.mp4').total, 10);
+  assert.equal(argumentosFfmpeg(plan([2.55, 2.55, 2.55, 2.55, 2.55], 2.25), p, 's.mp4').total, 15);
+});
+
+test('los drawtext no expanden %{...} y el zoom no se anula en escenas largas', () => {
+  const plan = {
+    escenas: [{ texto: '50% off %{n}', segundos: 6, imagen: 'foto.jpg' }, { texto: 'b', segundos: 2, imagen: null }, { texto: 'c', segundos: 2, imagen: null }],
+    cierre: { texto: 'c', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: 'Pide' }, color: '#112233', secundario: '#445566', total: 12
+  };
+  const filtro = (a) => a[a.indexOf('-filter_complex') + 1];
+  const f = filtro(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
+  assert.equal((f.match(/drawtext=/g) ?? []).length, (f.match(/expansion=none/g) ?? []).length);
+  assert.match(f, /z='min\(1\+0\.08\*on\/180,1\.08\)'/);
+});
+
+test('texto con %{n} se dibuja sin romper ffmpeg', { skip: !HAY_FFMPEG }, () => {
+  const g = guion();
+  g.escenas[1].texto = '50% off %{n} hoy';
+  const { dir, env } = mision({ g });
+  const r = correr(dir, env);
+  assert.equal(r.status, 0, r.stderr);
+  const otra = correr(dir, env);
+  assert.equal(otra.status, 0, 'regenerar en la misma misión debe reemplazar anuncio.mp4: ' + otra.stderr);
 });
