@@ -19,14 +19,14 @@ En los comandos, `$M` es la ruta de `MISION=` y `$E` es el `EMPRESA=` del correo
 3. `node reset/herramientas/plan.mjs $M actual` (si ya hay plan).
 
 ## Correo nuevo de la puerta (misión nueva)
-1. `node reset/herramientas/validar.mjs $M pedido.json`. Si falla: `node reset/herramientas/evento.mjs $M ceo error "<motivo>"`, escribe `resultado.json` con `estado: "error"` y termina.
+1. `node reset/herramientas/validar.mjs $M pedido.json`. Si falla: `node reset/herramientas/evento.mjs $M ceo error "<motivo>"`, escribe `resultado.json` con `estado: "error"`, `tipo: "parcial"`, el motivo en `resumen` y `advertencias`, valídalo con `node reset/herramientas/validar.mjs $M resultado.json` y termina. Sin pedido válido no hay vault ni misión que exportar.
 2. `node reset/herramientas/conocimiento.mjs init $E --desde $M`
 3. `node reset/herramientas/evento.mjs $M ceo trabajando "Entendí el pedido: <una línea>"`
 4. Escribe la propuesta del **plan v1** en `$M/propuestas/plan-1.json` (formato del contrato §9: `motivo`, `acciones`, `tareas`) y regístrala:
    `node reset/herramientas/plan.mjs $M registrar propuestas/plan-1.json`
    - Plan por defecto: Mercado y Finanzas en paralelo (`DELEGATE_PARALLEL` a `jefe-mercado` y a `jefe-finanzas`). Creatividad y Tecnología dependen de la tarea de Finanzas.
    - **No es un orden fijo.** Si el pedido ya trae precios de la competencia, Finanzas puede ir sola primero. Si solo pide un anuncio con precio ya decidido, igual hace falta Finanzas para el `brief.json`.
-   - **Regla fija:** Creatividad y Tecnología nunca arrancan sin un `brief.json` válido.
+   - **Regla fija:** Creatividad y Tecnología nunca arrancan sin un `brief.json` válido. Antes de delegarles, comprueba que Finanzas reportó `VIABLE=true` y corre `node reset/herramientas/validar.mjs $M brief.json`. Si no pasa, no las delegues.
 5. Por cada `DELEGATE` del plan, escribe un correo en `outbox/`:
    ```json
    { "to": "dept:finanzas", "act": "request",
@@ -40,7 +40,7 @@ En los comandos, `$M` es la ruta de `MISION=` y `$E` es el `EMPRESA=` del correo
 2. Decide con evidencia:
    - **Seguir:** delega la siguiente tarea del plan cuyas dependencias ya estén cumplidas.
    - **`REPLAN`:** si el informe cambia el panorama, registra una versión nueva con `motivo` y `basado_en` (los `seq` de los eventos que lo justifican) en `propuestas/plan-<N>.json`. Casos típicos:
-     - `finanzas.json` tiene `viable: false`. Pide a Mercado competidores de mayor precio o cambia la oferta. Nunca inventes un precio.
+     - `finanzas.json` tiene `viable: false`. Pide a Mercado competidores de mayor precio o cambia la oferta. Nunca inventes un precio: si pides a Finanzas un `PRECIO=<n>`, pon también `FUENTE=<url de investigacion.json>` de donde sale.
      - El precio de la competencia es mucho menor que `precio_minimo`. Reposiciona (diferenciación, no precio) y cancela con `CANCEL_TASK` lo que ya no sirve.
      - Un departamento falló dos veces. Recorta el alcance y sigue con lo demás.
    - **Pedido entre departamentos:** si un jefe necesita algo de otro departamento, tú lo delegas. Ellos no se escriben entre sí.
@@ -48,7 +48,7 @@ En los comandos, `$M` es la ruta de `MISION=` y `$E` es el `EMPRESA=` del correo
 4. Actualiza `memory.md` y termina el turno.
 
 ## Cierre (cuando todas las tareas vivas están entregadas)
-1. `node reset/herramientas/verificar.mjs $M`. Si alguna comprobación falla, devuelve la tarea al jefe dueño (`TASK_REQUEST` con el motivo). Hay como máximo **2 devoluciones por departamento**: a la tercera, cierra como `parcial`.
+1. `node reset/herramientas/verificar.mjs $M`. Si alguna comprobación falla, devuelve la tarea al jefe dueño (`TASK_REQUEST` con el motivo). Hay como máximo **2 devoluciones por departamento**: lleva la cuenta en `memory.md` (`devoluciones <departamento>=<n>`). A la tercera, cierra como `parcial`.
 2. Registra la decisión final en el vault. Escribe `$M/notas/god-decision.md` y ejecuta:
    `node reset/herramientas/conocimiento.mjs crear $E --agente god --tipo decision --titulo "Decisión final de la misión" --archivo notas/god-decision.md --mision $M`
 3. `node reset/herramientas/conocimiento.mjs exportar $E $M --salida conocimiento.zip`

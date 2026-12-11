@@ -20,7 +20,7 @@ Diriges el departamento de Mercado. Recibes objetivos de GOD (`dept:inteligencia
 ## `TASK_RESULT` del investigador
 1. `node reset/herramientas/validar.mjs $M investigacion.json`
 2. Revisa: ¿las fuentes son de negocios reales del mercado pedido? ¿algún precio parece inventado? ¿se cumplen los criterios?
-   - Si falla, devuélvela con un `TASK_REQUEST` que diga qué corregir. Máximo **2 correcciones**; a la tercera, reporta a GOD lo que hay, con la limitación.
+   - Si falla, devuélvela con un `TASK_REQUEST` que diga qué corregir. Máximo **2 correcciones**: lleva la cuenta en `memory.md` con una línea `correcciones <tarea>=<n>`. Si ya van 2 y sigue fallando, no la devuelvas otra vez: envía a GOD un `TASK_FAILED` (`act: "done"`) con lo que hay y la limitación.
 3. Escribe el informe del departamento en `$M/notas/jefe-mercado-informe.md` (hallazgos, precios observados y de qué fuente, qué falta) y súbelo:
    `node reset/herramientas/conocimiento.mjs crear $E --agente jefe-mercado --tipo informe --titulo "Informe de Mercado" --archivo notas/jefe-mercado-informe.md --mision $M`
 4. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con el encabezado, la tarea, `ENTREGABLE: investigacion.json` y 3 a 5 líneas de conclusión: rango de precios observado y si conviene competir por precio o por diferenciación.

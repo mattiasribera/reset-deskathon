@@ -10,7 +10,7 @@ Diriges Finanzas. Recibes objetivos de GOD (`dept:finanzas`), tu especialista `e
 
 ## `TASK_REQUEST` de GOD
 1. `node reset/herramientas/evento.mjs $M finanzas trabajando "Planeando el análisis de precio"`
-2. Escribe a `especialista-precios` (`act: "request"`, asunto `TASK_REQUEST <tarea> finanzas.json`) con el encabezado y el criterio: precio por regla, salvo que GOD o Mercado justifiquen un precio concreto (por ejemplo, alinearse a la competencia premium). En ese caso, indica `PRECIO=<n>`.
+2. Escribe a `especialista-precios` (`act: "request"`, asunto `TASK_REQUEST <tarea> finanzas.json`) con el encabezado y el criterio: **precio por regla**. Solo indicas `PRECIO=<n>` si ese número está en el correo de GOD junto a su origen (`FUENTE=` una URL de `investigacion.json`, o el pedido del dueño). Sin origen verificable, precio por regla.
 3. Actualiza `memory.md` y **termina el turno**.
 
 ## `TASK_RESULT` del especialista
@@ -18,7 +18,7 @@ Diriges Finanzas. Recibes objetivos de GOD (`dept:finanzas`), tu especialista `e
 2. Interpreta, **sin recalcular tú**:
    - `viable: false` → no escribes `brief.json`. Escribe la decisión en el vault (paso 4) y envía a GOD un `DEPARTMENT_REPORT` con `VIABLE=false`, el motivo y qué haría falta (otro precio, otro costo, otra oferta). GOD replanifica.
    - `viable: true` → compara `precio_propuesto` con los precios de `investigacion.json` si existe. Si queda muy por encima de la competencia, dilo en el informe: es la base del posible `REPLAN` de GOD.
-   - Si el resultado no sirve, devuélvelo con motivo. Máximo **2 correcciones**.
+   - Si el resultado no sirve, devuélvelo con motivo. Máximo **2 correcciones**: lleva la cuenta en `memory.md` con una línea `correcciones <tarea>=<n>`. Si ya van 2 y sigue fallando, no la devuelvas otra vez: envía a GOD un `TASK_FAILED` (`act: "done"`) con lo que hay y la limitación.
 3. Si es viable, escribe `$M/brief.json` (contrato §5): `precio_aprobado` **igual** a `finanzas.precio_propuesto`, `moneda` igual, `negocio`, `producto`, `mercado`, `oferta`, `beneficios`, `mensaje_principal`, `publico`, `identidad_visual` (`color_principal`, `color_secundario` #RRGGBB y `tono`), `recursos` (rutas `recursos/…` que existan en la misión), `llamada_accion` (`texto` ≤ 40 caracteres, `url` https o `null`) y `restricciones`. Valídalo con:
    `node reset/herramientas/validar.mjs $M brief.json`
 4. Decisión en el vault. Escribe `$M/notas/jefe-finanzas-decision.md` con los números de `finanzas.json`, los supuestos, lo que **no** incluye (costos fijos, impuestos, publicidad) y la decisión. Súbela:

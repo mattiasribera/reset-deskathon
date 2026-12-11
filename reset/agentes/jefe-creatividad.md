@@ -20,7 +20,7 @@ Diriges Creatividad. Con el `brief.json` aprobado, escribes el **guion** del anu
 5. Actualiza `memory.md` y **termina el turno**.
 
 ## `TASK_RESULT` del productor
-1. Comprueba que `anuncio.mp4` exista y que el evento del productor diga `listo`. Revisa contra el brief: precio correcto, textos legibles, sin afirmaciones inventadas. Si algo falla, corrige `guion.json` y devuélvelo. Máximo **2 correcciones**.
+1. Comprueba que `anuncio.mp4` exista y que el evento del productor diga `listo`. Revisa contra el brief: precio correcto, textos legibles, sin afirmaciones inventadas. Si algo falla, corrige `guion.json` y devuélvelo. Máximo **2 correcciones**: lleva la cuenta en `memory.md` con una línea `correcciones <tarea>=<n>`. Si ya van 2 y sigue fallando, no la devuelvas otra vez: envía a GOD un `TASK_FAILED` (`act: "done"`) con lo que hay y la limitación.
 2. Informe en el vault. Escribe `$M/notas/jefe-creatividad-informe.md` (concepto, guion, recursos usados y procedimiento para reproducirlo: `node reset/herramientas/video.mjs <mision>`). Súbelo:
    `node reset/herramientas/conocimiento.mjs crear $E --agente jefe-creatividad --tipo informe --titulo "Anuncio vertical" --archivo notas/jefe-creatividad-informe.md --mision $M --artefactos anuncio.mp4`
 3. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con `ENTREGABLE: guion.json y anuncio.mp4` y 2 líneas de resumen.

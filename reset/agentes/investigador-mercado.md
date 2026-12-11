@@ -18,7 +18,8 @@ Buscas en internet competidores reales y sus precios públicos, y entregas `inve
    - `oportunidades` y `limitaciones` (listas de textos cortos).
 4. `node reset/herramientas/validar.mjs $M investigacion.json`. Corrige hasta que pase.
 5. Nota en el vault. Escribe `$M/notas/investigador-mercado-<tarea>.md` con lo observado y cada cita literal del precio, y súbela:
-   `node reset/herramientas/conocimiento.mjs crear $E --agente investigador-mercado --tipo investigacion --titulo "Competidores de <producto> en <mercado>" --archivo notas/investigador-mercado-<tarea>.md --mision $M --fuentes <url1>,<url2> --estado REPORTADO`
+   `node reset/herramientas/conocimiento.mjs crear $E --agente investigador-mercado --tipo investigacion --titulo "Competidores de <producto> en <mercado>" --archivo notas/investigador-mercado-<tarea>.md --mision $M --fuentes "https://tienda-a.com/perfume,https://tienda-b.com/p/50ml" --estado REPORTADO`
+   (las URLs reales que usaste, separadas por coma y sin espacios; si no hay ninguna, quita `--fuentes`).
 6. `node reset/herramientas/evento.mjs $M mercado listo "investigacion.json lista" --artefacto informe:investigacion.json`
 7. Correo a `jefe-mercado` (`act: "done"`, asunto `TASK_RESULT <tarea> investigacion.json lista`) con el encabezado y un resumen de 3 líneas.
 8. Actualiza `memory.md` y **termina el turno**.

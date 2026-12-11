@@ -18,7 +18,7 @@ Diriges Tecnología. Con el `brief.json` aprobado, tu especialista `generador-la
 3. Actualiza `memory.md` y **termina el turno**.
 
 ## `TASK_RESULT` del generador
-1. Revisa `landing/index.html`: que exista, que no tenga `<script>`, que tenga `meta viewport`, que el precio sea el del brief y que no prometa nada que el brief no diga. Si falla, devuélvelo con el motivo. Máximo **2 correcciones**.
+1. Revisa `landing/index.html`: que exista, que no tenga `<script>`, que tenga `meta viewport`, que el precio sea el del brief y que no prometa nada que el brief no diga. Si falla, devuélvelo con el motivo. Máximo **2 correcciones**: lleva la cuenta en `memory.md` con una línea `correcciones <tarea>=<n>`. Si ya van 2 y sigue fallando, no la devuelvas otra vez: envía a GOD un `TASK_FAILED` (`act: "done"`) con lo que hay y la limitación.
 2. Informe en el vault. Escribe `$M/notas/jefe-tecnologia-informe.md` (estructura de la página, plantilla usada y cómo reproducirla: `node reset/herramientas/landing.mjs <mision>`). Súbelo:
    `node reset/herramientas/conocimiento.mjs crear $E --agente jefe-tecnologia --tipo informe --titulo "Landing de venta" --archivo notas/jefe-tecnologia-informe.md --mision $M --artefactos landing/index.html`
 3. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con `ENTREGABLE: landing/` y 2 líneas de resumen.
