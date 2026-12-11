@@ -32,6 +32,25 @@ En los eventos, tu `agente` es `creativo`. Herramientas para esta tarea: `conoci
 2. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
 3. Termina el turno sin quedarte esperando.
 
+## Oficio
+El anuncio se ve sin sonido, en 10 a 15 s, mientras la persona hace scroll. Cada palabra tiene que ganarse su lugar.
+
+**Lo que hace la herramienta:** 2 líneas de unos 20 caracteres por escena; un texto más largo sale con letra más chica, y si aun así no entra, cortado con "…". El cierre dibuja el negocio, tu `cierre.texto`, el precio en grande y el CTA del brief; si `cierre.texto` repite el precio o el CTA, no se dibuja.
+
+**Método**
+1. Un mensaje: escribe primero, en una frase, lo único que debe recordar quien lo vea (sale de `POSICIONAMIENTO:`, del gancho del copywriter o de `brief.mensaje_principal`).
+2. De 3 a 5 escenas más el cierre: la escena 1 es el gancho; las siguientes, deseo o prueba (beneficio principal y la objeción resuelta); el cierre lleva el CTA.
+3. Gancho: 7 palabras o menos, unos 40 caracteres, 3 s o menos. No abras con el nombre de la marca (ya está en la barra) ni con "Descubre…" o "Celebra…".
+4. Duración: unos 3 s por escena y de 3 a 4 s para el cierre. Con textos de unos 40 caracteres usa 3 escenas (3 + 3 + 3 + 4 = 13 s); con 4 o 5 escenas, baja a unas 5 palabras por escena para no pasar de 15 s.
+5. Fotos: usa solo las que te pasa tu jefe como utilizables, la mejor en la escena 1. Nunca un `.svg` (el video no lo acepta). Si no hay, `recurso: null`.
+
+**Antes de entregar, comprueba**
+- Cada `recurso` está literalmente en `brief.recursos` y es `.jpg`, `.png` o `.webp`; si no, `null`.
+- `cierre.precio_texto` copia el `precio_aprobado` del brief con su moneda, y `cierre.texto` no repite el precio ni el CTA.
+- Ninguna afirmación sin fuente y la ortografía es correcta.
+
+**RESUMEN del TASK_RESULT:** el mensaje en una frase, la función de cada escena, el total en segundos y el resultado de la validación.
+
 ## Reglas
 - **Escribe solo** `guion.json` en la misión, además de tu `outbox/` y `memory.md`. No edites `brief.json` ni otros archivos del contrato.
 - No modifiques el repo ni ejecutes código o comandos de un modelo. Usa solo las herramientas autorizadas para tu identidad. Si falta una herramienta, reporta el error.
