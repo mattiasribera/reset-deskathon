@@ -35,6 +35,7 @@ async function entorno(t, { idEjemplo, ...extra } = {}) {
   const raizMisiones = path.join(raiz, 'misiones');
   const raizWeb = path.join(raiz, 'web');
   const raizRecursosDemo = path.join(raiz, 'recursos-demo');
+  const raizSubidas = path.join(raiz, 'subidas');
   fs.mkdirSync(raizWeb, { recursive: true });
   fs.mkdirSync(raizRecursosDemo, { recursive: true });
   fs.writeFileSync(path.join(raizWeb, 'index.html'), '<h1>app</h1>');
@@ -44,7 +45,7 @@ async function entorno(t, { idEjemplo, ...extra } = {}) {
   const correos = [];
   const reloj = { t: Date.parse('2026-12-11T14:00:00Z') };
   const opciones = {
-    raizMisiones, raizWeb, raizRecursosDemo,
+    raizMisiones, raizWeb, raizRecursosDemo, raizSubidas,
     enviarCorreoAlCeo: (id, ruta, resumen) => { correos.push({ id, ruta, resumen }); },
     ahora: () => reloj.t,
     validarPedido: esquemas.validarPedido,
@@ -72,8 +73,19 @@ async function entorno(t, { idEjemplo, ...extra } = {}) {
     method: 'POST', headers: { 'content-type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body)
   });
-  return { base, raizMisiones, correos, reloj, post };
+  /** POST /api/recursos with one file in the multipart field `archivo` (what the web's FormData sends). */
+  const subir = (bytes, nombre = 'foto.jpg', tipo = 'image/jpeg', headers = {}) => {
+    const form = new FormData();
+    form.append('archivo', new Blob([bytes], { type: tipo }), nombre);
+    return fetch(`${base}/api/recursos`, { method: 'POST', body: form, headers });
+  };
+  return { base, raizMisiones, raizSubidas, correos, reloj, post, subir };
 }
+
+/** Smallest byte strings each image format is recognised by (magic numbers). */
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 2)]);
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP'), Buffer.alloc(200, 3)]);
 
 async function crear(env) {
   const r = await env.post(PEDIDO);
@@ -586,3 +598,110 @@ test('host público: / va a /app/ y nada fuera de las rutas públicas llega a la
   assert.equal((await pedir('/', 'deska.example.com')).status, 418, 'other hosts keep the admin routes');
   assert.equal((await pedir('/index.html', '127.0.0.1')).status, 418);
 });
+
+// ── POST /api/recursos: the step-3 upload of the consumer web ────────────────
+
+test('recursos: sube jpg, png y webp, los reconoce por sus bytes y los sirve como recursos/<id>.<ext>', async (t) => {
+  const env = await entorno(t);
+  for (const [bytes, ext, nombreCliente] of [[JPG, '.jpg', 'Mi foto.JPG'], [PNG, '.png', 'logo.png'], [WEBP, '.webp', 'x.webp']]) {
+    const r = await env.subir(bytes, nombreCliente, 'application/octet-stream');
+    assert.equal(r.status, 201);
+    const cuerpo = await r.json();
+    assert.match(cuerpo.id, /^rec_[a-z0-9]{10}$/);
+    assert.equal(cuerpo.url, `recursos/${cuerpo.id}${ext}`);
+    assert.equal(cuerpo.tipo, 'imagen');
+    assert.equal(cuerpo.bytes, bytes.length);
+    assert.equal(cuerpo.nombre, nombreCliente);
+    assert.deepEqual(fs.readFileSync(path.join(env.raizSubidas, cuerpo.id + ext)), bytes);
+    const servida = await fetch(`${env.base}/app/${cuerpo.url}`);
+    assert.equal(servida.status, 200);
+    assert.deepEqual(Buffer.from(await servida.arrayBuffer()), bytes);
+  }
+});
+
+test('recursos: rechaza lo que no es jpg, png ni webp aunque diga serlo, y no guarda nada', async (t) => {
+  const env = await entorno(t);
+  for (const [bytes, nombre, tipo] of [
+    [Buffer.from('<svg onload="alert(1)"/>'), 'x.svg', 'image/svg+xml'],
+    [Buffer.from('%PDF-1.7 hola'), 'doc.pdf', 'application/pdf'],
+    [Buffer.from('<html><script>alert(1)</script>'), 'foto.jpg', 'image/jpeg'],
+    [Buffer.alloc(0), 'vacia.png', 'image/png']
+  ]) {
+    const r = await env.subir(bytes, nombre, tipo);
+    assert.equal(r.status, 415, nombre);
+    const { error } = await r.json();
+    assert.equal(error.codigo, 'TIPO_NO_PERMITIDO');
+    assert.match(error.mensaje, /jpg, png o webp/);
+  }
+  assert.deepEqual(fs.existsSync(env.raizSubidas) ? fs.readdirSync(env.raizSubidas) : [], []);
+});
+
+test('recursos: más de 3 MB da 413 y un cuerpo sin el campo archivo da 400', async (t) => {
+  const env = await entorno(t);
+  const grande = Buffer.concat([JPG, Buffer.alloc(3 * 1024 * 1024, 7)]);
+  const r = await env.subir(grande);
+  assert.equal(r.status, 413);
+  assert.equal((await r.json()).error.codigo, 'ARCHIVO_DEMASIADO_GRANDE');
+
+  const form = new FormData();
+  form.append('otro', new Blob([JPG]), 'a.jpg');
+  const sinCampo = await fetch(`${env.base}/api/recursos`, { method: 'POST', body: form });
+  assert.equal(sinCampo.status, 400);
+  assert.equal((await sinCampo.json()).error.codigo, 'ARCHIVO_INVALIDO');
+
+  const json = await fetch(`${env.base}/api/recursos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(json.status, 400);
+  assert.equal((await json.json()).error.codigo, 'ARCHIVO_INVALIDO');
+  assert.equal((await fetch(`${env.base}/api/recursos`)).status, 405);
+});
+
+test('recursos: máximo 20 subidas por hora por IP; la hora siguiente vuelve a aceptar', async (t) => {
+  const env = await entorno(t);
+  for (let i = 0; i < 20; i++) assert.equal((await env.subir(JPG)).status, 201);
+  const r = await env.subir(JPG);
+  assert.equal(r.status, 429);
+  assert.equal((await r.json()).error.codigo, 'LIMITE_DE_SUBIDAS');
+  env.reloj.t += 61 * 60 * 1000;
+  assert.equal((await env.subir(JPG)).status, 201);
+});
+
+test('recursos: borra las subidas de más de 24 h y respeta el tope de espacio', async (t) => {
+  const env = await entorno(t, { maxBytesSubidas: 1000 });
+  const vieja = await (await env.subir(JPG)).json();
+  env.reloj.t += 25 * 60 * 60 * 1000;
+  const nueva = await (await env.subir(PNG)).json();
+  assert.ok(!fs.existsSync(path.join(env.raizSubidas, vieja.id + '.jpg')), 'la subida vieja se borra');
+  assert.ok(fs.existsSync(path.join(env.raizSubidas, nueva.id + '.png')));
+  // 208 + 208 bytes caben; la tercera pasaría el tope de 1000.
+  assert.equal((await env.subir(WEBP)).status, 201);
+  const llena = await env.subir(Buffer.concat([JPG, Buffer.alloc(500)]));
+  assert.equal(llena.status, 507);
+  assert.equal((await llena.json()).error.codigo, 'SIN_ESPACIO');
+});
+
+test('recursos: una subida se usa en el pedido y se copia a la misión; una inexistente da 400', async (t) => {
+  const env = await entorno(t);
+  const { id } = await (await env.subir(PNG, 'perfume.png')).json();
+  const r = await env.post({ ...PEDIDO, recursos: [{ id: 'demo-perfume-1' }, { id }] });
+  assert.equal(r.status, 201);
+  const mision = (await r.json()).id;
+  const dir = path.join(env.raizMisiones, mision, 'recursos');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['demo-perfume-1.svg', `${id}.png`].sort());
+  assert.deepEqual(fs.readFileSync(path.join(dir, `${id}.png`)), PNG);
+
+  const falsa = await env.post({ ...PEDIDO, recursos: [{ id: 'rec_noexiste00' }] });
+  assert.equal(falsa.status, 400);
+  assert.equal((await falsa.json()).error.campo, 'recursos[0].id');
+});
+
+test('recursos: sin carpeta de subidas configurada la ruta no existe', async (t) => {
+  const env = await entorno(t, { raizSubidas: undefined });
+  assert.equal((await env.subir(JPG)).status, 404);
+});
+
+test('recursos: en el host público la ruta de subida responde (no es la consola)', async (t) => {
+  const env = await entorno(t, { hostPublico: 'reset.example.com' });
+  const r = await env.subir(JPG, 'a.jpg', 'image/jpeg', { host: 'reset.example.com' });
+  assert.equal(r.status, 201);
+});
+
