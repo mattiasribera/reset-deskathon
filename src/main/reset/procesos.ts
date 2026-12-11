@@ -457,6 +457,23 @@ export function missionFromMail(bodies: string[], missionsRoot: string): string 
   return null;
 }
 
+/** Mission of an activation from the agent's unread inbox. The mail that wakes
+ *  the agent (mailWakes) comes first, newest first; then the rest, newest first.
+ *  An older inform that never woke the agent must not decide the mission. */
+export function missionFromInbox(
+  mails: Array<{ act?: unknown; requires_reply?: unknown; created_at?: unknown; body?: unknown }>,
+  missionsRoot: string,
+  isGod: boolean
+): string | null {
+  const ts = (m: { created_at?: unknown }): string => (typeof m.created_at === 'string' ? m.created_at : '');
+  const ordered = [...mails].sort((a, b) => {
+    const wa = mailWakes(a, isGod) ? 0 : 1;
+    const wb = mailWakes(b, isGod) ? 0 : 1;
+    return wa - wb || ts(b).localeCompare(ts(a));
+  });
+  return missionFromMail(ordered.map((m) => (typeof m.body === 'string' ? m.body : '')), missionsRoot);
+}
+
 /** The eventos.jsonl line for a slot change (§4 plus identidad, rol and slot from
  *  §10), or null for identities outside the contract (they have no `agente` key). */
 export function slotEvent(change: SlotChange, at: Date): Record<string, unknown> | null {

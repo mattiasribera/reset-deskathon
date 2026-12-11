@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, enterCompanyMemory, identityEngine
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, missionFromInbox, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, enterCompanyMemory, identityEngine
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -277,6 +277,22 @@ test('mission of an activation: the trb_ folder named in its mail, inside the mi
   assert.equal(missionFromMail(['Trabaja en /srv/misiones/trb_k3j9x0a1b2 por favor'], root), '/srv/misiones/trb_k3j9x0a1b2');
   assert.equal(missionFromMail(['nada que ver'], root), null);
   assert.equal(missionFromMail(['/otra/trb_k3j9x0a1b2'], root), null, 'outside the root is ignored');
+});
+
+test('mission of an activation: the mail that woke the agent wins over an older unread inform', () => {
+  // Real case, 2026-12-11: GOD's closing inform of trb_9mydaat0gz stayed unread
+  // (an inform does not wake, D09). When the next mission woke the head, the old
+  // inform came first and both the slot events and BE-009 used the old mission.
+  const root = '/srv/misiones';
+  const viejo = { act: 'inform', requires_reply: false, created_at: '2026-12-11T13:15:00.000Z', body: 'Misión cerrada. MISION=/srv/misiones/trb_9mydaat0gz' };
+  const nuevo = { act: 'request', requires_reply: true, created_at: '2026-12-11T14:05:19.947Z', body: 'MISION=/srv/misiones/trb_zeq7p0fr7d\nEMPRESA=emp_7pw6lk0d63' };
+  assert.equal(missionFromInbox([viejo, nuevo], root, false), '/srv/misiones/trb_zeq7p0fr7d');
+  // Two waking mails from different missions: the newest one.
+  const otro = { ...nuevo, created_at: '2026-12-11T12:00:00.000Z', body: 'MISION=/srv/misiones/trb_aaaaaaaaaa' };
+  assert.equal(missionFromInbox([otro, nuevo], root, false), '/srv/misiones/trb_zeq7p0fr7d');
+  // Only an inform: still used (GOD wakes on any mail).
+  assert.equal(missionFromInbox([viejo], root, true), '/srv/misiones/trb_9mydaat0gz');
+  assert.equal(missionFromInbox([], root, false), null);
 });
 
 test('mission event line: §4 fields plus identidad, rol and slot (§10)', () => {
