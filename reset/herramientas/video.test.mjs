@@ -1,0 +1,166 @@
+// Pruebas de video.mjs. Requieren ffmpeg y ffprobe (o RESET_FFMPEG / RESET_FFPROBE);
+// si no están, se saltan con un aviso.
+//   node --test reset/herramientas/video.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { envolver, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
+
+const VIDEO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'video.mjs');
+const { ffmpeg, ffprobe } = binarios();
+const HAY_FFMPEG = hayBinario(ffmpeg) && hayBinario(ffprobe);
+if (!HAY_FFMPEG) console.warn('AVISO: no hay ffmpeg/ffprobe; se saltan las pruebas que generan video (estado: bloqueada).');
+
+function brief(precio = 149) {
+  return {
+    negocio: 'Aroma Santa Cruz', producto: 'Perfume de 50 ml', mercado: 'Santa Cruz', moneda: 'BOB',
+    precio_aprobado: precio, oferta: 'Envío gratis en Santa Cruz', beneficios: ['Dura 8 horas'],
+    mensaje_principal: 'Tu aroma de todos los días', publico: 'Personas de 20 a 35 años',
+    identidad_visual: { color_principal: '#1F3A5F', color_secundario: '#E8B04B', tono: 'cálido' },
+    recursos: ['recursos/foto1.jpg'], llamada_accion: { texto: 'Pide por WhatsApp', url: null }, restricciones: []
+  };
+}
+
+function guion(precioTexto = 'Bs 149') {
+  return {
+    escenas: [
+      { texto: 'Un aroma que dura todo el día', recurso: 'recursos/foto1.jpg', segundos: 3 },
+      { texto: 'Hecho para el calor de Santa Cruz', recurso: null, segundos: 3 },
+      { texto: 'Envío gratis en la ciudad', recurso: 'recursos/foto1.jpg', segundos: 3 }
+    ],
+    cierre: { texto: 'Aroma Santa Cruz, perfume de 50 ml', precio_texto: precioTexto, segundos: 3 }
+  };
+}
+
+const RAICES = [];
+test.after(() => { for (const r of RAICES) fs.rmSync(r, { recursive: true, force: true }); });
+
+// foto: 'real' (la genera ffmpeg), 'falsa' (bytes cualquiera: basta para las validaciones previas) o false
+function mision({ b = brief(), g = guion(), foto = 'real' } = {}) {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-video-test-'));
+  RAICES.push(raiz);
+  const dir = path.join(raiz, 'trb_video00001');
+  fs.mkdirSync(path.join(dir, 'recursos'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(b));
+  fs.writeFileSync(path.join(dir, 'guion.json'), JSON.stringify(g));
+  if (foto === 'falsa') fs.writeFileSync(path.join(dir, 'recursos', 'foto1.jpg'), 'x');
+  if (foto === 'real') {
+    const r = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x884422:s=1000x700', '-frames:v', '1', path.join(dir, 'recursos', 'foto1.jpg')]);
+    assert.equal(r.status, 0, 'no se pudo crear la imagen de prueba');
+  }
+  return { raiz, dir, env: { ...process.env, RESET_MISIONES: raiz } };
+}
+
+const correr = (dir, env) => spawnSync(process.execPath, [VIDEO, dir], { encoding: 'utf8', env });
+
+test('envolver parte por palabras sin pasar el máximo', () => {
+  assert.equal(envolver('Un aroma que dura todo el día', 12), 'Un aroma que\ndura todo el\ndía');
+  assert.equal(envolver('Corto', 20), 'Corto');
+});
+
+test('los textos nunca van dentro del filtro: solo textfile=', () => {
+  const plan = {
+    escenas: [{ texto: "Texto con : comillas ' y %{n}", segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+    cierre: { texto: 'cierre', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: 'Pide' }, color: '#112233', secundario: '#445566'
+  };
+  const { args, textos } = argumentosFfmpeg(plan, cargarPlantilla(), 'salida.mp4');
+  const filtro = args[args.indexOf('-filter_complex') + 1];
+  assert.ok(!filtro.includes('comillas'), 'el texto apareció dentro del filtro');
+  assert.ok(filtro.includes('textfile=t0.txt'));
+  assert.match(textos['t0.txt'], /comillas/);
+  assert.equal(textos['precio.txt'], 'Bs 149');
+});
+
+test('comprobarSondeo detecta tamaño y duración fuera del contrato', () => {
+  assert.deepEqual(comprobarSondeo({ codec: 'h264', ancho: 720, alto: 1280, duracion: 12 }), []);
+  assert.equal(comprobarSondeo({ codec: 'hevc', ancho: 1080, alto: 1920, duracion: 20 }).length, 3);
+});
+
+test('genera anuncio.mp4 vertical, H.264, de 10 a 15 s, y registra el evento', { skip: !HAY_FFMPEG }, () => {
+  const { dir, env } = mision();
+  const r = correr(dir, env);
+  assert.equal(r.status, 0, r.stderr);
+  const mp4 = path.join(dir, 'anuncio.mp4');
+  assert.ok(fs.existsSync(mp4));
+  assert.ok(!fs.existsSync(path.join(dir, 'anuncio.tmp.mp4')), 'quedó el temporal');
+  const s = sondear(ffprobe, mp4);
+  console.log('ffprobe:', JSON.stringify(s));
+  assert.equal(s.codec, 'h264');
+  assert.equal(s.ancho, 720);
+  assert.equal(s.alto, 1280);
+  assert.ok(Math.abs(s.duracion - 12) < 0.05, `duración ${s.duracion}`);
+  const lineas = fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const ev = lineas.at(-1);
+  assert.equal(ev.agente, 'creativo');
+  assert.equal(ev.estado, 'listo');
+  assert.deepEqual(ev.artefacto, { tipo: 'video', ruta: 'anuncio.mp4' });
+});
+
+test('sale con 1 si el precio del guion no coincide con el del brief', () => {
+  const { dir, env } = mision({ g: guion('Bs 119'), foto: 'falsa' });
+  const r = correr(dir, env);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /precio aprobado/);
+  assert.ok(!fs.existsSync(path.join(dir, 'anuncio.mp4')));
+});
+
+test('sale con 1 si un recurso del guion no existe', () => {
+  const { dir, env } = mision({ foto: false });
+  const r = correr(dir, env);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /no existe en la misión/);
+});
+
+test('rechaza recursos fuera de la misión', () => {
+  const g = guion();
+  g.escenas[0].recurso = 'recursos/../../secreto.jpg';
+  const { dir, env } = mision({ g, foto: 'falsa' });
+  const r = correr(dir, env);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /recursos\//);
+});
+
+test('sale con 1 si brief.precio_aprobado no es un número', () => {
+  const b = brief();
+  b.precio_aprobado = '149';
+  const { dir, env } = mision({ b, g: guion('Bs 999'), foto: 'falsa' });
+  const r = correr(dir, env);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /brief\.json no cumple/);
+});
+
+test('el total de cuadros es exacto aunque cada escena redondee', () => {
+  const p = cargarPlantilla();
+  const plan = (seg, cierre) => ({
+    escenas: seg.map((s) => ({ texto: 'a', segundos: s, imagen: null })),
+    cierre: { texto: 'c', precio_texto: 'Bs 149', segundos: cierre, negocio: 'N', cta: 'Pide' },
+    color: '#112233', secundario: '#445566', total: seg.reduce((a, b) => a + b, 0) + cierre
+  });
+  assert.equal(argumentosFfmpeg(plan([2.64, 2.64, 2.64], 2.08), p, 's.mp4').total, 10);
+  assert.equal(argumentosFfmpeg(plan([2.55, 2.55, 2.55, 2.55, 2.55], 2.25), p, 's.mp4').total, 15);
+});
+
+test('los drawtext no expanden %{...} y el zoom no se anula en escenas largas', () => {
+  const plan = {
+    escenas: [{ texto: '50% off %{n}', segundos: 6, imagen: 'foto.jpg' }, { texto: 'b', segundos: 2, imagen: null }, { texto: 'c', segundos: 2, imagen: null }],
+    cierre: { texto: 'c', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: 'Pide' }, color: '#112233', secundario: '#445566', total: 12
+  };
+  const filtro = (a) => a[a.indexOf('-filter_complex') + 1];
+  const f = filtro(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
+  assert.equal((f.match(/drawtext=/g) ?? []).length, (f.match(/expansion=none/g) ?? []).length);
+  assert.match(f, /z='min\(1\+0\.08\*on\/180,1\.08\)'/);
+});
+
+test('texto con %{n} se dibuja sin romper ffmpeg', { skip: !HAY_FFMPEG }, () => {
+  const g = guion();
+  g.escenas[1].texto = '50% off %{n} hoy';
+  const { dir, env } = mision({ g });
+  const r = correr(dir, env);
+  assert.equal(r.status, 0, r.stderr);
+  const otra = correr(dir, env);
+  assert.equal(otra.status, 0, 'regenerar en la misma misión debe reemplazar anuncio.mp4: ' + otra.stderr);
+});

@@ -1,0 +1,27 @@
+{
+  "fps": 30,
+  "ancho": 720,
+  "alto": 1280,
+  "fuente": null,
+  "caracteres_por_linea": 20,
+  "fundido_segundos": 0.3,
+  "zoom_maximo": 1.08,
+  "colores": {
+    "texto": "white",
+    "caja": "black",
+    "caja_opacidad": 0.45,
+    "fondo_cierre": "principal"
+  },
+  "tamanos": {
+    "escena": 54,
+    "nombre": 46,
+    "cierre_texto": 40,
+    "precio": 120,
+    "llamada_accion": 48
+  },
+  "margenes": {
+    "texto_escena_y": 0.70,
+    "caja_borde": 24,
+    "interlineado": 12
+  }
+}
