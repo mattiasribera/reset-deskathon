@@ -4,167 +4,231 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reset Enterprise - Prepara tu campaña</title>
-  <link rel="stylesheet" href="estilos.css?v=4">
+  <link rel="stylesheet" href="estilos.css?v=14">
 </head>
-<body>
-  <header class="header">
-    <div class="container">
+<body class="pagina-formulario">
+  <aside class="panel-editorial" aria-label="Progreso del formulario">
+    <span class="marco-esquina esquina-superior-izquierda" aria-hidden="true"></span>
+    <span class="marco-esquina esquina-superior-derecha" aria-hidden="true"></span>
+    <span class="marco-esquina esquina-inferior-izquierda" aria-hidden="true"></span>
+    <span class="marco-esquina esquina-inferior-derecha" aria-hidden="true"></span>
+
+    <div class="marca-editorial">
       <h1>Reset Enterprise</h1>
       <p class="subtitle">Tu empresa, multiplicada por IA</p>
     </div>
-  </header>
 
-  <main class="container">
-    <section id="paso-1" class="paso activo">
-      <h2>Paso 1: Tu negocio</h2>
-      <form id="form-paso-1">
-        <div class="campo">
-          <label for="nombre">Nombre del negocio <span class="requerido">*</span></label>
-          <input type="text" id="nombre" name="nombre" required maxlength="120" placeholder="Ej: Perfumes Aurora">
-          <span class="error" id="err-nombre"></span>
-        </div>
-        <div class="campo">
-          <label for="sector">Sector <span class="requerido">*</span></label>
-          <input type="text" id="sector" name="sector" required maxlength="120" placeholder="Ej: Perfumería">
-          <span class="error" id="err-sector"></span>
-        </div>
-        <div class="campo">
-          <label for="pais">País <span class="requerido">*</span></label>
-          <select id="pais" name="pais" required>
-            <option value="">Selecciona...</option>
-            <option value="BO">Bolivia</option>
-            <option value="AR">Argentina</option>
-            <option value="CL">Chile</option>
-            <option value="CO">Colombia</option>
-            <option value="MX">México</option>
-            <option value="PE">Perú</option>
-            <option value="UY">Uruguay</option>
-          </select>
-          <span class="error" id="err-pais"></span>
-        </div>
-        <div class="campo">
-          <label for="mercado">Ciudad / Mercado <span class="requerido">*</span></label>
-          <input type="text" id="mercado" name="mercado" required maxlength="120" placeholder="Ej: Santa Cruz">
-          <span class="error" id="err-mercado"></span>
-        </div>
-        <div class="campo">
-          <label for="moneda">Moneda <span class="requerido">*</span></label>
-          <select id="moneda" name="moneda" required>
-            <option value="">Selecciona...</option>
-            <option value="BOB">Boliviano (BOB)</option>
-            <option value="ARS">Peso argentino (ARS)</option>
-            <option value="CLP">Peso chileno (CLP)</option>
-            <option value="COP">Peso colombiano (COP)</option>
-            <option value="MXN">Peso mexicano (MXN)</option>
-            <option value="PEN">Sol peruano (PEN)</option>
-            <option value="UYU">Peso uruguayo (UYU)</option>
-            <option value="USD">Dólar estadounidense (USD)</option>
-          </select>
-          <span class="error" id="err-moneda"></span>
-        </div>
-        <div class="campo">
-          <label for="producto">Producto <span class="requerido">*</span></label>
-          <input type="text" id="producto" name="producto" required maxlength="120" placeholder="Ej: Perfume de 50 ml">
-          <span class="error" id="err-producto"></span>
-        </div>
-        <div class="campo">
-          <label for="descripcion">Descripción</label>
-          <textarea id="descripcion" name="descripcion" maxlength="1500" placeholder="Describe tu producto..."></textarea>
-        </div>
-        <div class="campo">
-          <label for="whatsapp">WhatsApp (opcional)</label>
-          <input type="tel" id="whatsapp" name="whatsapp" placeholder="+591 70000000" pattern="^\+?[0-9]{8,15}$">
-          <span class="error" id="err-whatsapp"></span>
-        </div>
-        <button type="submit" class="btn btn-primary">Siguiente: Costos y presupuesto</button>
-      </form>
-    </section>
+    <nav class="pasos-editorial" aria-label="Pasos para preparar tu campaña">
+      <ol>
+        <li class="paso-indicador activo" data-paso-indicador="1" aria-current="step">
+          <span class="paso-numero">01</span>
+          <span class="paso-texto"><strong>Tu negocio</strong><small>Lo que vendes y dónde</small></span>
+        </li>
+        <li class="paso-indicador" data-paso-indicador="2">
+          <span class="paso-numero">02</span>
+          <span class="paso-texto"><strong>Costos y presupuesto</strong><small>Tus números, sin fórmulas</small></span>
+        </li>
+        <li class="paso-indicador" data-paso-indicador="3">
+          <span class="paso-numero">03</span>
+          <span class="paso-texto"><strong>Fotos para tu campaña</strong><small>Elige tus recursos</small></span>
+        </li>
+        <li class="paso-indicador" data-paso-indicador="4">
+          <span class="paso-numero">04</span>
+          <span class="paso-texto"><strong>Proyección de IA</strong><small>El equipo trabaja contigo</small></span>
+        </li>
+      </ol>
+    </nav>
 
-    <section id="paso-2" class="paso">
-      <h2>Paso 2: Costos y presupuesto</h2>
-      <form id="form-paso-2">
-        <div class="campo">
-          <label for="costo_unitario">Costo unitario del producto <span class="requerido">*</span></label>
-          <input type="number" id="costo_unitario" name="costo_unitario" required step="0.01" min="0.01" placeholder="Ej: 60">
-          <span class="ayuda">Lo que te cuesta producir o comprar una unidad</span>
-          <span class="error" id="err-costo_unitario"></span>
-        </div>
-        <div class="campo">
-          <label for="otros_costos_unitarios">Otros costos unitarios (envío, empaque, etc.) <span class="requerido">*</span></label>
-          <input type="number" id="otros_costos_unitarios" name="otros_costos_unitarios" required step="0.01" min="0" placeholder="Ej: 25">
-          <span class="ayuda">Costos adicionales por unidad vendida. Pon 0 si no hay.</span>
-          <span class="error" id="err-otros_costos_unitarios"></span>
-        </div>
-        <div class="campo">
-          <label for="tasa_comision">Comisión porcentual (opcional)</label>
-          <input type="number" id="tasa_comision" name="tasa_comision" step="0.01" min="0" max="99" placeholder="Ej: 10">
-          <span class="ayuda">Si vendes por marketplace y te cobran %. Se envía como fracción (10% = 0.10)</span>
-          <span class="error" id="err-tasa_comision"></span>
-        </div>
-        <div class="campo">
-          <label for="presupuesto_marketing">Presupuesto de marketing <span class="requerido">*</span></label>
-          <input type="number" id="presupuesto_marketing" name="presupuesto_marketing" required step="0.01" min="0" placeholder="Ej: 1000">
-          <span class="ayuda">Cuánto quieres invertir en publicidad</span>
-          <span class="error" id="err-presupuesto_marketing"></span>
-        </div>
-        <div class="campo">
-          <label for="margen_objetivo">Margen objetivo <span class="requerido">*</span></label>
-          <input type="number" id="margen_objetivo" name="margen_objetivo" required step="1" min="1" max="99" placeholder="Ej: 40">
-          <span class="ayuda">Qué porcentaje de ganancia quieres por venta (%). Se envía como fracción (40% = 0.40)</span>
-          <span class="error" id="err-margen_objetivo"></span>
-        </div>
-        <div class="acciones">
-          <button type="button" class="btn btn-secondary" id="volver-1">Volver</button>
-          <button type="submit" class="btn btn-primary">Siguiente: Fotos</button>
-        </div>
-      </form>
-    </section>
+    <p class="etiqueta-tecnica">RESET ENTERPRISE // FORMULARIO DE INICIO</p>
+  </aside>
 
-    <section id="paso-3" class="paso">
-      <h2>Paso 3: Fotos para tu campaña</h2>
-      <p class="ayuda">Elige las imágenes que quieres usar. Se mostrarán en tu landing y anuncio.</p>
-      <div id="galeria-recursos" class="galeria"></div>
-      <input type="hidden" id="recursos-seleccionados" name="recursos" value="[]">
-      <div class="acciones">
-        <button type="button" class="btn btn-secondary" id="volver-2">Volver</button>
-        <button type="submit" id="btn-enviar" class="btn btn-primary">Preparar mi campaña</button>
+  <div class="panel-contenido">
+    <main class="contenido-formulario">
+      <div class="barra-ejemplo">
+        <div>
+          <strong>¿Quieres explorar antes de empezar?</strong>
+          <p>Abre una ejecución anterior ya terminada.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="btn-ejemplo">Ver un resultado terminado</button>
       </div>
-      <div id="error-enviar" class="error-global" style="display:none;"></div>
-    </section>
+      <p id="estado-ejemplo" class="mensaje-ejemplo" role="status" aria-live="polite"></p>
 
-    <section id="progreso" class="paso" style="display:none;">
-      <h2>Tu campaña se está preparando...</h2>
-      <div id="estado-general" class="estado-general">
-        <div class="spinner"></div>
-        <p id="mensaje-estado">Iniciando...</p>
-      </div>
-      
-      <section id="organigrama-section" class="seccion-progreso">
-        <h3>Organigrama del equipo</h3>
-        <div id="organigrama" class="organigrama"></div>
+      <section id="paso-1" class="paso activo" aria-labelledby="titulo-paso-1">
+        <header class="titulo-editorial">
+          <h2 id="titulo-paso-1">Paso 1: Tu negocio</h2>
+          <p>Cuéntanos qué vendes. Nosotros organizamos el trabajo desde aquí.</p>
+        </header>
+        <form id="form-paso-1" class="formulario-editorial">
+          <div class="campo">
+            <label for="nombre">Nombre del negocio <span class="requerido">*</span></label>
+            <input type="text" id="nombre" name="nombre" required maxlength="120" placeholder="Ej: Perfumes Aurora">
+            <span class="error" id="err-nombre"></span>
+          </div>
+          <div class="campo">
+            <label for="sector">Sector <span class="requerido">*</span></label>
+            <input type="text" id="sector" name="sector" required maxlength="120" placeholder="Ej: Perfumería">
+            <span class="error" id="err-sector"></span>
+          </div>
+          <div class="campo">
+            <label for="pais">País <span class="requerido">*</span></label>
+            <select id="pais" name="pais" required>
+              <option value="">Selecciona...</option>
+              <option value="BO">Bolivia</option>
+              <option value="AR">Argentina</option>
+              <option value="CL">Chile</option>
+              <option value="CO">Colombia</option>
+              <option value="MX">México</option>
+              <option value="PE">Perú</option>
+              <option value="UY">Uruguay</option>
+            </select>
+            <span class="error" id="err-pais"></span>
+          </div>
+          <div class="campo">
+            <label for="mercado">Ciudad / Mercado <span class="requerido">*</span></label>
+            <input type="text" id="mercado" name="mercado" required maxlength="120" placeholder="Ej: Santa Cruz">
+            <span class="error" id="err-mercado"></span>
+          </div>
+          <div class="campo">
+            <label for="moneda">Moneda <span class="requerido">*</span></label>
+            <select id="moneda" name="moneda" required>
+              <option value="">Selecciona...</option>
+              <option value="BOB">Boliviano (BOB)</option>
+              <option value="ARS">Peso argentino (ARS)</option>
+              <option value="CLP">Peso chileno (CLP)</option>
+              <option value="COP">Peso colombiano (COP)</option>
+              <option value="MXN">Peso mexicano (MXN)</option>
+              <option value="PEN">Sol peruano (PEN)</option>
+              <option value="UYU">Peso uruguayo (UYU)</option>
+              <option value="USD">Dólar estadounidense (USD)</option>
+            </select>
+            <span class="error" id="err-moneda"></span>
+          </div>
+          <div class="campo">
+            <label for="producto">Producto <span class="requerido">*</span></label>
+            <input type="text" id="producto" name="producto" required maxlength="120" placeholder="Ej: Perfume de 50 ml">
+            <span class="error" id="err-producto"></span>
+          </div>
+          <div class="campo campo-largo">
+            <label for="descripcion">Descripción</label>
+            <textarea id="descripcion" name="descripcion" maxlength="1500" placeholder="Describe tu producto..."></textarea>
+          </div>
+          <div class="campo campo-largo">
+            <label for="whatsapp">WhatsApp (opcional)</label>
+            <input type="tel" id="whatsapp" name="whatsapp" placeholder="+59170000000" pattern="^\+?[0-9]{8,15}$">
+            <span class="error" id="err-whatsapp"></span>
+          </div>
+          <div class="campo campo-largo">
+            <label for="empresa_id">Código de empresa que vuelve (opcional)</label>
+            <input type="text" id="empresa_id" name="empresa_id" placeholder="emp_abcdefghij" autocomplete="off" spellcheck="false">
+            <span class="ayuda">Si ya pediste una campaña, conserva este código para asociar la nueva al mismo conocimiento empresarial.</span>
+            <span class="error" id="err-empresa_id"></span>
+          </div>
+          <button type="submit" class="btn btn-primary">Siguiente: Costos y presupuesto</button>
+        </form>
       </section>
-      
-      <section id="slots-section" class="seccion-progreso">
-        <h3>Slots de ejecución (máx. 8)</h3>
-        <div id="slots-bar" class="slots-bar"></div>
-      </section>
-      
-      <section id="agentes-v1-section" class="seccion-progreso">
-        <h3>Vista por departamento</h3>
-        <div id="tarjetas-agentes" class="tarjetas-agentes"></div>
-      </section>
-      
-      <section id="timeline-section" class="seccion-progreso">
-        <h3>Línea de tiempo</h3>
-        <div id="timeline" class="timeline"></div>
-      </section>
-    </section>
-  </main>
 
-  <footer class="footer">
-    <p>Reset Enterprise - Powered by Reset</p>
-  </footer>
+      <section id="paso-2" class="paso" aria-labelledby="titulo-paso-2">
+        <header class="titulo-editorial">
+          <h2 id="titulo-paso-2">Paso 2: Costos y presupuesto</h2>
+          <p>Usa números aproximados reales. Las cuentas se calculan de forma determinista.</p>
+        </header>
+        <form id="form-paso-2" class="formulario-editorial">
+          <div class="campo">
+            <label for="costo_unitario">Costo unitario del producto <span class="requerido">*</span></label>
+            <input type="number" id="costo_unitario" name="costo_unitario" required step="0.01" min="0.01" placeholder="Ej: 60">
+            <span class="ayuda">Lo que te cuesta producir o comprar una unidad</span>
+            <span class="error" id="err-costo_unitario"></span>
+          </div>
+          <div class="campo">
+            <label for="otros_costos_unitarios">Otros costos unitarios (envío, empaque, etc.) <span class="requerido">*</span></label>
+            <input type="number" id="otros_costos_unitarios" name="otros_costos_unitarios" required step="0.01" min="0" placeholder="Ej: 25">
+            <span class="ayuda">Costos adicionales por unidad vendida. Pon 0 si no hay.</span>
+            <span class="error" id="err-otros_costos_unitarios"></span>
+          </div>
+          <div class="campo">
+            <label for="tasa_comision">Comisión porcentual (opcional)</label>
+            <input type="number" id="tasa_comision" name="tasa_comision" step="0.01" min="0" max="99" placeholder="Ej: 10">
+            <span class="ayuda">Si vendes por marketplace y te cobran %. Se envía como fracción (10% = 0.10)</span>
+            <span class="error" id="err-tasa_comision"></span>
+          </div>
+          <div class="campo">
+            <label for="presupuesto_marketing">Presupuesto de marketing <span class="requerido">*</span></label>
+            <input type="number" id="presupuesto_marketing" name="presupuesto_marketing" required step="0.01" min="0" placeholder="Ej: 1000">
+            <span class="ayuda">Cuánto quieres invertir en publicidad</span>
+            <span class="error" id="err-presupuesto_marketing"></span>
+          </div>
+          <div class="campo campo-largo">
+            <label for="margen_objetivo">Margen objetivo <span class="requerido">*</span></label>
+            <input type="number" id="margen_objetivo" name="margen_objetivo" required step="1" min="1" max="99" placeholder="Ej: 40">
+            <span class="ayuda">Qué porcentaje de ganancia quieres por venta (%). Se envía como fracción (40% = 0.40)</span>
+            <span class="error" id="err-margen_objetivo"></span>
+          </div>
+          <div class="acciones">
+            <button type="button" class="btn btn-secondary" id="volver-1">Volver</button>
+            <button type="submit" class="btn btn-primary">Siguiente: Fotos</button>
+          </div>
+        </form>
+      </section>
 
-  <script src="app.js?v=4"></script>
+      <section id="paso-3" class="paso" aria-labelledby="titulo-paso-3">
+        <header class="titulo-editorial">
+          <h2 id="titulo-paso-3">Paso 3: Fotos para tu campaña</h2>
+          <p>Elige las imágenes que quieres usar. Se mostrarán en tu landing y anuncio.</p>
+        </header>
+        <form id="form-paso-3">
+          <div id="galeria-recursos" class="galeria"></div>
+          <input type="hidden" id="recursos-seleccionados" name="recursos" value="[]">
+          <div class="acciones">
+            <button type="button" class="btn btn-secondary" id="volver-2">Volver</button>
+            <button type="submit" id="btn-enviar" class="btn btn-primary">Preparar mi campaña</button>
+          </div>
+          <div id="error-enviar" class="error-global" style="display:none;" role="alert">
+            <p id="error-enviar-mensaje"></p>
+            <button type="button" class="btn btn-secondary" id="btn-ejemplo-error" style="display:none;">Ver un resultado terminado</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="progreso" class="paso" aria-labelledby="titulo-progreso">
+        <header class="titulo-editorial">
+          <h2 id="titulo-progreso">Tu campaña se está preparando</h2>
+          <p id="mensaje-estado" aria-live="polite">Iniciando el equipo...</p>
+        </header>
+        <div id="estado-general" class="estado-general">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Los estados siguientes proceden de la misión, no de una animación de progreso.</p>
+        </div>
+
+        <section id="organigrama-section" class="seccion-progreso" aria-labelledby="titulo-organigrama">
+          <h3 id="titulo-organigrama">Organigrama del equipo</h3>
+          <div id="organigrama" class="organigrama"></div>
+          <div class="leyenda-estados" aria-label="Estados posibles">
+            <span>Registrado</span><span>En cola</span><span>Trabajando</span><span>Esperando</span><span>Terminó</span>
+          </div>
+        </section>
+
+        <section id="slots-section" class="seccion-progreso" aria-labelledby="titulo-slots">
+          <h3 id="titulo-slots">Slots de ejecución</h3>
+          <div id="slots-bar" class="slots-bar"></div>
+        </section>
+
+        <section id="agentes-v1-section" class="seccion-progreso" aria-labelledby="titulo-departamentos">
+          <h3 id="titulo-departamentos">Vista por departamento</h3>
+          <div id="tarjetas-agentes" class="tarjetas-agentes"></div>
+        </section>
+
+        <section id="timeline-section" class="seccion-progreso" aria-labelledby="titulo-linea-tiempo">
+          <h3 id="titulo-linea-tiempo">Línea de tiempo</h3>
+          <div id="timeline" class="timeline"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Reset Enterprise — Trabajo real, presentado con claridad.</p>
+    </footer>
+  </div>
+
+  <script src="app.js?v=14"></script>
 </body>
 </html>

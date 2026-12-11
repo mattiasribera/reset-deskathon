@@ -7,32 +7,25 @@
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-  <nav class="nav">
-    <a class="nav-marca" href="#inicio">{{negocio}}</a>
-    <div class="nav-enlaces">
-      <a href="#beneficios">Beneficios</a>
-      <a href="#oferta">Oferta</a>
-      <a href="#publico">Para quién</a>
-    </div>
-  </nav>
-
   <header class="hero" id="inicio">
-    <div class="hero-content">
-      <h1>{{negocio}}</h1>
-      <p class="tagline">{{mensaje_principal}}</p>
-      <p class="badge">{{producto}}</p>
-      <div class="price">{{precio}}</div>
-      {{#if cta_url}}
-      <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
-      {{else}}
-      <button class="cta" disabled>{{cta_texto}}</button>
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="hero-product">{{producto}}</p>
+        <h1>{{negocio}}</h1>
+        <p class="hero-tagline">{{mensaje_principal}}</p>
+        <div class="hero-price">{{precio}}</div>
+        {{#if cta_url}}
+        <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
+        {{else}}
+        <button class="cta" disabled>{{cta_texto}}</button>
+        {{/if}}
+      </div>
+      {{#if imagen_principal}}
+      <div class="hero-media">
+        <img src="{{imagen_principal}}" alt="{{producto}}">
+      </div>
       {{/if}}
     </div>
-    {{#if imagen_principal}}
-    <div class="hero-image">
-      <img src="{{imagen_principal}}" alt="{{producto}}">
-    </div>
-    {{/if}}
   </header>
 
   <main>
