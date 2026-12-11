@@ -2,7 +2,7 @@
 // HTML, CSS y JS sin compilar ni dependencias npm
 // Dueño: Cris. Motor: Baileys (@whiskeysockets/baileys)
 
-const API_BASE = 'http://localhost:3090';
+const API_WA = 'http://localhost:3090';
 
 let socketEstado = null;
 let pollingEstado = null;
@@ -62,20 +62,11 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function apiGet(path) {
-  const res = await fetch(`${API_BASE}${path}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return fetchWA(path);
 }
 
 async function apiPost(path, body) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+  return fetchWAPost(path, body);
 }
 
 // ===== ESTADO Y POLLING =====
@@ -86,7 +77,7 @@ async function cargarEstadoInicial() {
     if (estado.config) poblarFormularioCatalogo(estado.config);
   } catch (e) {
     console.warn('No se pudo cargar estado inicial:', e);
-    $('estado-servidor').textContent = 'Servidor no disponible';
+    $('estado-servidor').textContent = 'Servidor apagado (ejecuta `npm start` en `reset/whatsapp`)';
     $('estado-servidor').className = 'badge error';
   }
 }
@@ -97,7 +88,12 @@ function iniciarPollingEstado() {
     try {
       const estado = await apiGet('/api/wa/estado');
       actualizarUIEstado(estado);
-    } catch {}
+    } catch (e) {
+      if ($('estado-servidor').textContent !== 'Servidor apagado (ejecuta `npm start` en `reset/whatsapp`)') {
+        $('estado-servidor').textContent = 'Servidor apagado (ejecuta `npm start` en `reset/whatsapp`)';
+        $('estado-servidor').className = 'badge error';
+      }
+    }
   }, 3000);
 }
 
@@ -115,43 +111,42 @@ function actualizarUIEstado(estado) {
 
   switch (estado.estado) {
     case 'desconectado':
-      badge.textContent = 'Desconectado';
-      badge.className = 'badge desconectado';
+      badge.textContent = 'Servidor activo — Listo para vincular WhatsApp';
+      badge.className = 'badge esperando';
       qrContenedor.style.display = 'none';
       conectadoInfo.style.display = 'none';
       btnGenerar.style.display = 'inline-flex';
       btnDesconectar.style.display = 'none';
-      textoBtnQR.textContent = 'Generar código QR';
+      $('texto-btn-qr').textContent = 'Generar código QR';
       break;
     case 'esperando_qr':
       badge.textContent = 'Esperando QR';
       badge.className = 'badge esperando';
       qrContenedor.style.display = 'block';
       conectadoInfo.style.display = 'none';
-      btnGenerar.style.display = 'none';
-      btnDesconectar.style.display = 'inline-flex';
+      $('btn-generar-qr').style.display = 'none';
+      $('btn-desconectar').style.display = 'inline-flex';
       if (estado.qrDataUrl) {
-        qrImagen.innerHTML = `<img src="${escapeHtml(estado.qrDataUrl)}" alt="Código QR para WhatsApp" style="max-width:100%;border:1px solid var(--borde);border-radius:var(--radio);">`;
-        qrEstado.textContent = 'Escanea con tu celular';
-        qrEstado.className = 'qr-estado esperando';
+        $('qr-imagen').innerHTML = `<img src="${escapeHtml(estado.qrDataUrl)}" alt="Código QR para WhatsApp" style="max-width:100%;border:1px solid var(--borde);border-radius:var(--radio);">`;
+        $('qr-estado').textContent = 'Escanea con tu celular';
+        $('qr-estado').className = 'qr-estado esperando';
       }
       break;
     case 'conectado':
       badge.textContent = 'Conectado';
       badge.className = 'badge conectado';
-      qrContenedor.style.display = 'none';
-      conectadoInfo.style.display = 'block';
-      btnGenerar.style.display = 'none';
-      btnDesconectar.style.display = 'inline-flex';
+      $('qr-contenedor').style.display = 'none';
+      $('conectado-info').style.display = 'block';
+      $('btn-generar-qr').style.display = 'none';
+      $('btn-desconectar').style.display = 'inline-flex';
       $('numero-conectado').textContent = estado.numero || 'desconocido';
       break;
     case 'error':
-      badge.textContent = 'Error';
-      badge.className = 'badge error';
+      $('estado-servidor').textContent = 'Error';
+      $('estado-servidor').className = 'badge error';
       break;
   }
 
-  // Actualizar chat simulador
   actualizarChatSimulador(estado);
 }
 
@@ -162,20 +157,19 @@ function actualizarChatSimulador(estado) {
   const input = $('input-simulador');
 
   if (estado.config) {
-    chatNombre.textContent = estado.config.nombre_tienda || 'Tu tienda';
+    $('chat-nombre-tienda').textContent = estado.config.nombre_tienda || 'Tu tienda';
   }
 
   if (estado.estado === 'conectado' && estado.config?.activo) {
-    chatEstado.textContent = 'Activo';
-    chatEstado.className = 'chat-estado activo';
-    input.disabled = false;
+    $('chat-estado').textContent = 'Activo';
+    $('chat-estado').className = 'chat-estado activo';
+    $('input-simulador').disabled = false;
   } else {
-    chatEstado.textContent = estado.estado === 'conectado' ? 'Inactivo' : 'Desconectado';
-    chatEstado.className = 'chat-estado inactivo';
-    input.disabled = true;
+    $('chat-estado').textContent = estado.estado === 'conectado' ? 'Inactivo' : 'Desconectado';
+    $('chat-estado').className = 'chat-estado inactivo';
+    $('input-simulador').disabled = true;
   }
 
-  // Mensaje inicial si no hay mensajes
   if (mensajes.children.length <= 1 && estado.config) {
     const bienvenida = estado.config.mensaje_bienvenida || '¡Hola! Bienvenido.';
     const primera = mensajes.querySelector('.mensaje.bot .mensaje-burbuja p');
@@ -196,14 +190,27 @@ async function generarQR() {
   }
   $('err-telefono-ref').textContent = '';
 
+  const btnGenerar = $('btn-generar-qr');
+  const qrContenedor = $('qr-contenedor');
+  const qrEstado = $('qr-estado');
+  const textoBtnQR = $('texto-btn-qr');
+
   try {
-    // Guardar teléfono en config primero
     await apiPost('/api/wa/config', { telefono_referencia: telefono });
-    // Conectar
+
+    btnGenerar.disabled = true;
+    $('texto-btn-qr').textContent = 'Generando código QR, espera unos segundos...';
+    $('qr-contenedor').style.display = 'block';
+    $('qr-imagen').innerHTML = '';
+    $('qr-estado').textContent = 'Generando código QR, espera unos segundos...';
+    $('qr-estado').className = 'qr-estado esperando';
+
     const estado = await apiPost('/api/wa/conectar', {});
     actualizarUIEstado(estado);
   } catch (error) {
     mostrarError('error-conexion', error.message);
+    $('btn-generar-qr').disabled = false;
+    $('texto-btn-qr').textContent = 'Generar código QR';
   }
 }
 
@@ -246,7 +253,6 @@ function renderProductos(catalogo) {
     `;
     cont.appendChild(div);
   });
-  // Delegación eventos
   cont.addEventListener('click', e => {
     if (e.target.matches('[data-editar]')) abrirModalProducto(parseInt(e.target.dataset.editar));
     if (e.target.matches('[data-eliminar]')) eliminarProducto(parseInt(e.target.dataset.eliminar));
@@ -254,9 +260,6 @@ function renderProductos(catalogo) {
 }
 
 function abrirModalProducto(index = null) {
-  productoEditando = index;
-  const catalogo = JSON.parse($('recursos-seleccionados').value || '[]'); // No, usar config actual
-  // Simplificado: prompt para nombre, precio, descripcion
   const producto = index !== null ? obtenerProducto(index) : null;
   const nombre = prompt('Nombre del producto:', producto?.nombre || '');
   if (!nombre) return;
@@ -279,17 +282,14 @@ function abrirModalProducto(index = null) {
     });
   }
   renderProductos(productos);
-  productoEditando = null;
 }
 
 function obtenerCatalogoActual() {
-  // Leer del formulario actual
   const items = Array.from($('lista-productos').querySelectorAll('.producto-item'));
   return items.map((item, i) => {
     const info = item.querySelector('.producto-info strong').textContent;
     const precio = item.querySelector('.producto-precio').textContent;
     const desc = item.querySelector('.producto-desc').textContent;
-    // Extraer moneda y precio del texto "MONEDA 149"
     const match = precio.match(/^(\w+)\s+([\d.]+)/);
     return {
       id: item.dataset.id || `prod_${Date.now()}_${i}`,
@@ -339,31 +339,54 @@ async function guardarCatalogo() {
 
 async function importarDeMision() {
   try {
-    const res = await fetch(`${API_BASE.replace('/api/wa', '')}/api/trabajos`);
+    const res = await fetch('http://localhost:3090/api/trabajos');
     if (!res.ok) throw new Error('No se pudo obtener misiones');
     const trabajos = await res.json();
     if (!trabajos.length) throw new Error('No hay misiones completadas');
 
-    // Tomar la más reciente
     const ultima = trabajos.find(t => t.estado === 'listo') || trabajos[0];
-    const detalle = await fetch(`${API_BASE.replace('/api/wa', '')}/api/trabajos/${ultima.id}`).then(r => r.json());
+    const detalle = await fetch(`http://localhost:3090/api/trabajos/${ultima.id}`).then(r => r.json());
 
     if (!detalle.entregables) throw new Error('La misión no tiene entregables');
 
     const finanzasEnt = detalle.entregables.find(e => e.tipo === 'finanzas');
     if (!finanzasEnt) throw new Error('No hay datos de finanzas en la misión');
 
-    const finanzas = await fetch(`${API_BASE.replace('/api/wa', '')}${finanzasEnt.url}`).then(r => r.json());
+    const finanzas = await fetch(`http://localhost:3090${finanzasEnt.url}`).then(r => r.json());
 
-    await apiPost('/api/wa/importar-mision', { resultadoJson: detalle, finanzasJson: finanzas });
+    await fetchWAPost('/api/wa/importar-mision', { resultadoJson: detalle, finanzasJson: finanzas });
 
-    // Recargar
-    const estado = await apiGet('/api/wa/estado');
+    const estado = await fetchWA('/api/wa/estado');
     poblarFormularioCatalogo(estado.config);
     alert('Catálogo importado desde la misión');
   } catch (error) {
     mostrarError('error-catalogo', error.message);
   }
+}
+
+// ===== FETCH HELPERS =====
+
+async function fetchWA(path) {
+  const res = await fetch(`http://localhost:3090${path}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function fetchWAPost(path, body) {
+  const res = await fetch(`http://localhost:3090${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function fetchMain(path) {
+  const res = await fetch(`http://localhost:3090${path}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }
 
 // ===== SIMULADOR DE CHAT =====
@@ -376,7 +399,6 @@ function simularMensaje(e) {
 
   agregarMensajeChat('usuario', texto);
 
-  // Simular respuesta del bot
   setTimeout(() => {
     const respuesta = generarRespuestaSimulada(texto);
     agregarMensajeChat('bot', respuesta);
@@ -467,7 +489,6 @@ function generarRespuestaSimulada(texto) {
 }
 
 function obtenerConfigActual() {
-  // Leer del formulario
   return {
     nombre_tienda: $('nombre-tienda').value.trim() || 'Mi Tienda',
     mensaje_bienvenida: $('mensaje-bienvenida').value.trim() || '¡Hola! Bienvenido.',
