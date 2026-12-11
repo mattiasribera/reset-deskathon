@@ -65,6 +65,11 @@ test('with 8 slots taken, the ninth waits and gets in when one frees up', async 
   assert.equal(w.pm.state().used, 8);
   const waiting = nine.map(([id]) => id).find((id) => !w.procs.has(id));
   assert.deepEqual(w.pm.queued(), [waiting]);
+  const st = w.pm.state();
+  assert.equal(st.queued.length, 1);
+  assert.equal(st.queued[0].identity, waiting);
+  assert.equal(st.queued[0].role, nine.find(([id]) => id === waiting)[1]);
+  assert.match(st.queued[0].since, /^\d{4}-\d{2}-\d{2}T/);
 
   // One agent finishes: inbox drained and quiet for longer than 45 s (god never sleeps).
   const first = w.launches.find((id) => id !== 'god');
