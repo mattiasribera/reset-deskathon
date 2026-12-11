@@ -134,7 +134,7 @@ function renderGaleria() {
     const div = document.createElement('div');
     div.className = 'item-recurso';
     div.dataset.id = r.id;
-    div.innerHTML = `<img src="${r.url}" alt="${r.nombre}"><div class="nombre">${r.nombre}</div>`;
+    div.innerHTML = `<img src="${escapeHtml(r.url)}" alt="${escapeHtml(r.nombre)}"><div class="nombre">${escapeHtml(r.nombre)}</div>`;
     div.addEventListener('click', () => toggleRecurso(r.id, div));
     cont.appendChild(div);
   });
@@ -248,8 +248,8 @@ function crearNodoOrganigrama(idt, esGod) {
     <div class="icono">${idt.icono}</div>
     <div class="nombre">${idt.nombre}</div>
     <div class="depto">${idt.depto}</div>
-    <div class="estado">${slotNum ? `slot ${slotNum}` : 'dormido'}</div>
-    ${slotNum ? `<div class="slot-badge">Slot ${slotNum}</div>` : ''}
+    <div class="estado">${slotNum ? `slot ${escapeHtml(slotNum)}` : 'dormido'}</div>
+    ${slotNum ? `<div class="slot-badge">Slot ${escapeHtml(slotNum)}</div>` : ''}
   `;
   return div;
 }
@@ -267,8 +267,8 @@ function renderSlotsBar() {
       const idt = IDENTIDADES.find(i => i.key === ocupante.identidad);
       div.innerHTML = `
         <div class="slot-num">${i}</div>
-        <div class="slot-agente">${idt ? idt.icono + ' ' + idt.nombre : ocupante.identidad}</div>
-        <div class="slot-rol">${ocupante.rol}</div>
+        <div class="slot-agente">${escapeHtml(idt ? idt.icono + ' ' + idt.nombre : ocupante.identidad)}</div>
+        <div class="slot-rol">${escapeHtml(ocupante.rol)}</div>
       `;
     } else {
       div.innerHTML = `<div class="slot-num">${i}</div><div class="slot-vacio">libre</div>`;
@@ -350,15 +350,20 @@ function agregarEventoTimeline(evento) {
   if (esPlan) div.classList.add('evento-plan');
   
   div.innerHTML = `
-    <span class="hora">${hora}</span>
-    <span class="agente">${evento.identidad || evento.agente}</span>
+    <span class="hora">${escapeHtml(hora)}</span>
+    <span class="agente">${escapeHtml(evento.identidad || evento.agente)}</span>
     <span class="mensaje">${escapeHtml(evento.mensaje)}</span>
   `;
   cont.insertBefore(div, cont.firstChild);
 }
 
 function escapeHtml(t) {
-  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(t)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function iniciarPolling() {

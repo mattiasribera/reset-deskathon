@@ -156,10 +156,10 @@
         if (!f.viable) return;
         $('seccion-finanzas').style.display = 'block';
         $('grid-finanzas').innerHTML = `
-          <div class="precio-item"><div class="etiqueta">Precio mínimo</div><div class="valor">${formatearMoneda(f.precio_minimo, f.moneda)}</div></div>
-          <div class="precio-item"><div class="etiqueta">Precio propuesto</div><div class="valor">${formatearMoneda(f.precio_propuesto, f.moneda)}</div></div>
-          <div class="precio-item"><div class="etiqueta">Contribución por venta</div><div class="valor">${formatearMoneda(f.contribucion_unitaria, f.moneda)}</div></div>
-          <div class="precio-item"><div class="etiqueta">CPA máximo</div><div class="valor">${formatearMoneda(f.cpa_maximo, f.moneda)}</div></div>
+          <div class="precio-item"><div class="etiqueta">Precio mínimo</div><div class="valor">${escapeHtml(formatearMoneda(f.precio_minimo, f.moneda))}</div></div>
+          <div class="precio-item"><div class="etiqueta">Precio propuesto</div><div class="valor">${escapeHtml(formatearMoneda(f.precio_propuesto, f.moneda))}</div></div>
+          <div class="precio-item"><div class="etiqueta">Contribución por venta</div><div class="valor">${escapeHtml(formatearMoneda(f.contribucion_unitaria, f.moneda))}</div></div>
+          <div class="precio-item"><div class="etiqueta">CPA máximo</div><div class="valor">${escapeHtml(formatearMoneda(f.cpa_maximo, f.moneda))}</div></div>
         `;
         if (f.advertencias && f.advertencias.length) {
           const adv = $('advertencias');
@@ -184,8 +184,10 @@
             <td>${escapeHtml(c.nombre)}</td>
             <td>${escapeHtml(c.alcance)}</td>
             <td>${escapeHtml(c.producto)}</td>
-            <td>${c.precio ? formatearMoneda(c.precio, c.moneda) : 'N/D'}</td>
-            <td><a href="${escapeHtml(c.fuente)}" target="_blank" rel="noopener">Ver fuente</a></td>
+            <td>${c.precio ? escapeHtml(formatearMoneda(c.precio, c.moneda)) : 'N/D'}</td>
+            <td>${typeof c.fuente === 'string' && c.fuente.startsWith('https://')
+              ? `<a href="${escapeHtml(c.fuente)}" target="_blank" rel="noopener">Ver fuente</a>`
+              : 'N/D'}</td>
           </tr>
         `).join('');
       } catch (e) { console.error(e); }
@@ -241,12 +243,12 @@
         $('seccion-revision').style.display = 'block';
         const div = $('detalle-revision');
         div.innerHTML = `
-          <p><strong>Estado:</strong> ${rev.aprobado ? '✅ Aprobado' : '❌ Rechazado'} (Intento ${rev.intento})</p>
+          <p><strong>Estado:</strong> ${rev.aprobado ? '✅ Aprobado' : '❌ Rechazado'} (Intento ${escapeHtml(rev.intento)})</p>
           <p><strong>Comprobaciones:</strong></p>
-          <ul>${rev.comprobaciones.map(c => `<li>${c.nombre}: ${c.ok ? '✅' : '❌'} ${escapeHtml(c.detalle || '')}</li>`).join('')}</ul>
+          <ul>${rev.comprobaciones.map(c => `<li>${escapeHtml(c.nombre)}: ${c.ok ? '✅' : '❌'} ${escapeHtml(c.detalle || '')}</li>`).join('')}</ul>
           ${rev.devoluciones && rev.devoluciones.length ? `
             <p><strong>Devoluciones:</strong></p>
-            <ul>${rev.devoluciones.map(d => `<li>${d.agente}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul>
+            <ul>${rev.devoluciones.map(d => `<li>${escapeHtml(d.agente)}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul>
           ` : ''}
         `;
       } catch (e) { console.error(e); }
@@ -262,7 +264,12 @@
     }
 
     function escapeHtml(t) {
-      return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return String(t)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     document.addEventListener('DOMContentLoaded', cargarResultados);

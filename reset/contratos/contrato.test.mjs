@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   validarPedido, validarPlan, validarInvestigacion, validarBrief, validarGuion,
-  validarRevision, validarResultado, validarEvento, textoContienePrecio
+  validarRevision, validarResultado, validarEvento, textoContienePrecio, esUrlHttps
 } from './esquemas.mjs';
 import { calcularFinanzas, precioPorRegla, precioMinimoCentavos } from '../herramientas/finanzas.mjs';
 
@@ -177,6 +177,13 @@ test('investigación: fuente https obligatoria', () => {
   assert.deepEqual(validarInvestigacion(inv).errores, []);
   inv.competidores[0].fuente = 'http://example.com';
   assert.equal(validarInvestigacion(inv).ok, false);
+});
+
+test('URL HTTPS: rechaza espacios, comillas, ángulos y caracteres de control', () => {
+  assert.equal(esUrlHttps('https://www.ejemplo.com/a?b=1'), true);
+  for (const caracter of [' ', '\u00a0', '"', "'", '<', '>', '\n', '\u0000', '\u007f', '\u009f']) {
+    assert.equal(esUrlHttps(`https://www.ejemplo.com/a${caracter}b`), false, JSON.stringify(caracter));
+  }
 });
 
 test('brief: el precio tiene que ser el de finanzas y la URL https', () => {
