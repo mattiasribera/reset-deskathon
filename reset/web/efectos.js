@@ -194,26 +194,67 @@
   }
 
   // ============================================================
-  // EFECTO 2: BLURTEXT — Texto que se desenfoca al hacer hover
+  // EFECTO 2: BLURTEXT — Animación de entrada + realce al hover
   // ============================================================
 
   function inicializarBlurText() {
     const elementos = document.querySelectorAll('[data-efecto="blur-text"]');
     if (!elementos.length) return;
 
-    elementos.forEach(el => {
-      el.style.transition = `filter ${CONFIG.blurText.duracion}ms cubic-bezier(0.16, 1, 0.3, 1)`;
-      el.style.filter = `blur(0px)`;
-
-      el.addEventListener('mouseenter', () => {
-        if (detectarPreferencias()) return;
-        el.style.filter = `blur(${CONFIG.blurText.intensidadInicial}px)`;
+    // Respetar prefers-reduced-motion
+    if (detectarPreferencias()) {
+      elementos.forEach(el => {
+        el.style.filter = 'none';
+        el.style.opacity = '1';
+        el.style.transform = 'translateY(0)';
       });
+      return;
+    }
 
-      el.addEventListener('mouseleave', () => {
-        el.style.filter = `blur(0px)`;
+    // Configuración de animación de entrada
+    const ENTRADA_DURACION = 650;
+    const ENTRADA_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
+
+    // IntersectionObserver para animar al entrar en viewport
+    const observer = new IntersectionObserver((entradas) => {
+      entradas.forEach(entrada => {
+        if (entrada.isIntersecting) {
+          const el = entrada.target;
+          // Estado inicial
+          el.style.filter = 'blur(6px)';
+          el.style.opacity = '0.25';
+          el.style.transform = 'translateY(4px)';
+          el.style.transition = `filter ${ENTRADA_DURACION}ms ${ENTRADA_EASING}, opacity ${ENTRADA_DURACION}ms ${ENTRADA_EASING}, transform ${ENTRADA_DURACION}ms ${ENTRADA_EASING}`;
+
+          // Forzar reflow
+          void el.offsetWidth;
+
+          // Animar a estado final
+          requestAnimationFrame(() => {
+            el.style.filter = 'blur(0px)';
+            el.style.opacity = '1';
+            el.style.transform = 'translateY(0)';
+          });
+
+          // Limpiar filter después de la animación para texto perfectamente nítido
+          setTimeout(() => {
+            el.style.filter = 'none';
+            el.style.transition = '';
+          }, ENTRADA_DURACION + 50);
+
+          observer.unobserve(el);
+        }
       });
+    }, {
+      threshold: 0.1,
+      rootMargin: '0px 0px -50px 0px'
     });
+
+    elementos.forEach(el => observer.observe(el));
+
+    // Guardar observer para limpieza si se necesita
+    window.RESET_EFECTOS = window.RESET_EFECTOS || {};
+    window.RESET_EFECTOS._blurTextObserver = observer;
   }
 
   // ============================================================

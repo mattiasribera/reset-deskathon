@@ -210,6 +210,32 @@ html {
   [data-efecto="blur-text"] { filter: none !important; transition: none !important; }
 }
 
+/* --- BlurText: realce dorado sutil al hover ---------------------- */
+[data-efecto="blur-text"] {
+  cursor: default;
+  transition: text-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1), 
+              background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-efecto="blur-text"]:hover {
+  filter: none !important;
+  opacity: 1 !important;
+  text-shadow: 0 0 8px rgba(197, 160, 89, 0.6), 0 0 16px rgba(197, 160, 89, 0.3);
+  background: linear-gradient(90deg, transparent 0%, rgba(197, 160, 89, 0.08) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-position: 100% 0;
+  animation: brillo-dorado 1.5s ease-out forwards;
+}
+
+@keyframes brillo-dorado {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-efecto="blur-text"]:hover { animation: none; }
+}
+
 /* --- ClickSpark partículas (estilos base inyectados vía JS) ----- */
 
 @media (prefers-reduced-motion: reduce) {
