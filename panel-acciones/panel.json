@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "reset-enterprise-acciones",
+  "name": "Reset Enterprise · Acciones",
+  "version": "1.0.0",
+  "description": "Calcula precios y puntos de equilibrio y verifica el precio de una campaña.",
+  "author": "Equipo Reset",
+  "contributes": { "panel": { "entry": "index.html" } },
+  "sdk": 4,
+  "permissions": ["agent"],
+  "agent": {
+    "actions": [
+      {
+        "name": "calcular_precio",
+        "description": "Calcula el mínimo y el precio por regla. Si hay un precio de mercado viable, lo propone y calcula la contribución y el margen para ese precio.",
+        "kind": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "costo_unitario": { "type": "number", "minimum": 0.01 },
+            "otros_costos": { "type": "number", "minimum": 0, "description": "Otros costos variables por unidad." },
+            "margen_objetivo": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fracción mayor que 0 y menor que 1. Ejemplo: 0.4 para 40 %." },
+            "tasa_comision": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fracción desde 0 y menor que 1. Usa 0 si no hay comisión." },
+            "precio_competidor_mas_barato": { "type": "number", "minimum": 0.01, "description": "Precio de un competidor comparable, en la misma moneda." }
+          },
+          "required": ["costo_unitario", "otros_costos", "margen_objetivo", "tasa_comision"]
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "precio_minimo": { "type": "number" },
+            "precio_regla": { "type": "number" },
+            "precio_mercado": { "type": "number", "description": "Mayor entero terminado en 9 por debajo del competidor y al menos igual al mínimo." },
+            "precio_propuesto": { "type": "number" },
+            "origen_precio": { "type": "string", "maxLength": 7, "enum": ["regla", "mercado"] },
+            "contribucion_unitaria": { "type": "number" },
+            "margen_contribucion": { "type": "number" },
+            "viable": { "type": "boolean" },
+            "avisos": { "type": "array", "maxItems": 2, "items": { "type": "string", "maxLength": 240 } },
+            "error": { "type": "string", "maxLength": 240 }
+          }
+        }
+      },
+      {
+        "name": "punto_de_equilibrio",
+        "description": "Calcula el CPA máximo y las ventas necesarias para cubrir el presupuesto de marketing.",
+        "kind": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "precio": { "type": "number", "minimum": 0.01 },
+            "costo_variable": { "type": "number", "minimum": 0, "description": "Costo variable total por venta. Incluye la comisión por venta si aplica." },
+            "presupuesto_marketing": { "type": "number", "minimum": 0 }
+          },
+          "required": ["precio", "costo_variable", "presupuesto_marketing"]
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "ventas_para_cubrir_presupuesto": { "type": "integer", "minimum": 0 },
+            "cpa_maximo": { "type": "number", "minimum": 0 },
+            "avisos": { "type": "array", "maxItems": 1, "items": { "type": "string", "maxLength": 240 } },
+            "error": { "type": "string", "maxLength": 240 }
+          }
+        }
+      },
+      {
+        "name": "validar_campana",
+        "description": "Comprueba si el anuncio y la landing muestran el precio aprobado y señala importes distintos o piezas donde falta identificar el precio.",
+        "kind": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "texto_anuncio": { "type": "string", "maxLength": 4000, "description": "Texto visible del anuncio." },
+            "texto_landing": { "type": "string", "maxLength": 4000, "description": "Texto visible de la landing." },
+            "precio_aprobado": { "type": "number", "minimum": 0.01 }
+          },
+          "required": ["texto_anuncio", "texto_landing", "precio_aprobado"]
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "coincide": { "type": "boolean" },
+            "avisos": { "type": "array", "maxItems": 2, "items": { "type": "string", "maxLength": 240 } },
+            "error": { "type": "string", "maxLength": 240 }
+          }
+        }
+      }
+    ]
+  }
+}
