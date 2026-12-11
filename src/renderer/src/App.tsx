@@ -233,7 +233,10 @@ export function App() {
     const DEMO = import.meta.env.DEV && import.meta.env.VITE_CTH_DEMO === '1';
     const evaluate = () => {
       const hasLive = useStore.getState().agents.some((a) => a.ptyId);
-      if (DEMO || !hasLive) startMockLoop();
+      // The web console shows real agents that sleep between missions: made-up
+      // activity there reads as real work, so the ambient loop is desktop-only.
+      const webConsole = (window as unknown as { __cthWeb?: boolean }).__cthWeb === true;
+      if (DEMO || (!hasLive && !webConsole)) startMockLoop();
       else stopMockLoop();
     };
     evaluate();

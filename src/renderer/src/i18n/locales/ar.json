@@ -123,7 +123,10 @@
     "restorable": "{{name}} — قابل للاستعادة من الجلسة الماضية",
     "dismiss": "تجاهل {{name}} — أزِله نهائيًا من قائمة الاستعادة",
     "dismissAria": "تجاهل {{name}}",
-    "restoreAll": "استعادة الكل ({{count}})"
+    "restoreAll": "استعادة الكل ({{count}})",
+    "sleeping": "{{n}} في وضع السكون",
+    "hideSleeping": "إخفاء الوكلاء الساكنين",
+    "sleepingTitle": "وكلاء لا يعملون الآن ولم يعملوا خلال آخر 10 دقائق"
   },
   "sidebar": {
     "terminal": "الطرفية",
