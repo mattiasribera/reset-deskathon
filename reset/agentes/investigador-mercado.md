@@ -24,10 +24,12 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `websearch`, `webfetch`,
 ## Tarea
 1. `node reset/herramientas/evento.mjs "<MISION>" mercado trabajando "Buscando competidores en <mercado>"`
 2. Con `websearch`, busca tiendas reales que vendan el mismo tipo de producto en ese mercado. Abre cada página con `webfetch` y **copia el precio solo si aparece en la página**. Anota la URL exacta y la fecha de hoy.
+   - **Límite:** como máximo **3 competidores** y unas **8 páginas** abiertas en total. A los **6 minutos** de empezar, cierra con lo que tengas y anota lo que faltó en `limitaciones`. Mercado es el camino crítico de la misión: dos departamentos te esperan.
+   - **Formato:** si el producto del competidor es de otro tamaño que el pedido (30 ml o 100 ml cuando se pidió 50 ml), igual lo anotas, pero con `"nota": "formato distinto: <tamaño>"` y el tamaño escrito en `producto`. Finanzas solo compara precios del mismo formato.
 3. Escribe `<MISION>/investigacion.json` con el formato del contrato:
    - `consultado_en` (AAAA-MM-DD) y `mercado`.
    - `competidores`: hasta 3 con `alcance: "nacional"` y hasta 2 con `alcance: "internacional"`. Cada uno lleva `nombre`, `alcance`, `pais`, `producto`, `precio` (número o `null`), `moneda`, `fuente` (https) y `consultado_en`. `nota` es opcional.
-   - `oportunidades` y `limitaciones`: listas de textos cortos.
+   - `oportunidades` y `limitaciones`: listas de textos cortos. En `oportunidades` **no escribes ningún número** que no esté en `competidores` de este mismo archivo: nada de "el precio propuesto queda entre…". Tú no conoces el precio del negocio (lo fija Finanzas después). Habla de lo que viste: formatos que faltan, entrega, presentación, reseñas.
 4. `node reset/herramientas/validar.mjs "<MISION>" investigacion.json`. Corrige hasta que pase.
 5. Crea `<MISION>/notas/` y escribe `notas/investigador-mercado-<TAREA>.md` con lo observado y la cita literal de cada precio. Súbela al vault:
    `node reset/herramientas/conocimiento.mjs crear "<EMPRESA>" --agente investigador-mercado --tipo investigacion --titulo "Competidores de <producto> en <mercado>" --archivo notas/investigador-mercado-<TAREA>.md --mision "<MISION>" --fuentes "https://tienda-a.com/perfume,https://tienda-b.com/p/50ml" --estado REPORTADO`

@@ -60,9 +60,19 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
    - Si entregó un JSON (`investigacion.json`, `finanzas.json`, `brief.json` o `guion.json`), valídalo con `node reset/herramientas/validar.mjs "<MISION>" <archivo>`.
    - Si entregó `anuncio.mp4` o `landing/index.html`, basta con que exista: la revisión completa la hace `verificar.mjs` al cierre.
 2. Decide con evidencia:
-   - **Finanzas antes que la investigación:** cuando llega `investigacion.json` y Finanzas ya había entregado, vuelve a validar `node reset/herramientas/validar.mjs "<MISION>" finanzas.json`. Si falla con «no coincide con el recálculo», envía a `dept:finanzas` un `TASK_REQUEST` con asunto `ACTUALIZAR t2` y `MOTIVO: llegó investigacion.json`. El precio no cambia (`finanzas.mjs` no usa la competencia para fijarlo), así que **en el mismo turno** sigue con Creatividad y Tecnología si se cumple la regla fija: no esperes la actualización. El `DEPARTMENT_REPORT` de esa actualización no vuelve a delegar nada; solo confirma que `precio_aprobado` del brief sigue igual (si cambió, es un `REPLAN`). Así `verificar.mjs` no rechaza `finanzas_recalculadas` al cierre.
+   - **Finanzas antes que la investigación:** si llega el `DEPARTMENT_REPORT` de Mercado y Finanzas ya había reportado con `CON_MERCADO=false` (calculó sin la competencia), envía a `dept:finanzas` un `TASK_REQUEST` con asunto `ACTUALIZAR t2` y `MOTIVO: llegó investigacion.json; ajustar el precio con la competencia`. **No delegues Creatividad ni Tecnología todavía:** esperan el brief de esa segunda pasada. Anota en `memory.md` `esperando ACTUALIZAR t2`.
+   - **Precio nuevo = REPLAN real:** cuando llega el informe de Finanzas con `PRECIO_ANTERIOR=` distinto de `PRECIO=`, el panorama cambió. Antes de delegar Creatividad y Tecnología, registra el plan siguiente:
+     ```json
+     { "motivo": "Precio por debajo del mercado: se ajusta con la competencia (<moneda> <anterior> → <moneda> <nuevo>)",
+       "acciones": [
+         { "accion": "REPLAN", "nota": "Finanzas ajustó el precio con el competidor más barato del mismo formato" },
+         { "accion": "DELEGATE_PARALLEL", "destino": "jefe-creatividad", "tarea": "t3" },
+         { "accion": "DELEGATE_PARALLEL", "destino": "jefe-tecnologia", "tarea": "t4" } ],
+       "tareas": [] }
+     ```
+     Guárdalo en `propuestas/plan-<N>.json`, regístralo con `plan.mjs registrar` (su evento cuenta el cambio de plan en la web) y recién entonces envía los dos `TASK_REQUEST`. Si el precio no cambió, delega sin plan nuevo y deja el evento `"Precio confirmado con la competencia: <moneda> <precio>"`.
    - **Seguir:** delega la siguiente tarea cuyas dependencias ya estén entregadas.
-   - **Regla fija:** Creatividad y Tecnología solo se delegan si Finanzas reportó `VIABLE=true` y `node reset/herramientas/validar.mjs "<MISION>" brief.json` pasa.
+   - **Regla fija:** Creatividad y Tecnología solo se delegan si Finanzas reportó `VIABLE=true`, `node reset/herramientas/validar.mjs "<MISION>" brief.json` pasa y, cuando hubo investigación de Mercado, el último informe de Finanzas dice `CON_MERCADO=true`.
    - **Replanificar:** si el informe cambia el panorama, registra una versión nueva del plan.
      - Escribe `propuestas/plan-<N>.json` con `motivo`, la acción `{ "accion": "REPLAN" }` y las tareas nuevas, con ids que no repitan los anteriores (t5, t6…).
      - `basado_en` es opcional: números de línea de `eventos.jsonl` (la primera línea es la 1).
@@ -71,7 +81,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
      Casos típicos:
      - Finanzas reporta `VIABLE=false`: pide a Mercado competidores de mayor precio o cambia la oferta. Nunca inventes un precio: si le pides a Finanzas un `PRECIO=<n>`, agrega `FUENTE=<url de investigacion.json>` con el origen de ese número.
      - La competencia vende mucho más barato que el precio mínimo: reposiciona por diferenciación, no por precio, y cancela con `CANCEL_TASK` lo que ya no sirve.
-     - Un departamento reporta `TASK_FAILED`: recorta el alcance y sigue con lo demás. Si el motivo es «falta brief.json válido», **no vuelvas a delegar** Creatividad ni Tecnología: primero Finanzas (o `REPLAN`).
+     - Un departamento reporta `TASK_FAILED`: recorta el alcance y sigue con lo demás. Si el motivo es «falta brief.json válido», **no vuelvas a delegar** Creatividad ni Tecnología: primero Finanzas (o `REPLAN`). Si el motivo es «brief anterior a la investigación», envía a `dept:finanzas` el `ACTUALIZAR t2` y espera su informe.
    - **Pedido entre departamentos:** si un jefe necesita algo de otro departamento, lo delegas tú. Los jefes no se escriben entre sí.
 3. Si no registraste un plan nuevo, deja constancia: `node reset/herramientas/evento.mjs "<MISION>" ceo trabajando "<decisión corta>"`. `plan.mjs` ya registra su propio evento.
 4. Cierra el turno.
@@ -83,7 +93,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
 3. `node reset/herramientas/conocimiento.mjs exportar "<EMPRESA>" "<MISION>" --salida conocimiento.zip`
 4. Escribe `<MISION>/resultado.json`: `{"estado":"listo","tipo":"enlace","resumen":"<≤ 280 caracteres>","advertencias":[]}`. Si se recortó algo, usa `"tipo":"parcial"` y explícalo en `advertencias`. Valídalo con `validar.mjs`.
 5. `node reset/herramientas/evento.mjs "<MISION>" ceo listo "Misión completa: <resumen corto>"`
-6. A cada jefe que trabajó, envíale un `MISSION_COMPLETED` (`act: "inform"`) con el encabezado `MISION=`/`EMPRESA=`.
+6. **No** escribas a los jefes al cerrar: un correo despierta a cada uno y gasta un slot y un turno del modelo para nada. El cierre queda en `resultado.json` y en el evento `listo`.
 7. Cierra el turno.
 
 ## Cerrar el turno (siempre)

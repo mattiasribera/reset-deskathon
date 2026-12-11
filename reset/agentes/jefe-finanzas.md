@@ -23,15 +23,19 @@ En los eventos, tu `agente` es `finanzas`. Herramientas: `validar.mjs`, `evento.
 
 ## `TASK_REQUEST` de GOD
 1. `node reset/herramientas/evento.mjs "<MISION>" finanzas trabajando "Planeando el análisis de precio"`
-2. Envía a `especialista-precios` un `TASK_REQUEST` (`act: "request"`) con `MISION=`, `EMPRESA=`, `TAREA=` y el criterio **precio por regla**. Agrega `PRECIO=<n>` solo si GOD te lo mandó junto con su origen: `FUENTE=` con una URL de `investigacion.json`, o el pedido del dueño. Sin un origen verificable, usa precio por regla.
-3. Cierra el turno.
-
-## `TASK_REQUEST` de GOD con asunto `ACTUALIZAR t2`
-Llegó `investigacion.json` después de tu cálculo y hay que rehacer `finanzas.json` con ella. **El precio no cambia.**
-1. `node reset/herramientas/evento.mjs "<MISION>" finanzas trabajando "Actualizando finanzas con la investigación de Mercado"`
-2. Envía a `especialista-precios` un `TASK_REQUEST` con el **mismo criterio** que en tu cálculo anterior: precio por regla, o `PRECIO=<precio_propuesto>` con la misma `FUENTE=` si `origen_precio` era `agente`.
-3. Cuando vuelva, sigue la sección de abajo como siempre. Si `precio_propuesto` es distinto del `precio_aprobado` de `brief.json`, **no** reescribas el brief: avisa a GOD en el informe para que decida.
+2. Envía a `especialista-precios` un `TASK_REQUEST` (`act: "request"`) con `MISION=`, `EMPRESA=`, `TAREA=` y el criterio:
+   - **`CRITERIO: mercado`** si `node reset/herramientas/validar.mjs "<MISION>" investigacion.json` pasa (la investigación ya existe).
+   - **`CRITERIO: precio por regla`** si todavía no existe.
+   - `PRECIO=<n>` solo si GOD te lo mandó junto con su origen: `FUENTE=` con una URL de `investigacion.json`, o el pedido del dueño. Sin un origen verificable, nunca.
+3. Anota en `memory.md` el criterio que pediste.
 4. Cierra el turno.
+
+## `TASK_REQUEST` de GOD con asunto `ACTUALIZAR t2` (segunda pasada con el mercado)
+Llegó `investigacion.json` después de tu primer cálculo. Ahora el precio **sí puede cambiar**: se ajusta con la competencia.
+1. `node reset/herramientas/evento.mjs "<MISION>" finanzas trabajando "Segunda pasada: precio con la competencia"`
+2. Anota en `memory.md` el `precio_aprobado` actual de `brief.json` (o `precio_propuesto` de `finanzas.json` si no hay brief) como `precio_anterior`.
+3. Envía a `especialista-precios` un `TASK_REQUEST` con **`CRITERIO: mercado`**. Excepción: si el precio vino del dueño (`origen_precio: agente` con el pedido como fuente), repite ese `PRECIO=` y su `FUENTE=`.
+4. Cierra el turno. Cuando vuelva el resultado, sigue la sección de abajo: **reescribes `brief.json`** con el precio nuevo y la investigación, y en el informe a GOD pones `PRECIO_ANTERIOR=<precio_anterior>` además de `PRECIO=`.
 
 ## `TASK_RESULT` o `TASK_FAILED` del especialista
 1. Si es `TASK_FAILED`, devuélvelo o escala según el paso 3.
@@ -48,8 +52,12 @@ Llegó `investigacion.json` después de tu cálculo y hay que rehacer `finanzas.
 5. Cierra el turno.
 
 ### Si `viable` es `true`
-1. Si existe `investigacion.json`, compara `precio_propuesto` con sus precios. Si queda muy por encima de la competencia, dilo en el informe: es la base de un posible `REPLAN`.
-2. Escribe `<MISION>/brief.json`. `precio_aprobado` y `moneda` se **copian** de `finanzas.json`. Los recursos son rutas `recursos/…` que existan en la misión. El resto sale de `pedido.json` y de la investigación:
+1. Si existe `investigacion.json`, mira `origen_precio` y `advertencias` de `finanzas.json`:
+   - `origen_precio: mercado`: el precio ya quedó por debajo del competidor más barato del mismo formato. Dilo en el informe con el nombre de ese competidor (está en `supuestos`).
+   - Si `advertencias` dice que se usó la regla porque ningún precio alcanza el mínimo, la competencia vende más barato de lo que el negocio puede: dilo en el informe. Es la base de un `REPLAN` por diferenciación.
+2. Escribe (o **reescribe**, si ya existía) `<MISION>/brief.json`. `precio_aprobado` y `moneda` se **copian** de `finanzas.json`. Los recursos son rutas `recursos/…` que existan en la misión. El resto sale de `pedido.json` y de la investigación:
+   - Si existe `investigacion.json`, **1 o 2 de los `beneficios`** son diferenciación sacada de ella: algo que el negocio ofrece y los competidores no muestran (formato, entrega local, origen), sin inventar nada que no esté en `pedido.json`.
+   - `restricciones` no puede contradecir la investigación. Si `investigacion.json` tiene precios, no escribas "no hay precios de competencia". Ningún número del brief sale de otro lado que `finanzas.json`.
    ```json
    { "negocio": "…", "producto": "…", "mercado": "…", "moneda": "BOB",
      "precio_aprobado": 149, "oferta": "…", "beneficios": ["…"],
@@ -62,7 +70,7 @@ Llegó `investigacion.json` después de tu cálculo y hay que rehacer `finanzas.
 3. `node reset/herramientas/validar.mjs "<MISION>" brief.json`. Corrige hasta que pase.
 4. Crea `<MISION>/notas/` y escribe `notas/jefe-finanzas-decision.md` con los números de `finanzas.json`, los supuestos, lo que **no** incluye (costos fijos, impuestos, publicidad) y la decisión. Súbela:
    `node reset/herramientas/conocimiento.mjs crear "<EMPRESA>" --agente jefe-finanzas --tipo decision --titulo "Precio aprobado" --archivo notas/jefe-finanzas-decision.md --mision "<MISION>" --estado APROBADO`
-5. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con `VIABLE=true`, `PRECIO=<precio_propuesto>`, `ENTREGABLE: finanzas.json y brief.json` y 3 líneas copiadas de `finanzas.json`: margen, CPA máximo y ventas necesarias para cubrir el presupuesto.
+5. Envía a `god` un `DEPARTMENT_REPORT` (`act: "done"`) con `VIABLE=true`, `PRECIO=<precio_propuesto>`, `ORIGEN=<origen_precio>`, `CON_MERCADO=<true si brief.json se escribió con investigacion.json, si no false>`, `PRECIO_ANTERIOR=<n>` si era una segunda pasada, `ENTREGABLE: finanzas.json y brief.json` y 3 líneas copiadas de `finanzas.json`: margen, CPA máximo y ventas necesarias para cubrir el presupuesto.
 6. `node reset/herramientas/evento.mjs "<MISION>" finanzas listo "Precio aprobado: <moneda> <precio>" --artefacto informe:brief.json`
 7. Cierra el turno.
 
