@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{negocio}} - {{producto}}</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-content">
+      <h1>{{negocio}}</h1>
+      <p class="tagline">{{mensaje_principal}}</p>
+      <div class="price">{{precio}}</div>
+      {{#if cta_url}}
+      <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
+      {{else}}
+      <button class="cta" disabled>{{cta_texto}}</button>
+      {{/if}}
+    </div>
+      {{#if imagen_principal}}
+    <div class="hero-image">
+      <img src="{{imagen_principal}}" alt="{{producto}}">
+    </div>
+    {{/if}}
+  </header>
+
+  <main>
+    <section class="beneficios">
+      <h2>Beneficios</h2>
+      <ul>
+        {{#each beneficios}}
+        <li>{{this}}</li>
+        {{/each}}
+      </ul>
+    </section>
+
+    <section class="oferta">
+      <h2>Nuestra oferta</h2>
+      <p>{{oferta}}</p>
+    </section>
+
+    <section class="publico">
+      <h2>¿Para quién es?</h2>
+      <p>{{publico}}</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Página preparada por Reset Enterprise</p>
+  </footer>
+</body>
+</html>
