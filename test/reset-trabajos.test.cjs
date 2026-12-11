@@ -11,7 +11,7 @@ const http = require('node:http');
 const loadTs = require('./load-ts.cjs');
 
 const REPO = path.resolve(__dirname, '..');
-const { crearManejadorTrabajos } = loadTs(path.join(REPO, 'src/main/reset/trabajos.ts'));
+const { crearManejadorTrabajos, leerTiempoMaxMs, leerMaxActivos } = loadTs(path.join(REPO, 'src/main/reset/trabajos.ts'));
 
 const PEDIDO = {
   pedido: 'Prepara una campaña comercial para mi negocio',
@@ -209,6 +209,25 @@ test('a los 30 minutos sin resultado: error TIEMPO_AGOTADO y resultado.json escr
   assert.equal(esquemas.validarResultado(res).ok, true, 'the timeout result follows the contract');
 });
 
+test('RESET_TIEMPO_MAX_MIN fija el límite de una misión; sin ella o inválida, 30 minutos', () => {
+  assert.equal(leerTiempoMaxMs({}), 30 * 60 * 1000);
+  assert.equal(leerTiempoMaxMs({ RESET_TIEMPO_MAX_MIN: '45' }), 45 * 60 * 1000);
+  assert.equal(leerTiempoMaxMs({ RESET_TIEMPO_MAX_MIN: ' 60 ' }), 60 * 60 * 1000);
+  for (const malo of ['0', '-5', '4', '181', '12.5', 'abc', '']) {
+    assert.throws(() => leerTiempoMaxMs({ RESET_TIEMPO_MAX_MIN: malo }), /RESET_TIEMPO_MAX_MIN/, `rechaza ${JSON.stringify(malo)}`);
+  }
+});
+
+test('con un límite de 45 minutos, a los 31 la misión sigue y a los 45 se agota', async (t) => {
+  const env = await entorno(t, { tiempoMaxMs: 45 * 60 * 1000 });
+  const id = await crear(env);
+  env.reloj.t += 31 * 60 * 1000;
+  assert.notEqual((await (await fetch(`${env.base}/api/trabajos/${id}`)).json()).estado, 'error');
+  env.reloj.t += 14 * 60 * 1000 + 1;
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}`)).json();
+  assert.equal(j.error.codigo, 'TIEMPO_AGOTADO');
+});
+
 test('el polling con desde devuelve solo lo nuevo y una línea ilegible no rompe la numeración', async (t) => {
   const env = await entorno(t);
   const id = await crear(env);
@@ -331,6 +350,50 @@ test('si no se puede avisar a GOD devuelve 503 y no deja la misión', async (t) 
   assert.equal(r.status, 503);
   assert.equal((await r.json()).error.codigo, 'HIVE_NO_DISPONIBLE');
   assert.deepEqual(fs.readdirSync(env.raizMisiones), []);
+});
+
+test('D23: si el modelo no responde devuelve 503 MODELO_NO_DISPONIBLE, sin misión ni correo', async (t) => {
+  for (const modeloDisponible of [async () => false, async () => { throw new Error('ECONNREFUSED'); }]) {
+    const env = await entorno(t, { modeloDisponible });
+    const r = await env.post(PEDIDO);
+    assert.equal(r.status, 503);
+    const e = (await r.json()).error;
+    assert.equal(e.codigo, 'MODELO_NO_DISPONIBLE');
+    assert.match(e.mensaje, /prueba en unos minutos/);
+    assert.deepEqual(fs.existsSync(env.raizMisiones) ? fs.readdirSync(env.raizMisiones) : [], []);
+    assert.equal(env.correos.length, 0, 'GOD gets no mail');
+  }
+});
+
+test('D23: con el modelo disponible el pedido se crea como siempre', async (t) => {
+  let consultas = 0;
+  const env = await entorno(t, { modeloDisponible: async () => { consultas++; return true; } });
+  assert.equal((await env.post(PEDIDO)).status, 201);
+  assert.equal(consultas, 1);
+});
+
+test('D23: un pedido inválido no consulta al modelo', async (t) => {
+  let consultas = 0;
+  const env = await entorno(t, { modeloDisponible: async () => { consultas++; return true; } });
+  assert.equal((await env.post({ pedido: 'x' })).status, 400);
+  assert.equal(consultas, 0);
+});
+
+test('D24: con maxActivos 1 el segundo trabajo activo devuelve 429', async (t) => {
+  const env = await entorno(t, { maxActivos: 1 });
+  await crear(env);
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 429);
+  assert.equal((await r.json()).error.codigo, 'DEMASIADOS_TRABAJOS');
+});
+
+test('D24: RESET_MISIONES_ACTIVAS fija cuántas misiones corren a la vez; sin ella, 2', () => {
+  assert.equal(leerMaxActivos({}), 2);
+  assert.equal(leerMaxActivos({ RESET_MISIONES_ACTIVAS: '1' }), 1);
+  assert.equal(leerMaxActivos({ RESET_MISIONES_ACTIVAS: ' 4 ' }), 4);
+  for (const malo of ['0', '5', '-1', '1.5', 'uno', '']) {
+    assert.throws(() => leerMaxActivos({ RESET_MISIONES_ACTIVAS: malo }), /RESET_MISIONES_ACTIVAS/, `rechaza ${JSON.stringify(malo)}`);
+  }
 });
 
 test('§10: slots y plan_version en el GET', async (t) => {

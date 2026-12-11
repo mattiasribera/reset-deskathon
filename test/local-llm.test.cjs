@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadTs = require('./load-ts.cjs');
 
-const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel } = loadTs('src/main/localLlm.ts');
+const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel, modeloLocalResponde } = loadTs('src/main/localLlm.ts');
 
 const files = { '/secrets/llm-key': 'sk-test-123\n' };
 const readFile = (p) => {
@@ -102,4 +102,26 @@ test('spawnWithLocalModel: the PTY gets one executable and the model flag as arg
     { command: 'opencode', args: ['-m', 'other'] });
   assert.deepEqual(spawnWithLocalModel('opencode --model local/qwen', undefined),
     { command: 'opencode', args: ['--model', 'local/qwen'] });
+});
+
+test('D23 modeloLocalResponde: true only when the endpoint answers and lists the model', async () => {
+  const llm = { baseUrl: 'http://dgx:3000/api', model: 'qwen4-35b', apiKey: 'sk-test-123' };
+  const pedidos = [];
+  const responde = (status, cuerpo) => async (url, init) => {
+    pedidos.push({ url, auth: init.headers.Authorization });
+    return { ok: status >= 200 && status < 300, status, json: async () => cuerpo };
+  };
+  assert.equal(await modeloLocalResponde(llm, responde(200, { data: [{ id: 'otro' }, { id: 'qwen4-35b' }] })), true);
+  assert.deepEqual(pedidos[0], { url: 'http://dgx:3000/api/models', auth: 'Bearer sk-test-123' });
+  assert.equal(await modeloLocalResponde(llm, responde(200, { data: [{ id: 'otro' }] })), false, 'model not served');
+  assert.equal(await modeloLocalResponde(llm, responde(401, {})), false, 'bad key');
+  assert.equal(await modeloLocalResponde(llm, responde(502, {})), false, 'tunnel up, model down');
+  assert.equal(await modeloLocalResponde(llm, async () => { throw new Error('ECONNREFUSED'); }), false);
+  const cuelga = (url, init) => new Promise((_, rechazar) => init.signal.addEventListener('abort', () => rechazar(new Error('aborted'))));
+  const t0 = Date.now();
+  assert.equal(await modeloLocalResponde(llm, cuelga, 50), false, 'gives up after the timeout');
+  assert.ok(Date.now() - t0 < 2000);
+  pedidos.length = 0;
+  await modeloLocalResponde({ baseUrl: 'http://x/v1', model: 'm' }, responde(200, { data: [{ id: 'm' }] }));
+  assert.equal(pedidos[0].auth, undefined, 'no key, no Authorization header');
 });

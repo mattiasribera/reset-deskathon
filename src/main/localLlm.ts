@@ -35,6 +35,30 @@ export function localLlmFromEnv(env: Env, readFile: (path: string) => string): L
   return apiKey ? { baseUrl, model, apiKey } : { baseUrl, model };
 }
 
+/** True when the OpenAI-compatible endpoint answers GET /models within
+ *  timeoutMs and lists the model. Any error, bad status, or missing model is
+ *  false: the job gate then refuses new missions instead of letting them run
+ *  into the time limit. */
+export async function modeloLocalResponde(
+  llm: LocalLlm,
+  fetchFn: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; json: () => Promise<unknown> }> = fetch as never,
+  timeoutMs = 4000
+): Promise<boolean> {
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), timeoutMs);
+  try {
+    const headers: Record<string, string> = llm.apiKey ? { Authorization: `Bearer ${llm.apiKey}` } : {};
+    const r = await fetchFn(`${llm.baseUrl}/models`, { headers, signal: control.signal });
+    if (!r.ok) return false;
+    const cuerpo = (await r.json()) as { data?: { id?: unknown }[] };
+    return Array.isArray(cuerpo?.data) && cuerpo.data.some((m) => m?.id === llm.model);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
 const MODEL_FLAG = /(?:^|\s)(?:--model|-m)(?:\s+|=)(\S+)/;
 
 function isOpencode(command: string): boolean {

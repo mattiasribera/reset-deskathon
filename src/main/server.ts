@@ -20,7 +20,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
-import { isOpencodeCommand, localLlmFromEnv, opencodeLocalEnv, spawnWithLocalModel, withLocalModel } from './localLlm';
+import { isOpencodeCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, spawnWithLocalModel, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -41,7 +41,7 @@ import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
-import { crearManejadorTrabajos, pideHostPublico } from './reset/trabajos';
+import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
 import { ProcessManager, identityCwd, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
@@ -220,9 +220,26 @@ async function startJobGate(
   const { validarPedido } = (await importEsm(pathToFileURL(contract).href)) as {
     validarPedido: (p: unknown) => { ok: boolean; errores: { campo: string; mensaje: string }[] };
   };
-  console.log(`[trabajos] job gate on: missions in ${missionsRoot()}`);
+  const tiempoMaxMs = leerTiempoMaxMs();
+  const maxActivos = leerMaxActivos();
+  console.log(`[trabajos] job gate on: missions in ${missionsRoot()} (limit ${tiempoMaxMs / 60_000} min, ${maxActivos} at a time)`);
+  // D23: with a local model configured, a mission is accepted only if the model
+  // answers. A success is reused for 15 s; a failure is asked again next time.
+  let modeloOkHasta = 0;
+  const modeloDisponible = async (): Promise<boolean> => {
+    const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
+    if (!llm) return true;
+    if (Date.now() < modeloOkHasta) return true;
+    const ok = await modeloLocalResponde(llm);
+    if (ok) modeloOkHasta = Date.now() + 15_000;
+    else console.warn(`[trabajos] model ${llm.model} not answering at ${llm.baseUrl}: request refused`);
+    return ok;
+  };
   return crearManejadorTrabajos({
     raizMisiones: missionsRoot(),
+    tiempoMaxMs,
+    maxActivos,
+    modeloDisponible,
     hostPublico: process.env.RESET_HOST_PUBLICO,
     raizWeb: join(repoRoot, 'reset', 'web'),
     raizRecursosDemo: join(repoRoot, 'reset', 'recursos-demo'),

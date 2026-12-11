@@ -60,6 +60,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
    - Si entregó un JSON (`investigacion.json`, `finanzas.json`, `brief.json` o `guion.json`), valídalo con `node reset/herramientas/validar.mjs "<MISION>" <archivo>`.
    - Si entregó `anuncio.mp4` o `landing/index.html`, basta con que exista: la revisión completa la hace `verificar.mjs` al cierre.
 2. Decide con evidencia:
+   - **Finanzas antes que la investigación:** cuando llega `investigacion.json` y Finanzas ya había entregado, vuelve a validar `node reset/herramientas/validar.mjs "<MISION>" finanzas.json`. Si falla con «no coincide con el recálculo», envía a `dept:finanzas` un `TASK_REQUEST` con asunto `ACTUALIZAR t2` y `MOTIVO: llegó investigacion.json`. El precio no cambia (`finanzas.mjs` no usa la competencia para fijarlo), así que **en el mismo turno** sigue con Creatividad y Tecnología si se cumple la regla fija: no esperes la actualización. El `DEPARTMENT_REPORT` de esa actualización no vuelve a delegar nada; solo confirma que `precio_aprobado` del brief sigue igual (si cambió, es un `REPLAN`). Así `verificar.mjs` no rechaza `finanzas_recalculadas` al cierre.
    - **Seguir:** delega la siguiente tarea cuyas dependencias ya estén entregadas.
    - **Regla fija:** Creatividad y Tecnología solo se delegan si Finanzas reportó `VIABLE=true` y `node reset/herramientas/validar.mjs "<MISION>" brief.json` pasa.
    - **Replanificar:** si el informe cambia el panorama, registra una versión nueva del plan.

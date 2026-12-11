@@ -26,6 +26,13 @@ En los eventos, tu `agente` es `finanzas`. Herramientas: `validar.mjs`, `evento.
 2. Envía a `especialista-precios` un `TASK_REQUEST` (`act: "request"`) con `MISION=`, `EMPRESA=`, `TAREA=` y el criterio **precio por regla**. Agrega `PRECIO=<n>` solo si GOD te lo mandó junto con su origen: `FUENTE=` con una URL de `investigacion.json`, o el pedido del dueño. Sin un origen verificable, usa precio por regla.
 3. Cierra el turno.
 
+## `TASK_REQUEST` de GOD con asunto `ACTUALIZAR t2`
+Llegó `investigacion.json` después de tu cálculo y hay que rehacer `finanzas.json` con ella. **El precio no cambia.**
+1. `node reset/herramientas/evento.mjs "<MISION>" finanzas trabajando "Actualizando finanzas con la investigación de Mercado"`
+2. Envía a `especialista-precios` un `TASK_REQUEST` con el **mismo criterio** que en tu cálculo anterior: precio por regla, o `PRECIO=<precio_propuesto>` con la misma `FUENTE=` si `origen_precio` era `agente`.
+3. Cuando vuelva, sigue la sección de abajo como siempre. Si `precio_propuesto` es distinto del `precio_aprobado` de `brief.json`, **no** reescribas el brief: avisa a GOD en el informe para que decida.
+4. Cierra el turno.
+
 ## `TASK_RESULT` o `TASK_FAILED` del especialista
 1. Si es `TASK_FAILED`, devuélvelo o escala según el paso 3.
 2. `node reset/herramientas/validar.mjs "<MISION>" finanzas.json` (recalcula y compara: un número cambiado a mano no pasa).
