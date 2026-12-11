@@ -245,6 +245,31 @@ test('si la llamada a la acción es solo el precio, no se dibuja', () => {
   assert.equal(textos['precio.txt'], 'Bs 149');
 });
 
+test('la llamada a la acción del cierre ocupa 2 líneas como máximo y termina arriba de la zona de subtítulos', () => {
+  const cierreCon = (cta) => {
+    const { textos, args } = argumentosFfmpeg({
+      escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+      cierre: { texto: 'Envíos a todo Bolivia', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta }, color: '#112233', secundario: '#445566'
+    }, cargarPlantilla(), 's.mp4');
+    const claves = Object.keys(textos).filter((k) => k.startsWith('cta-')).sort();
+    const f = filtroDe(args);
+    const y0 = Number(/textfile=cta-0\.txt:[^\]]*?:y='(\d+)\+/.exec(f)?.[1]);
+    const tam = Number(/textfile=cta-0\.txt[^,]*?:fontsize=(\d+)/.exec(f)?.[1]);
+    return { lineas: claves.length, y0, tam };
+  };
+  const p = cargarPlantilla();
+  const H = 1280;
+  const borde = 2 * p.margenes.caja_borde;
+  const corta = cierreCon('Pide por WhatsApp');
+  assert.equal(corta.lineas, 1);
+  assert.equal(corta.y0, Math.round(H * p.movimiento.cta_y), 'una línea queda donde estaba');
+  for (const cta of ['Escríbenos por WhatsApp para reservar el tuyo', 'Escríbenos hoy mismo por WhatsApp y reserva tu perfume favorito antes de que se agote el stock']) {
+    const larga = cierreCon(cta);
+    assert.ok(larga.lineas <= 2, `${cta}: ${larga.lineas} líneas`);
+    assert.ok(larga.y0 + larga.lineas * (larga.tam + borde) <= H * p.movimiento.cta_limite_y, `${cta}: termina en ${larga.y0 + larga.lineas * (larga.tam + borde)}`);
+  }
+});
+
 // ── AG-016: movimiento, capas y ritmo ──────────────────────────────────────────
 const planAg016 = (escenas, cierre = 3) => ({
   escenas,
