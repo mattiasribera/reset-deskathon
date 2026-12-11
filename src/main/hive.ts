@@ -211,6 +211,9 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(sab), 0, 0, ms);
 }
 
+/** A message id the server may keep: a plain file name, no path. */
+const SAFE_MESSAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
 /** Filesystem- and sort-safe timestamp, e.g. 2026-05-30T14-03-11-123Z. */
 function stamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-');
@@ -1537,11 +1540,17 @@ export class HiveManager {
 
   // — messaging —
 
-  /** Normalize a partial message into a full HiveMessage. */
-  private normalize(partial: Partial<HiveMessage>, from: string): HiveMessage {
+  /** Normalize a partial message into a full HiveMessage. An agent writes its
+   *  outbox by hand (`fromOutbox`), so the router owns that mail's id and time:
+   *  the id is the inbox file name, and the hive runs outside the agents'
+   *  sandbox, so a crafted id could write any .json the server can or replace
+   *  a mail already delivered. A server-side id is kept only when it is a plain
+   *  file name. Booleans must be real booleans ("False" is not true). */
+  private normalize(partial: Partial<HiveMessage>, from: string, fromOutbox = false): HiveMessage {
     const act = (partial.act ?? 'inform') as MessageAct;
+    const ownId = !fromOutbox && typeof partial.id === 'string' && SAFE_MESSAGE_ID.test(partial.id) ? partial.id : undefined;
     return {
-      id: partial.id ?? `${stamp()}-${shortRand()}`,
+      id: ownId ?? `${stamp()}-${shortRand()}`,
       conversation: partial.conversation ?? `conv-${shortRand()}`,
       in_reply_to: partial.in_reply_to ?? null,
       from: partial.from ?? from,
@@ -1549,10 +1558,10 @@ export class HiveManager {
       act,
       subject: partial.subject ?? '',
       body: partial.body ?? '',
-      hops: typeof partial.hops === 'number' ? partial.hops : 0,
-      requires_reply: partial.requires_reply ?? ['request', 'query', 'propose'].includes(act),
-      needs_human: partial.needs_human ?? false,
-      created_at: partial.created_at ?? new Date().toISOString()
+      hops: Number.isInteger(partial.hops) && (partial.hops as number) >= 0 ? (partial.hops as number) : 0,
+      requires_reply: typeof partial.requires_reply === 'boolean' ? partial.requires_reply : ['request', 'query', 'propose'].includes(act),
+      needs_human: partial.needs_human === true,
+      created_at: !fromOutbox && typeof partial.created_at === 'string' ? partial.created_at : new Date().toISOString()
     };
   }
 
@@ -1560,6 +1569,9 @@ export class HiveManager {
    *  Returns false when the recipient has no inbox, so the caller can bounce and
    *  log the drop rather than let the message vanish. */
   private deliver(msg: HiveMessage, toId: string): boolean {
+    // D29: `to` comes from the agent's own JSON. Only a plain id names an
+    // inbox; "../x" or "a/b" would deliver outside agents/<id>/inbox.
+    if (!SAFE_MESSAGE_ID.test(toId)) return false;
     const inbox = join(this.agentDir(toId), 'inbox');
     if (!existsSync(inbox)) return false; // unknown recipient — the caller reports it
     this.atomicWriteJson(join(inbox, `${msg.id}.json`), msg);
@@ -1768,7 +1780,7 @@ export class HiveManager {
               repair: 'literal-line-break'
             });
           }
-          const msg = this.normalize(partial, id);
+          const msg = this.normalize(partial, id, true);
           msg.from = id; // sender is authoritative — the owning directory
           this.routeMessage(msg);
           renameSync(full, join(outbox, '.sent', f)); // archive, don't reprocess
