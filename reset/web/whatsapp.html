@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Business - Reset Enterprise</title>
+  <link rel="stylesheet" href="estilos.css?v=15">
+  <link rel="stylesheet" href="efectos.css">
+</head>
+<body class="pagina-whatsapp" data-efecto="orb">
+  <aside class="panel-editorial" aria-label="WhatsApp Business">
+    <span class="marco-esquina esquina-superior-izquierda" aria-hidden="true"></span>
+    <span class="marco-esquina esquina-superior-derecha" aria-hidden="true"></span>
+    <span class="marco-esquina esquina-inferior-izquierda" aria-hidden="true"></span>
+    <span class="marco-esquina esquina-inferior-derecha" aria-hidden="true"></span>
+
+    <div class="marca-editorial">
+      <h1 data-efecto="blur-text">WhatsApp Business</h1>
+      <p class="subtitle">Conecta tu tienda y automatiza respuestas</p>
+    </div>
+
+    <nav class="pasos-editorial" aria-label="Estado de conexión">
+      <ol>
+        <li class="paso-indicador activo" data-paso="1" aria-current="step">
+          <span class="paso-numero">01</span>
+          <span class="paso-texto"><strong>Conectar</strong><small>Escanear QR</small></span>
+        </li>
+        <li class="paso-indicador" data-paso="2">
+          <span class="paso-numero">02</span>
+          <span class="paso-texto"><strong>Catálogo</strong><small>Productos y precios</small></span>
+        </li>
+        <li class="paso-indicador" data-paso="3">
+          <span class="paso-numero">03</span>
+          <span class="paso-texto"><strong>Probar</strong><small>Simular chat</small></span>
+        </li>
+      </ol>
+    </nav>
+
+    <p class="etiqueta-tecnica">RESET ENTERPRISE // WHATSAPP BUSINESS</p>
+  </aside>
+
+  <div class="panel-contenido">
+    <main class="contenido-whatsapp">
+      <div class="barra-ejemplo">
+        <div>
+          <strong>Estado del servidor:</strong>
+          <span id="estado-servidor" class="badge desconectado">Desconectado</span>
+        </div>
+      </div>
+
+      <!-- BLOQUE 1: Conexión rápida -->
+      <section class="bloque seccion-activa" id="bloque-conexion" aria-labelledby="titulo-conexion">
+        <header class="titulo-editorial">
+          <h2 id="titulo-conexion" data-efecto="blur-text">1. Conexión rápida</h2>
+          <p>Vincula tu WhatsApp escaneando el código QR desde tu celular.</p>
+        </header>
+
+        <form id="form-conexion" class="formulario-editorial">
+          <div class="campo campo-largo">
+            <label for="telefono-ref">Número de referencia del negocio <span class="requerido">*</span></label>
+            <input type="tel" id="telefono-ref" name="telefono_ref" placeholder="+591 70000000" pattern="^\+?[0-9\s]{8,20}$">
+            <span class="ayuda">Formato internacional. Ej: +591 70000000</span>
+            <span class="error" id="err-telefono-ref"></span>
+          </div>
+
+          <div class="acciones">
+            <button type="button" class="btn btn-primary" id="btn-generar-qr" data-efecto="spark">
+              <span id="texto-btn-qr">Generar código QR</span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-desconectar" style="display:none;" data-efecto="spark">Desconectar</button>
+          </div>
+
+          <div id="qr-contenedor" class="qr-contenedor" style="display:none;" aria-live="polite">
+            <h3>Escanea con WhatsApp</h3>
+            <p class="ayuda">WhatsApp → Dispositivos vinculados → Vincular dispositivo</p>
+            <div id="qr-imagen" class="qr-imagen"></div>
+            <p id="qr-estado" class="qr-estado esperando">Esperando escaneo...</p>
+          </div>
+
+          <div id="conectado-info" class="conectado-info" style="display:none;">
+            <div class="badge conectado">Conectado</div>
+            <p>Número: <strong id="numero-conectado"></strong></p>
+            <p class="ayuda">Tu WhatsApp Business está vinculado y listo.</p>
+          </div>
+
+          <div id="error-conexion" class="error-global" style="display:none;" role="alert"></div>
+        </form>
+      </section>
+
+      <!-- BLOQUE 2: Catálogo y reglas -->
+      <section class="bloque" id="bloque-catalogo" aria-labelledby="titulo-catalogo" style="display:none;">
+        <header class="titulo-editorial">
+          <h2 id="titulo-catalogo" data-efecto="blur-text">2. Catálogo y reglas de respuesta</h2>
+          <p>Configura tu tienda, mensaje de bienvenida y productos.</p>
+        </header>
+
+        <form id="form-catalogo" class="formulario-editorial">
+          <div class="campo campo-largo">
+            <label for="nombre-tienda">Nombre de la tienda <span class="requerido">*</span></label>
+            <input type="text" id="nombre-tienda" name="nombre_tienda" required maxlength="80" placeholder="Ej: Perfumes Aurora">
+            <span class="error" id="err-nombre-tienda"></span>
+          </div>
+
+          <div class="campo campo-largo">
+            <label for="mensaje-bienvenida">Mensaje de bienvenida</label>
+            <textarea id="mensaje-bienvenida" name="mensaje_bienvenida" maxlength="500" rows="4" placeholder="Mensaje que recibe el cliente al escribir por primera vez..."></textarea>
+            <span class="ayuda">Máx 500 caracteres. Usa *NEGRITA* y saltos de línea.</span>
+          </div>
+
+          <div class="campo campo-largo">
+            <label for="enlace-compra">Enlace de compra / WhatsApp directo</label>
+            <input type="url" id="enlace-compra" name="enlace_compra" placeholder="https://wa.me/59170000000">
+            <span class="ayuda">Enlace que se envía al cliente al hacer un pedido.</span>
+          </div>
+
+          <fieldset class="campo campo-largo">
+            <legend>Interruptor de respuestas automáticas</legend>
+            <label class="switch-contenedor">
+              <input type="checkbox" id="activo-switch" name="activo">
+              <span class="switch-slider"></span>
+              <span class="switch-texto"><strong>Activar respuestas automáticas</strong> — El bot responderá a los clientes usando el catálogo.</span>
+            </label>
+          </fieldset>
+
+          <div class="campo campo-largo">
+            <legend>Catálogo de productos</legend>
+            <div id="lista-productos" class="lista-productos"></div>
+            <button type="button" class="btn btn-secondary" id="btn-agregar-producto" data-efecto="spark">+ Agregar producto</button>
+          </fieldset>
+
+          <div class="acciones">
+            <button type="button" class="btn btn-secondary" id="btn-importar-mision" data-efecto="spark">Importar de mi última campaña Reset</button>
+            <button type="submit" class="btn btn-primary" data-efecto="spark">Guardar catálogo</button>
+          </div>
+
+          <div id="error-catalogo" class="error-global" style="display:none;" role="alert"></div>
+        </form>
+      </section>
+
+      <!-- BLOQUE 3: Vista previa de chat -->
+      <section class="bloque" id="bloque-prueba" aria-labelledby="titulo-prueba" style="display:none;">
+        <header class="titulo-editorial">
+          <h2 id="titulo-prueba" data-efecto="blur-text">3. Vista previa de chat</h2>
+          <p>Simula cómo responderá el asistente a tu cliente.</p>
+        </header>
+
+        <div class="simulador-chat">
+          <div class="chat-header">
+            <div class="chat-avatar">🤖</div>
+            <div class="chat-info">
+              <strong id="chat-nombre-tienda">Tu tienda</strong>
+              <span class="chat-estado" id="chat-estado">Desconectado</span>
+            </div>
+          </div>
+
+          <div id="chat-mensajes" class="chat-mensajes" aria-live="polite">
+            <div class="mensaje bot">
+              <div class="mensaje-avatar">🤖</div>
+              <div class="mensaje-burbuja">
+                <p id="mensaje-inicial">Configura tu catálogo y activa el bot para ver la simulación.</p>
+              </div>
+            </div>
+          </div>
+
+          <form id="form-simulador" class="chat-input">
+            <input type="text" id="input-simulador" placeholder="Escribe como un cliente... (ej: Hola, ¿qué precios tienen?)" autocomplete="off">
+            <button type="submit" class="btn btn-primary" data-efecto="spark">Enviar</button>
+          </form>
+        </div>
+
+        <div class="acciones" style="margin-top: 1.5rem;">
+          <button type="button" class="btn btn-secondary" id="btn-limpiar-chat" data-efecto="spark">Limpiar chat</button>
+        </div>
+      </section>
+
+      <nav class="navegacion-bloques" aria-label="Navegación entre bloques">
+        <button type="button" class="btn btn-secondary" id="nav-1" data-bloque="1" aria-current="true">1. Conexión</button>
+        <button type="button" class="btn btn-secondary" id="nav-2" data-bloque="2">2. Catálogo</button>
+        <button type="button" class="btn btn-primary" id="nav-3" data-bloque="3">3. Probar</button>
+      </nav>
+    </main>
+
+    <footer class="footer">
+      <p>Reset Enterprise — WhatsApp Business Module</p>
+    </footer>
+  </div>
+
+  <script src="app.js?v=15"></script>
+  <script src="whatsapp.js" defer></script>
+  <script src="efectos.js" defer></script>
+</body>
+</html>

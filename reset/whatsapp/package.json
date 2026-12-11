@@ -1,0 +1,18 @@
+{
+  "name": "reset-whatsapp",
+  "version": "1.0.0",
+  "description": "Módulo ligero de WhatsApp Business para Reset Enterprise",
+  "type": "module",
+  "main": "servidor-wa.mjs",
+  "scripts": {
+    "start": "node servidor-wa.mjs",
+    "dev": "node --watch servidor-wa.mjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.5",
+    "qrcode": "^1.5.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
