@@ -2,31 +2,36 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{negocio}} - {{producto}}</title>
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="hero-content">
-      <h1>{{negocio}}</h1>
-      <p class="tagline">{{mensaje_principal}}</p>
-      <div class="price">{{precio}}</div>
-      {{#if cta_url}}
-      <a href="{{cta_url}}" class="cta" target="_blank" rel="noopener">{{cta_texto}}</a>
-      {{else}}
-      <button class="cta" disabled>{{cta_texto}}</button>
-      {{/if}}
-    </div>
-      {{#if imagen_principal}}
-    <div class="hero-image">
+  <header class="hero" id="inicio">
+    {{#if imagen_principal}}
+    <div class="hero-media">
       <img src="{{imagen_principal}}" alt="{{producto}}">
     </div>
     {{/if}}
+    <div class="hero-overlay">
+      <div class="hero-content">
+        <p class="hero-product">{{producto}}</p>
+        <h1>{{negocio}}</h1>
+        <p class="hero-tagline">{{mensaje_principal}}</p>
+        <div class="hero-price">{{precio}}</div>
+        <p class="hero-oferta">{{oferta}}</p>
+      </div>
+    </div>
   </header>
 
+  {{#if cta_url}}
+  <a href="{{cta_url}}" class="cta-sticky" target="_blank" rel="noopener">{{cta_texto}}</a>
+  {{else}}
+  <button class="cta-sticky" disabled>{{cta_texto}}</button>
+  {{/if}}
+
   <main>
-    <section class="beneficios">
+    <section class="beneficios" id="beneficios">
       <h2>Beneficios</h2>
       <ul>
         {{#each beneficios}}
@@ -35,12 +40,12 @@
       </ul>
     </section>
 
-    <section class="oferta">
+    <section class="oferta" id="oferta">
       <h2>Nuestra oferta</h2>
       <p>{{oferta}}</p>
     </section>
 
-    <section class="publico">
+    <section class="publico" id="publico">
       <h2>¿Para quién es?</h2>
       <p>{{publico}}</p>
     </section>

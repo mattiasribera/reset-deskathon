@@ -20,8 +20,8 @@ function entorno() {
   fs.mkdirSync(mision);
   fs.mkdirSync(path.join(mision, 'recursos'));
   fs.copyFileSync(
-    path.join(RECURSOS_DEMO, 'demo-perfume-1.svg'),
-    path.join(mision, 'recursos', 'demo-perfume-1.svg')
+    path.join(RECURSOS_DEMO, 'demo-perfume-1.jpg'),
+    path.join(mision, 'recursos', 'demo-perfume-1.jpg')
   );
   const brief = {
     pedido: 'Prepara una campaña comercial',
@@ -41,7 +41,7 @@ function entorno() {
     mensaje_principal: 'El perfume que te define',
     publico: 'Mujeres 25-45 años',
     identidad_visual: { color_principal: '#1f2937', color_secundario: '#f59e0b', tono: 'elegante' },
-    recursos: ['recursos/demo-perfume-1.svg'],
+    recursos: ['recursos/demo-perfume-1.jpg'],
     llamada_accion: { texto: 'Pídelo por WhatsApp', url: 'https://wa.me/59170000000' },
     restricciones: ['No prometer resultados']
   };
@@ -67,7 +67,7 @@ test('landing: genera index.html, estilos.css e img/', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.ok(fs.existsSync(path.join(mision, 'landing', 'index.html')));
   assert.ok(fs.existsSync(path.join(mision, 'landing', 'estilos.css')));
-  assert.ok(fs.existsSync(path.join(mision, 'landing', 'img', 'demo-perfume-1.svg')));
+  assert.ok(fs.existsSync(path.join(mision, 'landing', 'img', 'demo-perfume-1.jpg')));
 });
 
 test('landing: no contiene <script> en el HTML generado', () => {
