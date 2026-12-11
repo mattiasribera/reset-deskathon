@@ -4,10 +4,21 @@
 
 const API_BASE = window.RESET_API_BASE || '';
 const RECURSOS_DEMO = [
-  { id: 'demo-perfume-1', nombre: 'Perfume 1', url: 'recursos/demo-perfume-1.svg' },
-  { id: 'demo-perfume-2', nombre: 'Perfume 2', url: 'recursos/demo-perfume-2.svg' },
-  { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.svg' }
+  { id: 'demo-perfume-1', nombre: 'Perfume 1', url: 'recursos/demo-perfume-1.svg', tipo: 'imagen' },
+  { id: 'demo-perfume-2', nombre: 'Perfume 2', url: 'recursos/demo-perfume-2.svg', tipo: 'imagen' },
+  { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.svg', tipo: 'imagen' }
 ];
+
+// Tipos de archivo permitidos para upload
+const TIPOS_PERMITIDOS = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/svg+xml': '.svg',
+  'application/pdf': '.pdf',
+  'text/markdown': '.md'
+};
+const MAX_TAMANO_ARCHIVO = 10 * 1024 * 1024; // 10 MB
 
 // 9 identidades v2 (arquitectura §9)
 const IDENTIDADES = [
@@ -199,6 +210,219 @@ function toggleRecurso(id, el) {
   el.classList.toggle('seleccionado', seleccionado);
   el.setAttribute('aria-pressed', String(seleccionado));
   $('recursos-seleccionados').value = JSON.stringify(actuales);
+}
+
+// ===== NUEVAS FUNCIONES PARA PASO 3: RECURSOS =====
+
+// Estado de recursos subidos/agregados
+const recursosSubidos = new Map(); // id -> { id, nombre, tipo, url, descripcion, origen }
+const TIPOS_MIME = {
+  'image/jpeg': 'imagen',
+  'image/png': 'imagen',
+  'image/webp': 'imagen',
+  'image/svg+xml': 'imagen',
+  'application/pdf': 'pdf',
+  'text/markdown': 'md'
+};
+
+function inicializarPaso3() {
+  // Zona de drop
+  const zona = $('zona-drop');
+  const input = $('input-archivos');
+  const listaArchivos = $('lista-archivos');
+  const btnDescripcion = $('btn-agregar-descripcion');
+  const inputDescripcion = $('input-descripcion');
+  const listaDescripciones = $('lista-descripciones');
+
+  // Drag & drop
+  ['dragenter', 'dragover'].forEach(evento => {
+    zona.addEventListener(evento, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      zona.classList.add('drag-over');
+    });
+  });
+
+  ['dragleave', 'drop'].forEach(evento => {
+    zona.addEventListener(evento, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      zona.classList.remove('drag-over');
+    });
+  });
+
+  zona.addEventListener('drop', e => {
+    const archivos = Array.from(e.dataTransfer.files);
+    procesarArchivos(archivos);
+  });
+
+  // Click en zona abre selector
+  zona.addEventListener('click', () => input.click());
+  zona.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      input.click();
+    }
+  });
+
+  input.addEventListener('change', e => {
+    const archivos = Array.from(e.target.files);
+    if (archivos.length) procesarArchivos(archivos);
+    e.target.value = ''; // Permite seleccionar el mismo archivo de nuevo
+  });
+
+  // Agregar descripción
+  btnDescripcion.addEventListener('click', () => {
+    const texto = inputDescripcion.value.trim();
+    if (!texto) return;
+    agregarDescripcion(texto);
+    inputDescripcion.value = '';
+  });
+
+  inputDescripcion.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const texto = inputDescripcion.value.trim();
+      if (texto) {
+        agregarDescripcion(texto);
+        inputDescripcion.value = '';
+      }
+    }
+  });
+
+  // Renderizar galería demo
+  renderGaleria();
+}
+
+async function procesarArchivos(archivos) {
+  const listaArchivos = $('lista-archivos');
+  const invalidos = [];
+
+  for (const archivo of archivos) {
+    // Validar tipo
+    if (!TIPOS_MIME[archivo.type]) {
+      invalidos.push(`${archivo.name}: tipo no permitido (${archivo.type})`);
+      continue;
+    }
+    // Validar tamaño
+    if (archivo.size > MAX_TAMANO_ARCHIVO) {
+      invalidos.push(`${archivo.name}: excede 10 MB`);
+      continue;
+    }
+
+    // Subir archivo
+    try {
+      const id = await subirArchivo(archivo);
+      const item = document.createElement('div');
+      item.className = 'archivo-item';
+      item.dataset.id = id;
+      item.innerHTML = `
+        <span class="archivo-icono">${iconoTipo(TIPOS_MIME[archivo.type])}</span>
+        <span class="archivo-nombre">${escapeHtml(archivo.name)}</span>
+        <span class="archivo-tamano">${formatearTamano(archivo.size)}</span>
+        <button type="button" class="btn-eliminar" aria-label="Eliminar" data-id="${id}">×</button>
+      `;
+      listaArchivos.appendChild(item);
+    } catch (error) {
+      invalidos.push(`${archivo.name}: ${error.message}`);
+    }
+  }
+
+  if (invalidos.length) {
+    mostrarErrorPaso3(invalidos.join('\n'));
+  }
+
+  // Delegación para botones eliminar
+  listaArchivos.addEventListener('click', e => {
+    if (e.target.matches('.btn-eliminar')) {
+      const id = e.target.dataset.id;
+      eliminarRecurso(id);
+    }
+  });
+}
+
+async function subirArchivo(archivo) {
+  const formData = new FormData();
+  formData.append('archivo', archivo);
+
+  const respuesta = await fetch(`${API_BASE}/api/recursos`, {
+    method: 'POST',
+    body: formData
+  });
+
+  if (!respuesta.ok) {
+    const error = await respuesta.json().catch(() => ({ mensaje: 'Error al subir' }));
+    throw new Error(error.mensaje || `Error ${respuesta.status}`);
+  }
+
+  const resultado = await respuesta.json();
+  // Esperamos: { id: 'rec_abc123', url: '/recursos/rec_abc123.pdf', nombre: 'archivo.pdf' }
+  return resultado.id;
+}
+
+function iconoTipo(tipo) {
+  const iconos = {
+    imagen: '🖼️',
+    pdf: '📄',
+    md: '📝'
+  };
+  return iconos[tipo] || '📎';
+}
+
+function formatearTamano(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function agregarDescripcion(texto) {
+  const id = 'desc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const recurso = {
+    id,
+    nombre: `Descripción: ${texto.slice(0, 50)}${texto.length > 50 ? '…' : ''}`,
+    tipo: 'descripcion',
+    contenido: texto,
+    origen: 'usuario'
+  };
+  recursosSubidos.set(id, recurso);
+  actualizarInputRecursos();
+
+  const lista = $('lista-descripciones');
+  const item = document.createElement('div');
+  item.className = 'descripcion-item';
+  item.dataset.id = id;
+  item.innerHTML = `
+    <span class="descripcion-texto">${escapeHtml(texto)}</span>
+    <button type="button" class="btn-eliminar" aria-label="Eliminar" data-id="${id}">×</button>
+  `;
+  lista.appendChild(item);
+}
+
+function eliminarRecurso(id) {
+  recursosSubidos.delete(id);
+  actualizarInputRecursos();
+  const el = document.querySelector(`[data-id="${id}"]`);
+  if (el) el.remove();
+}
+
+function actualizarInputRecursos() {
+  const recursos = Array.from(recursosSubidos.values());
+  // Agregar también los seleccionados de la galería demo
+  const demoSeleccionados = JSON.parse($('recursos-seleccionados').value || '[]');
+  demoSeleccionados.forEach(id => {
+    const demo = RECURSOS_DEMO.find(r => r.id === id);
+    if (demo && !recursosSubidos.has(demo.id)) {
+      recursos.push({ ...demo, origen: 'demo' });
+    }
+  });
+  $('recursos-seleccionados').value = JSON.stringify(recursos);
+}
+
+function mostrarErrorPaso3(mensaje) {
+  const el = $('error-paso3');
+  el.textContent = mensaje;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
 }
 
 function actualizarUrlEmpresa(id) {
@@ -685,6 +909,7 @@ function inicializarEmpresa() {
 document.addEventListener('DOMContentLoaded', () => {
   inicializarEmpresa();
   renderGaleria();
+  inicializarPaso3();
   actualizarIndicadorPasos(1);
   document.querySelectorAll('.paso:not(.activo)').forEach(paso => paso.setAttribute('aria-hidden', 'true'));
 
@@ -700,6 +925,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('form-paso-3').addEventListener('submit', evento => {
     evento.preventDefault();
+    // Validar que haya al menos un recurso
+    const recursos = JSON.parse($('recursos-seleccionados').value || '[]');
+    if (recursos.length === 0) {
+      mostrarErrorPaso3('Agrega al menos un recurso (archivo, descripción o demo).');
+      return;
+    }
     enviarFormulario();
   });
 

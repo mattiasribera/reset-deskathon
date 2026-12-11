@@ -173,16 +173,50 @@
 
       <section id="paso-3" class="paso" aria-labelledby="titulo-paso-3" data-efecto="spotlight">
         <header class="titulo-editorial">
-          <h2 id="titulo-paso-3" data-efecto="blur-text">Paso 3: Fotos para tu campaña</h2>
-          <p>Elige las imágenes que quieres usar. Se mostrarán en tu landing y anuncio.</p>
+          <h2 id="titulo-paso-3" data-efecto="blur-text">Paso 3: Recursos para tu campaña</h2>
+          <p>Agrega imágenes, PDFs, notas o usa los recursos de prueba. Puedes combinar varios.</p>
         </header>
         <form id="form-paso-3">
-          <div id="galeria-recursos" class="galeria"></div>
+          
+          <!-- Subida de archivos -->
+          <section class="recursos-upload" aria-labelledby="titulo-upload">
+            <h3 id="titulo-upload">Subir archivos</h3>
+            <p class="ayuda">Arrastra o haz clic para seleccionar. Múltiples archivos permitidos.</p>
+            <div class="zona-drop" id="zona-drop" role="button" tabindex="0" aria-label="Zona para arrastrar archivos">
+              <svg class="icono-drop" viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path fill="currentColor" d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+              <p class="texto-drop">Arrastra archivos aquí o <span class="enlace-drop">haz clic para seleccionar</span></p>
+              <p class="formatos-permitidos">Formatos: JPG, PNG, WebP, SVG, PDF, MD · Múltiples permitidos</p>
+            </div>
+            <input type="file" id="input-archivos" multiple accept="image/*,application/pdf,text/markdown" hidden>
+            <div id="lista-archivos" class="lista-archivos" aria-live="polite"></div>
+          </section>
+
+          <!-- Descripciones de texto libre -->
+          <section class="recursos-texto" aria-labelledby="titulo-texto">
+            <h3 id="titulo-texto">Describir recurso</h3>
+            <p class="ayuda">Agrega una descripción textual (ej: \"catálogo 2024 página 5\" o \"foto del local\").</p>
+            <div class="entrada-texto" id="entrada-texto">
+              <textarea id="input-descripcion" placeholder="Escribe una descripción del recurso..."></textarea>
+              <button type="button" class="btn btn-secondary" id="btn-agregar-descripcion" data-efecto="spark">Agregar descripción</button>
+            </div>
+            <div id="lista-descripciones" class="lista-descripciones" aria-live="polite"></div>
+          </section>
+
+          <!-- Recursos demo (opcional) -->
+          <section class="recursos-demo" aria-labelledby="titulo-demo">
+            <h3 id="titulo-demo">Recursos de prueba</h3>
+            <p class="ayuda">O usa estas imágenes de demostración para ver cómo funciona.</p>
+            <div id="galeria-recursos" class="galeria" role="list"></div>
+          </section>
+
           <input type="hidden" id="recursos-seleccionados" name="recursos" value="[]">
+          <div id="error-paso3" class="error-global" style="display:none;" role="alert"></div>
+
           <div class="acciones">
             <button type="button" class="btn btn-secondary" id="volver-2" data-efecto="spark">Volver</button>
             <button type="submit" id="btn-enviar" class="btn btn-primary" data-efecto="spark">Preparar mi campaña</button>
           </div>
+
           <div id="error-enviar" class="error-global" style="display:none;" role="alert">
             <p id="error-enviar-mensaje"></p>
             <button type="button" class="btn btn-secondary" id="btn-ejemplo-error" style="display:none;" data-efecto="spark">Ver una campaña terminada</button>
