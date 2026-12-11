@@ -89,3 +89,17 @@ test('installPiHooks copies models.json but skips missing models-store.json', as
   assert.ok(piAgentDir, 'PI_CODING_AGENT_DIR should be set');
   assertFiles(piAgentDir, want);
 });
+
+// Clean Pi agents: the pi preset said "positional, like
+// codex" but never set positionalInitialPrompt, so a hive agent on pi started
+// with no identity and no mailbox protocol at all.
+test('a pi hive agent starts with its hive prompt as the positional first message', async (t) => {
+  const hiveHome = tmpHome();
+  t.after(() => fs.rmSync(hiveHome, { recursive: true, force: true }));
+  const hive = new HiveManager(() => hiveHome);
+  const inj = await hive.ensureAgent({ id: 'pi-1', name: 'Pi Agent', provider: 'pi', cwd: hiveHome });
+  assert.ok(inj.args.length >= 1, 'pi gets a prompt');
+  const prompt = inj.args[inj.args.length - 1];
+  assert.match(prompt, /outbox/, 'the prompt carries the mailbox protocol');
+  assert.equal(inj.args.filter((a) => a === prompt).length, 1);
+});

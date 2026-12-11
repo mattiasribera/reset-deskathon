@@ -490,6 +490,7 @@ export const AGENT_PROVIDER_PRESETS: AgentProviderPreset[] = [
     // is the guaranteed drain fallback either way.
     canReceiveInbox: true,
     initialPromptFlag: undefined, // positional, like codex: pi "<prompt>"
+    positionalInitialPrompt: true,
     resumeFlag: '--session',
     // --ignore-scripts: don't run the package's postinstall on the user's machine.
     installCommand: 'npm install -g --ignore-scripts @earendil-works/pi-coding-agent',
