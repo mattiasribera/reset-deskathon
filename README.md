@@ -80,6 +80,7 @@ Everything else (`/`, `/cth/v1`, `pty.*`) still needs the token.
 | Variable | Default | Meaning |
 |---|---|---|
 | `RESET_MISIONES` | `$HARNESS_HOME/misiones` | Where missions are created. |
+| `RESET_TIEMPO_MAX_MIN` | `30` | Minutes a mission may run before the gate closes it with `TIEMPO_AGOTADO`. A whole number from 5 to 180; anything else stops the server at start. |
 | `RESET_HOST_PUBLICO` | unset | Public hostname, e.g. `reset.stupdsscz.com`. Requests for it get only the routes above: `/` redirects to `/app/` and anything else is 404, so the admin console never answers there. |
 
 ### Load the organization into the hive

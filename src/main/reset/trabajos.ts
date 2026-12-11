@@ -244,6 +244,20 @@ export function pideHostPublico(req: IncomingMessage, hostPublico: string | unde
   return publico !== '' && String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '') === publico;
 }
 
+/** Mission time limit from RESET_TIEMPO_MAX_MIN (whole minutes, 5 to 180).
+ *  Unset means the contract's 30 minutes; any other value stops the server
+ *  instead of silently running with a limit nobody chose. */
+export function leerTiempoMaxMs(env: NodeJS.ProcessEnv = process.env): number {
+  const crudo = env.RESET_TIEMPO_MAX_MIN;
+  if (crudo === undefined) return 30 * 60 * 1000;
+  const texto = crudo.trim();
+  const min = /^\d+$/.test(texto) ? Number(texto) : NaN;
+  if (!Number.isInteger(min) || min < 5 || min > 180) {
+    throw new Error(`RESET_TIEMPO_MAX_MIN must be a whole number of minutes from 5 to 180 (got ${JSON.stringify(crudo)})`);
+  }
+  return min * 60 * 1000;
+}
+
 export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessage, res: ServerResponse) => boolean {
   const ahora = o.ahora ?? (() => Date.now());
   const maxActivos = o.maxActivos ?? 2;
