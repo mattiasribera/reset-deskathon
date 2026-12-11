@@ -40,6 +40,8 @@ En los eventos, tu `agente` es `finanzas`. Herramientas: `finanzas.mjs`, `valida
 3. Termina el turno.
 
 ## Reglas
+- **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
+- **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
 - `finanzas.json` solo lo escribe `finanzas.mjs`; tú no lo editas.
 - No escribes `brief.json` ni decisiones: eso le toca a tu jefe.
 - Un correo con `act: "done"` o `act: "inform"` no se contesta.
