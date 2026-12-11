@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentCard } from './AgentCard';
 import { PixelButton } from './PixelButton';
@@ -7,6 +7,10 @@ import { useStore, type Agent } from '@/store/store';
 import { type HarnessConfig } from '@/store/config';
 import { useRestoreTeam } from '@/hooks/useRestoreTeam';
 import { useRtl } from '@/i18n/useDirection';
+import { cth as bus } from '@/api/cthClient';
+import { groupAgents, type SlotOccupantLike } from './agentStripOrder';
+
+const SLEEPING_KEY = 'rd.stripSleeping';
 
 export interface AgentStripProps {
   /** Needed to rebuild a spawn command when a restorable agent predates the
@@ -81,6 +85,46 @@ export function AgentStrip({ config }: AgentStripProps) {
     return () => { cancelled = true; clearInterval(iv); };
   }, []);
 
+  // Who is working: slot holders from the web console's ProcessManager. The
+  // slot push also stamps each agent's last activity, so who just finished
+  // stays next to the workers for a few minutes.
+  const [occupants, setOccupants] = useState<SlotOccupantLike[]>([]);
+  const [hasSlots, setHasSlots] = useState(false);
+  const [lastActive, setLastActive] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(() => Date.now());
+  const [showSleeping, setShowSleeping] = useState(() => {
+    try { return localStorage.getItem(SLEEPING_KEY) === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    let cancelled = false;
+    bus.request<{ occupants?: SlotOccupantLike[] } | null>('reset.slots').then((st) => {
+      if (cancelled || !st) return;
+      setHasSlots(true);
+      setOccupants(st.occupants ?? []);
+    }, () => undefined);
+    const off = bus.on('reset:slots', (p) => {
+      const st = p as { occupants?: SlotOccupantLike[]; change?: { identity?: string } };
+      setHasSlots(true);
+      setOccupants(st.occupants ?? []);
+      const id = st.change?.identity;
+      if (id) setLastActive((prev) => ({ ...prev, [id]: Date.now() }));
+      setNow(Date.now());
+    });
+    const iv = setInterval(() => setNow(Date.now()), 30_000);
+    return () => { cancelled = true; off(); clearInterval(iv); };
+  }, []);
+  const groups = useMemo(
+    () => groupAgents(agents, occupants, lastActive, now, hasSlots),
+    [agents, occupants, lastActive, now, hasSlots]
+  );
+  const visible = [...groups.god, ...groups.working, ...groups.recent, ...(showSleeping ? groups.sleeping : [])];
+  const toggleSleeping = () => {
+    setShowSleeping((v) => {
+      try { localStorage.setItem(SLEEPING_KEY, v ? '0' : '1'); } catch { /* private mode */ }
+      return !v;
+    });
+  };
+
   return (
     <div style={{
       display: 'flex',
@@ -96,7 +140,7 @@ export function AgentStrip({ config }: AgentStripProps) {
       minHeight: 112,
       alignItems: 'center'
     }}>
-      {agents.map(a => (
+      {visible.map(a => (
         // Draggable wrapper: reorder the roster by dragging one card onto another.
         // Native HTML5 DnD (no dep). A plain click still selects — a drag only
         // starts on movement — so AgentCard's onClick is unaffected.
@@ -136,10 +180,10 @@ export function AgentStrip({ config }: AgentStripProps) {
             name={a.name}
             character={a.character}
             accent={a.accent}
-            status={a.status}
+            status={hasSlots && !a.isGod && !groups.working.includes(a) ? 'idle' : a.status}
             ptyId={a.ptyId}
             project={a.project}
-            action={a.action}
+            action={hasSlots && !a.isGod && !groups.working.includes(a) ? '' : a.action}
             progress={a.progress}
             contextTokens={a.contextTokens}
             contextLimit={a.contextLimit}
@@ -231,6 +275,24 @@ export function AgentStrip({ config }: AgentStripProps) {
           })()}
         </div>
       ))}
+      {groups.sleeping.length > 0 && (
+        <button
+          type="button"
+          onClick={toggleSleeping}
+          aria-expanded={showSleeping}
+          title={t('agentStrip.sleepingTitle')}
+          style={{
+            alignSelf: 'center', flexShrink: 0, height: 40, padding: '0 12px',
+            display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
+            fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-700)',
+            background: 'var(--cth-paper-100)', border: 'none', borderRadius: 2, cursor: 'pointer',
+            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)'
+          }}
+        >
+          <span aria-hidden="true" style={{ width: 8, height: 8, background: 'var(--cth-status-idle)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-700)' }} />
+          {showSleeping ? t('agentStrip.hideSleeping') : t('agentStrip.sleeping', { n: groups.sleeping.length })}
+        </button>
+      )}
       <PixelButton
         variant="secondary"
         size="lg"

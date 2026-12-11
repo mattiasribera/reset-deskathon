@@ -123,7 +123,10 @@
     "restorable": "{{name}} — restaurable desde la última sesión",
     "dismiss": "Descartar {{name}} — quitar permanentemente de la lista de restauración",
     "dismissAria": "Descartar {{name}}",
-    "restoreAll": "restaurar todo ({{count}})"
+    "restoreAll": "restaurar todo ({{count}})",
+    "sleeping": "{{n}} durmiendo",
+    "hideSleeping": "Ocultar los que duermen",
+    "sleepingTitle": "Agentes que no trabajan ahora ni trabajaron en los últimos 10 minutos"
   },
   "sidebar": {
     "terminal": "terminal",

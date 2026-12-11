@@ -123,7 +123,10 @@
     "restorable": "{{name}}——可从上次会话恢复",
     "dismiss": "忽略 {{name}}——从恢复列表中永久移除",
     "dismissAria": "忽略 {{name}}",
-    "restoreAll": "全部恢复（{{count}}）"
+    "restoreAll": "全部恢复（{{count}}）",
+    "sleeping": "{{n}} 个在休眠",
+    "hideSleeping": "隐藏休眠的代理",
+    "sleepingTitle": "现在没有工作、最近 10 分钟也没有工作的代理"
   },
   "sidebar": {
     "terminal": "终端",
