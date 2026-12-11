@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, identityEngine
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, identityEngine
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -518,4 +518,22 @@ test('D26 sandboxSpawn: no hive given, or sandbox off, keeps the previous behavi
   const off = sandboxSpawn('jefe-mercado', 'pi', [], '/x', {}, () => true, { root: '/h/hive', isGod: false });
   assert.deepEqual(off, { command: 'pi', args: [] });
   assert.throws(() => sandboxSpawn('jefe-mercado', 'pi', [], '/x', env, () => true, { root: 'relativo', isGod: false }), /hive/);
+});
+
+// D09 (wiki/mejoras): GOD's MISSION_COMPLETED (act "inform") woke three
+// sleeping jefes after the mission had closed, only to archive it. A mail that
+// asks for nothing must not take a slot; GOD still wakes for system notices.
+test('D09 mailWakes: an inform that needs no reply does not wake a sleeping identity', () => {
+  assert.equal(mailWakes({ act: 'inform', subject: 'MISSION_COMPLETED' }, false), false);
+  assert.equal(mailWakes({ act: 'inform', requires_reply: false }, false), false);
+});
+
+test('D09 mailWakes: requests, results, refusals and replies still wake it', () => {
+  for (const act of ['request', 'done', 'refuse', 'propose', undefined]) assert.equal(mailWakes({ act }, false), true, String(act));
+  assert.equal(mailWakes({ act: 'inform', requires_reply: true }, false), true);
+  assert.equal(mailWakes(null, false), true, 'unreadable mail still wakes, as before');
+});
+
+test('D09 mailWakes: GOD wakes for every mail, informs included', () => {
+  assert.equal(mailWakes({ act: 'inform', subject: '[agente detenido: tiempo] x' }, true), true);
 });

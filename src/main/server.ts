@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, identityCwd, identityEngine, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, identityCwd, identityEngine, mailWakes, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -170,15 +170,23 @@ function ptyOfAgent(core: CoreServices, id: string): string | undefined {
 }
 
 /** When the newest unread message in the identity's inbox/ arrived. */
+/** The mail as JSON, or null when it cannot be read (it then still counts). */
+function readMail(file: string): { act?: unknown; requires_reply?: unknown } | null {
+  try { const m = JSON.parse(readFileSync(file, 'utf8')); return m && typeof m === 'object' ? m : null; } catch { return null; }
+}
+
 function newestInboxMail(core: CoreServices, id: string): number | undefined {
   const dir = agentDirOf(core, id);
   if (!dir) return undefined;
+  const isGod = core.hive.registry().agents[id]?.isGod === true;
   let newest: number | undefined;
   try {
     for (const f of readdirSync(join(dir, 'inbox'))) {
       if (!f.endsWith('.json')) continue;
       try {
-        const t = statSync(join(dir, 'inbox', f)).mtimeMs;
+        const file = join(dir, 'inbox', f);
+        if (!mailWakes(readMail(file), isGod)) continue; // D09: an inform waits for real work
+        const t = statSync(file).mtimeMs;
         if (newest === undefined || t > newest) newest = t;
       } catch { /* moved while reading */ }
     }
