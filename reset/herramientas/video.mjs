@@ -12,7 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { validarBrief, validarGuion, validarEvento } from '../contratos/esquemas.mjs';
-import { resolverMision, rutaEnMision, leerJson, agregarEvento, fallar } from './mision.mjs';
+import { resolverMision, rutaEnMision, leerJson, agregarEvento, fallar, esImagenDeRelleno } from './mision.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PLANTILLA = path.join(AQUI, '..', 'plantillas', 'video', 'predeterminada.json');
@@ -42,7 +42,10 @@ export function hayBinario(bin) {
 
 export function cargarPlantilla(ruta = PLANTILLA) {
   try {
-    return JSON.parse(fs.readFileSync(ruta, 'utf8'));
+    const p = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+    // una fuente relativa se busca junto a la plantilla (la que viaja en el repo)
+    if (typeof p.fuente === 'string' && !path.isAbsolute(p.fuente)) p.fuente = path.join(path.dirname(ruta), p.fuente);
+    return p;
   } catch (e) {
     throw new Error(`no se pudo leer la plantilla de video (${ruta}): ${e.message}`);
   }
@@ -94,7 +97,8 @@ export function prepararEscenas(dir, brief, guion) {
       if (!RE_IMAGEN.test(e.recurso)) throw new Error(`escenas[${i}].recurso debe ser una imagen .jpg, .png o .webp: ${e.recurso}`);
       if (!fs.existsSync(imagen) || !fs.statSync(imagen).isFile()) throw new Error(`escenas[${i}].recurso no existe en la misión: ${e.recurso}`);
     }
-    return { texto: e.texto, segundos: e.segundos, imagen };
+    // un relleno de demo no se muestra: la escena usa el degradado de la marca
+    return { texto: e.texto, segundos: e.segundos, imagen: imagen && esImagenDeRelleno(imagen) ? null : imagen };
   });
   return {
     escenas,
@@ -180,18 +184,23 @@ export function argumentosFfmpeg(plan, p, salida) {
   const args = ['-nostdin', '-y', '-hide_banner', '-loglevel', 'error'];
   const filtros = [];
   const textos = {};
-  const caja = `box=1:boxcolor=${p.colores.caja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
+  // Recuadro del texto: el color de la marca ("principal") o uno fijo; la tinta, la que se lea encima.
+  const colorCaja = p.colores.caja === 'principal' ? plan.color : p.colores.caja;
+  const tintaCaja = p.colores.texto === 'auto' ? colorSobre(colorCaja.startsWith('#') ? colorCaja : '#000000') : p.colores.texto;
+  const caja = `box=1:boxcolor=${colorCaja.startsWith('#') ? colorFfmpeg(colorCaja) : colorCaja}@${p.colores.caja_opacidad}:boxborderw=${p.margenes.caja_borde}`;
+  // La fuente no trae emojis: saldrían como cuadraditos (▯).
+  const limpiar = (t) => String(t ?? '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/\s+/g, ' ').trim();
   // El texto entra con fundido y un deslizamiento corto hacia arriba; `t` cuenta desde el
   // inicio de cada parte (setpts=PTS-STARTPTS). Las expresiones van entre comillas simples
   // porque llevan comas.
   const entrada = (demora) => `min(1,max(0,(t-${fmt(demora)})/${fmt(mov.entrada_segundos ?? 0.35)}))`;
   // expansion=none: un texto con %{...} se dibuja tal cual, sin evaluarse
-  const dt = (archivo, tam, y, demora = 0) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${p.colores.texto}`
+  const dt = (archivo, tam, y, demora = 0) => `drawtext=fontfile=fuente.ttf:textfile=${archivo}:expansion=none:fontsize=${tam}:fontcolor=${tintaCaja}`
     + `:${caja}:alpha='${entrada(demora)}':x=(w-text_w)/2:y='${y}+${mov.deslizamiento ?? 24}*(1-${entrada(demora)})'`;
   // Un drawtext por línea, sin saltos en el archivo: FFmpeg 8 dibuja el \n de un
   // textfile como un glifo (▯). Las cajas de líneas seguidas se tocan sin encimarse.
   const lineas = (nombre, texto, max, tam, y, demora = 0) => (Array.isArray(texto) ? texto : envolver(texto, max).split('\n')).map((l, j) => {
-    textos[`${nombre}-${j}.txt`] = l;
+    textos[`${nombre}-${j}.txt`] = limpiar(l);
     return dt(`${nombre}-${j}.txt`, tam, j ? `${y}+${j * (tam + 2 * p.margenes.caja_borde)}` : y, demora + j * 0.08);
   }).join(',');
   const degradado = (c0, c1, dur) => `gradients=s=${W}x${H}:c0=${colorFfmpeg(c0)}:c1=${colorFfmpeg(c1)}:x0=0:y0=0:x1=${W}:y1=${H}:nb_colors=2:speed=${mov.velocidad_degradado ?? 0.01}:r=${fps}:d=${fmt(dur + 1)}`;
@@ -201,11 +210,12 @@ export function argumentosFfmpeg(plan, p, salida) {
   const barra = mov.barra_alto ?? 96;
   // la interfaz de TikTok y Reels tapa el 14 % superior: la barra empieza debajo
   const barraY = Math.round(H * (mov.barra_y ?? 0.14));
+  plan = { ...plan, cierre: { ...plan.cierre, negocio: limpiar(plan.cierre.negocio), precio_texto: limpiar(plan.cierre.precio_texto) } };
   textos['marca.txt'] = plan.cierre.negocio.length > 34 ? `${plan.cierre.negocio.slice(0, 33).trimEnd()}…` : plan.cierre.negocio;
   // 0,7 × tamaño por carácter cubre DejaVuSans (más ancha que Arial) con 40 px de margen
   const tamMarca = Math.min(mov.marca_tamano ?? 36, Math.floor((W - 40) / (Math.max(1, [...textos['marca.txt']].length) * 0.7)));
   const capaMarca = `drawbox=x=0:y=${barraY}:w=iw:h=${barra}:color=${colorFfmpeg(plan.color)}@0.92:t=fill,`
-    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${tamMarca}:fontcolor=${colorSobre(plan.color, p.colores.texto)}:x=(w-text_w)/2:y=${barraY}+(${barra}-text_h)/2`;
+    + `drawtext=fontfile=fuente.ttf:textfile=marca.txt:expansion=none:fontsize=${tamMarca}:fontcolor=${colorSobre(plan.color, p.colores.texto === 'auto' ? 'white' : p.colores.texto)}:x=(w-text_w)/2:y=${barraY}+(${barra}-text_h)/2`;
 
   // Cuadros enteros por escena; el cierre absorbe el redondeo para que el total sea exacto.
   const cuadros = plan.escenas.map((e) => Math.max(1, Math.round(e.segundos * fps)));
@@ -226,12 +236,15 @@ export function argumentosFfmpeg(plan, p, salida) {
       base = `[${i}:v]scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},`
         + `zoompan=${camara(fotos++, frames, p.zoom_maximo)}:d=${frames}:s=${W}x${H}:fps=${fps}`;
     } else {
-      args.push('-f', 'lavfi', '-i', degradado(plan.color, segundoTono, dur));
+      // escena sin foto: un degradado limpio de un color de la marca, alternando principal y secundario
+      const tono = i % 2 === 0 ? plan.color : segundoTono;
+      args.push('-f', 'lavfi', '-i', degradado(tono, oscurecer(tono, 0.3), dur));
       base = `[${i}:v]null`;
     }
     const { tam, max } = ajustarTexto(e.texto, p.tamanos.escena, p.caracteres_por_linea);
     filtros.push(`${base},setsar=1,format=yuv420p,trim=end_frame=${frames},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},${capaMarca},`
-      + `${lineas(`t${i}`, dosLineas(e.texto, max), max, tam, `h*${p.margenes.texto_escena_y}`, 0.15)}`
+      // con foto el texto va abajo para no taparla; sin foto es el protagonista, más arriba
+      + `${lineas(`t${i}`, dosLineas(e.texto, max), max, tam, `h*${e.imagen ? p.margenes.texto_escena_y : (p.margenes.texto_escena_sin_foto_y ?? p.margenes.texto_escena_y)}`, 0.15)}`
       + `${i === 0 ? `,fade=t=in:st=0:d=${fundidoInicial}` : ''}[v${i}]`);
   });
 
@@ -260,8 +273,23 @@ export function argumentosFfmpeg(plan, p, salida) {
   filtros.push(`[${k}:v]setsar=1,format=yuv420p,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS,fps=${fps},settb=1/${fps},`
     + `${lineas('negocio', c.negocio, p.caracteres_por_linea, p.tamanos.nombre, 'h*0.18', 0.1)},`
     + (conCierre ? `${lineas('cierre', c.texto, p.caracteres_por_linea + 6, p.tamanos.cierre_texto, 'h*0.32', 0.3)},` : '')
-    + `${dt('precio.txt', tamPrecio, '(h-text_h)/2+40', 0.5)},`
     + (cta ? `${lineas('cta', ctaLineas, ctaMax, ctaTam, String(ctaY), 0.8)},` : '')
+    + `null[cierre]`);
+  // La etiqueta de precio, como en la landing: el secundario de fondo, colgada de un
+  // hilo con su clavito. Se dibuja en una capa transparente que gira alrededor del
+  // centro: entra a -20° y se asienta en -7° con un balanceo que se apaga.
+  const colorEtiqueta = p.colores.etiqueta === 'secundario' ? plan.secundario : (p.colores.etiqueta ?? plan.secundario);
+  const altoEtiqueta = tamPrecio + 56;
+  const hilo = 90;
+  const hiloY = Math.round(H / 2 - altoEtiqueta / 2 - hilo);
+  const giro = `if(lt(t,0.5),-0.349,-0.122-0.227*exp(-2.4*(t-0.5))*cos(7*(t-0.5)))`;
+  filtros.push(`color=c=black@0:s=${W}x${H}:r=${fps}:d=${fmt(durC + 1)},format=rgba,`
+    + `drawbox=x=${W / 2 - 1}:y=${hiloY}:w=3:h=${hilo}:color=${colorFfmpeg(colorSobre(fondo) === 'black' ? '#17130f' : '#fffdf8')}@0.75:t=fill:replace=1,`
+    + `drawbox=x=${W / 2 - 8}:y=${hiloY - 8}:w=16:h=16:color=${colorFfmpeg(colorEtiqueta)}@1:t=fill:replace=1,`
+    + `drawtext=fontfile=fuente.ttf:textfile=precio.txt:expansion=none:fontsize=${tamPrecio}:fontcolor=${colorSobre(colorEtiqueta)}`
+    + `:box=1:boxcolor=${colorFfmpeg(colorEtiqueta)}@1:boxborderw=28|40|28|40:alpha='${entrada(0.4)}':x=(w-text_w)/2:y=(h-text_h)/2,`
+    + `rotate=a='${giro}':c=none,fade=t=in:st=0.4:d=${fmt(mov.entrada_segundos ?? 0.35)}:alpha=1,trim=end_frame=${cuadrosCierre},setpts=PTS-STARTPTS[etiqueta]`);
+  filtros.push(`[cierre][etiqueta]overlay=x=0:y=40:format=auto:shortest=1,format=yuv420p,`
     // el anuncio no corta en seco: los últimos 0,4 s (o un tercio del cierre) se funden a negro
     + `fade=t=out:st=${fmt(durC - Math.min(0.4, durC / 3))}:d=${fmt(Math.min(0.4, durC / 3))}[v${k}]`);
 

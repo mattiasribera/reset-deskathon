@@ -94,3 +94,14 @@ export function leerArchivo(ruta) {
 export function escribirArchivo(ruta, contenido) {
   fs.writeFileSync(ruta, contenido, 'utf8');
 }
+
+/**
+ * True si la imagen es un relleno de demo (un SVG que dice "placeholder") o el
+ * PNG/JPG generado a partir de uno (mismo nombre, extensión .svg al lado).
+ * La landing y el video no muestran rellenos: usan los colores de la marca.
+ */
+export function esImagenDeRelleno(ruta) {
+  const svg = ruta.replace(/\.(png|jpe?g|webp)$/i, '.svg');
+  if (!svg.toLowerCase().endsWith('.svg') || !fs.existsSync(svg)) return false;
+  try { return /placeholder/i.test(fs.readFileSync(svg, 'utf8')); } catch { return false; }
+}

@@ -6,7 +6,7 @@
 // Dueño: Cris. Contrato: wiki/arquitectura.md §5, §6.
 
 import { fileURLToPath } from 'node:url';
-import { resolverMision, rutaEnMision, leerJson, escribirArchivo, leerArchivo, agregarEvento, fallar } from './mision.mjs';
+import { resolverMision, rutaEnMision, leerJson, escribirArchivo, leerArchivo, agregarEvento, fallar, esImagenDeRelleno } from './mision.mjs';
 import { validarBrief } from '../contratos/esquemas.mjs';
 import { quitarPrecio } from './video.mjs';
 import fs from 'node:fs';
@@ -87,12 +87,6 @@ export function coloresDeMarca(principal, secundario) {
     tinta_sobre_principal: tintaSobre(principal),
     tinta_sobre_secundario: tintaSobre(secundario)
   };
-}
-
-/** Las imágenes de demo son rellenos ("placeholder image"): no van en la vitrina. */
-function esRelleno(ruta) {
-  if (!ruta.toLowerCase().endsWith('.svg')) return false;
-  try { return /placeholder/i.test(fs.readFileSync(ruta, 'utf8')); } catch { return true; }
 }
 
 function copiarFuentes(dirPlantillas, dirLanding) {
@@ -209,7 +203,7 @@ function main(argv = process.argv.slice(2)) {
 
     const ctaUrl = (brief.llamada_accion?.url && String(brief.llamada_accion.url).startsWith('https://')) ? escaparHtml(String(brief.llamada_accion.url)) : '';
 
-    const imagenPrincipal = imagenes.find((img) => !esRelleno(path.join(dirLanding, img))) ?? '';
+    const imagenPrincipal = imagenes.find((img) => !esImagenDeRelleno(path.join(dirMision, 'recursos', path.basename(img)))) ?? '';
     copiarFuentes(dirPlantillas, dirLanding);
     const precio = formatearPrecio(brief.precio_aprobado, brief.moneda);
     // el precio ya está en la etiqueta: el botón no lo repite
