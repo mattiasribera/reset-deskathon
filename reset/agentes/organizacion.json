@@ -117,8 +117,7 @@
         "video.mjs",
         "validar.mjs",
         "evento.mjs",
-        "conocimiento.mjs",
-        "leer recursos/"
+        "conocimiento.mjs"
       ],
       "instrucciones": "reset/agentes/productor-audiovisual.md"
     },
