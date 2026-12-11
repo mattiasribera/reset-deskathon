@@ -1,5 +1,6 @@
 import './electronStub';
 
+import { pathToFileURL } from 'node:url';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
@@ -40,6 +41,7 @@ import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
+import { crearManejadorTrabajos } from './reset/trabajos';
 import { ProcessManager, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
@@ -194,6 +196,59 @@ function signaledDoneSince(core: CoreServices, id: string, since: number): boole
 function missionsRoot(): string {
   const cfg = readConfig();
   return process.env.RESET_MISIONES || join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), 'misiones');
+}
+
+// ── Public job gate (BE-003) ───────────────────────────────────────────────────
+
+/** The repo root: out/web/main/server.js → ../../.. (reset/ lives there). */
+const repoRoot = resolve(__dirname, '..', '..', '..');
+
+/** Native ESM import that the CommonJS build does not rewrite into require(). */
+const importEsm = new Function('u', 'return import(u)') as (u: string) => Promise<unknown>;
+
+/** Mounts /api/trabajos, /resultados and /app. Returns null (gate off, routes
+ *  stay behind the token) when reset/ is not shipped next to the server. */
+async function startJobGate(
+  core: CoreServices,
+  slots: SlotRuntime | null
+): Promise<((req: IncomingMessage, res: ServerResponse) => boolean) | null> {
+  const contract = join(repoRoot, 'reset', 'contratos', 'esquemas.mjs');
+  if (!existsSync(contract)) {
+    console.warn('[trabajos] reset/contratos/esquemas.mjs not found: job gate off');
+    return null;
+  }
+  const { validarPedido } = (await importEsm(pathToFileURL(contract).href)) as {
+    validarPedido: (p: unknown) => { ok: boolean; errores: { campo: string; mensaje: string }[] };
+  };
+  console.log(`[trabajos] job gate on: missions in ${missionsRoot()}`);
+  return crearManejadorTrabajos({
+    raizMisiones: missionsRoot(),
+    raizWeb: join(repoRoot, 'reset', 'web'),
+    raizRecursosDemo: join(repoRoot, 'reset', 'recursos-demo'),
+    validarPedido,
+    enviarCorreoAlCeo: (id, ruta, resumen) => {
+      if (!core.hive.enabled()) throw new Error('hive disabled');
+      // hive.send drops mail for an agent without an inbox; without GOD nobody runs the mission.
+      const godId = core.hive.registry().godId ?? 'god';
+      const godDir = agentDirOf(core, godId);
+      if (!godDir || !existsSync(join(godDir, 'inbox'))) throw new Error('GOD is not registered in the hive');
+      core.hive.send({
+        to: 'god',
+        act: 'request',
+        subject: `Nueva misión ${id}`,
+        body: `Nueva misión de campaña. Sigue reset/agentes/god.md.\nMISION=${ruta}\nPedido: ${resumen}`
+      }, 'system');
+    },
+    slots: () => {
+      const s = slots?.pm.state();
+      if (!s) return null;
+      return {
+        usados: s.used,
+        maximo: s.max,
+        ocupantes: s.occupants.map((o) => ({ slot: o.slot, identidad: o.identity, rol: o.role, desde: o.since }))
+      };
+    }
+  });
 }
 
 /** (Re)start a registered identity's terminal on its provider's default command.
@@ -1050,6 +1105,7 @@ export async function startWebServer(opts?: {
   const core = createCore(broadcast);
   startCore(core);
   const slots = startSlots(core, broadcast, slotOptions);
+  const trabajos = await startJobGate(core, slots);
   // missions.save avisa como en Electron (syncMissions → send('missions:updated')).
   const rawBroadcast = broadcast;
 
@@ -1096,6 +1152,8 @@ export async function startWebServer(opts?: {
   }
 
   const server = createServer((req, res) => {
+    // Public job gate (BE-003): no WEB_TOKEN, mounted before the token check and the static fallback.
+    if (trabajos && trabajos(req, res)) return;
     const url = new URL(req.url ?? '/', 'http://x');
     if (req.method === 'GET' && url.pathname === '/healthz') {
       const body = JSON.stringify({

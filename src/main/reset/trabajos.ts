@@ -1,0 +1,535 @@
+// Public job gate (BE-003): POST/GET /api/trabajos, /resultados/{id}/… and /app/*.
+// Contract: wiki/arquitectura.md §2 (HTTP gate), §3 (mission folder), §4 (event),
+// §10 (slots) and §11 (empresa_id). These routes never ask for WEB_TOKEN; the
+// server mounts this handler before its token check.
+//
+// No Electron or hive imports: the server injects mail delivery, validation and
+// slots, so the whole gate is testable with a plain http.Server.
+
+import { randomInt } from 'node:crypto';
+import {
+  appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync,
+  readdirSync, realpathSync, rmSync, statSync, writeFileSync
+} from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, isAbsolute, join, relative } from 'node:path';
+
+export interface ResultadoValidacion {
+  ok: boolean;
+  errores: { campo: string; mensaje: string }[];
+}
+
+export interface SlotsVista {
+  usados: number;
+  maximo: number;
+  ocupantes: { slot: number; identidad: string; rol: string; desde: string }[];
+}
+
+export interface OpcionesTrabajos {
+  /** $RESET_MISIONES: one folder per job. Created when missing. */
+  raizMisiones: string;
+  /** reset/web/: the consumer web, served at /app/. */
+  raizWeb: string;
+  /** reset/recursos-demo/: the only resources a request may reference (MVP). */
+  raizRecursosDemo: string;
+  /** Hands the new mission to GOD. Throwing (or rejecting) means the hive is down: 503. */
+  enviarCorreoAlCeo: (id: string, rutaAbsoluta: string, resumen: string) => void | Promise<void>;
+  /** Clock in ms (tests move it). */
+  ahora?: () => number;
+  /** validarPedido from reset/contratos/esquemas.mjs (contract §2). */
+  validarPedido: (p: unknown) => ResultadoValidacion;
+  /** Server-wide agent slots (§10). Omitted: the GET has no `slots`. */
+  slots?: () => SlotsVista | null;
+  maxActivos?: number;
+  maxPorHora?: number;
+  tiempoMaxMs?: number;
+  latidoMs?: number;
+  sondeoMs?: number;
+}
+
+type Estado = 'pendiente' | 'trabajando' | 'revision' | 'listo' | 'error' | 'cancelado';
+
+const RE_TRABAJO = /^trb_[a-z0-9]{10}$/;
+const ALFABETO = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const MAX_CUERPO = 64 * 1024;
+const HORA_MS = 60 * 60 * 1000;
+const TERMINALES: Estado[] = ['listo', 'error', 'cancelado'];
+const EXT_RECURSO = ['.jpg', '.png', '.webp', '.svg'];
+/** Mission files served one by one (§2, §11). Folders: landing/ and recursos/. */
+const ARCHIVOS_PUBLICOS = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'revision.json', 'conocimiento.zip'];
+const ENTREGABLES: { archivo: string; tipo: string; agente: string; url?: string }[] = [
+  { archivo: 'investigacion.json', tipo: 'investigacion', agente: 'mercado' },
+  { archivo: 'finanzas.json', tipo: 'finanzas', agente: 'finanzas' },
+  { archivo: 'anuncio.mp4', tipo: 'video', agente: 'creativo' },
+  { archivo: 'landing/index.html', tipo: 'landing', agente: 'tecnologia', url: 'landing/' },
+  { archivo: 'revision.json', tipo: 'revision', agente: 'revisor' },
+  { archivo: 'conocimiento.zip', tipo: 'conocimiento', agente: 'ceo' }
+];
+const TIPOS: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.zip': 'application/zip',
+  '.txt': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2'
+};
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, last-event-id',
+  'access-control-max-age': '600'
+};
+
+class ErrorHttp extends Error {
+  constructor(readonly status: number, readonly codigo: string, mensaje: string, readonly campo?: string) {
+    super(mensaje);
+  }
+}
+
+function enviarJson(res: ServerResponse, status: number, cuerpo: unknown): void {
+  if (res.headersSent) { res.end(); return; }
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS });
+  res.end(JSON.stringify(cuerpo));
+}
+
+function enviarError(res: ServerResponse, e: ErrorHttp): void {
+  const error: Record<string, string> = { codigo: e.codigo, mensaje: e.message };
+  if (e.campo !== undefined) error.campo = e.campo;
+  enviarJson(res, e.status, { error });
+}
+
+const noEncontrado = (): ErrorHttp => new ErrorHttp(404, 'NO_ENCONTRADO', 'No existe');
+
+/** Splits a raw URL path into decoded segments. Any `..`, `.`, encoded slash,
+ *  backslash or NUL makes the whole path invalid (null). */
+function segmentos(crudo: string): string[] | null {
+  const partes = crudo.split('/').filter((s, i, a) => s !== '' || i === a.length - 1);
+  const out: string[] = [];
+  for (const p of partes) {
+    let s: string;
+    try { s = decodeURIComponent(p); } catch { return null; }
+    if (s === '..' || s === '.' || s.includes('/') || s.includes('\\') || s.includes('\0')) return null;
+    out.push(s);
+  }
+  return out;
+}
+
+/** Resolves `rel` under `base` and returns the real file, or null when it is
+ *  missing or its real path (symlinks followed) leaves `base`. */
+function dentroDe(base: string, rel: string[]): string | null {
+  let raizReal: string;
+  try { raizReal = realpathSync(base); } catch { return null; }
+  const destino = join(raizReal, ...rel);
+  let real: string;
+  try { real = realpathSync(destino); } catch { return null; }
+  const r = relative(raizReal, real);
+  if (r.startsWith('..') || isAbsolute(r)) return null;
+  return real;
+}
+
+function servirArchivo(req: IncomingMessage, res: ServerResponse, archivo: string, extra: Record<string, string> = {}): void {
+  const st = statSync(archivo);
+  const tipo = TIPOS[extname(archivo).toLowerCase()] ?? 'application/octet-stream';
+  const base = { 'content-type': tipo, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', ...CORS, ...extra };
+  const rango = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+  if (rango && (rango[1] || rango[2])) {
+    let ini = rango[1] ? Number(rango[1]) : st.size - Number(rango[2]);
+    let fin = rango[1] && rango[2] ? Number(rango[2]) : st.size - 1;
+    if (ini < 0) ini = 0;
+    if (fin >= st.size) fin = st.size - 1;
+    if (ini > fin || ini >= st.size) {
+      res.writeHead(416, { ...base, 'content-range': `bytes */${st.size}` });
+      res.end();
+      return;
+    }
+    res.writeHead(206, { ...base, 'content-range': `bytes ${ini}-${fin}/${st.size}`, 'content-length': String(fin - ini + 1) });
+    if (req.method === 'HEAD') { res.end(); return; }
+    createReadStream(archivo, { start: ini, end: fin }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...base, 'content-length': String(st.size) });
+  if (req.method === 'HEAD') { res.end(); return; }
+  createReadStream(archivo).pipe(res);
+}
+
+function leerCuerpo(req: IncomingMessage): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const largo = Number(req.headers['content-length'] ?? 0);
+    if (largo > MAX_CUERPO) {
+      req.resume();
+      rechazar(new ErrorHttp(413, 'PEDIDO_DEMASIADO_GRANDE', 'El pedido supera 64 KB'));
+      return;
+    }
+    const trozos: Buffer[] = [];
+    let total = 0;
+    let cortado = false;
+    req.on('data', (c: Buffer) => {
+      if (cortado) return;
+      total += c.length;
+      if (total > MAX_CUERPO) {
+        cortado = true;
+        rechazar(new ErrorHttp(413, 'PEDIDO_DEMASIADO_GRANDE', 'El pedido supera 64 KB'));
+        return;
+      }
+      trozos.push(c);
+    });
+    req.on('end', () => { if (!cortado) resolver(Buffer.concat(trozos).toString('utf8')); });
+    req.on('error', rechazar);
+  });
+}
+
+interface Evento { seq: number; [k: string]: unknown }
+
+/** Reads eventos.jsonl. `seq` is the line number, so an unreadable line keeps its number. */
+function leerEventos(dir: string): Evento[] {
+  let texto: string;
+  try { texto = readFileSync(join(dir, 'eventos.jsonl'), 'utf8'); } catch { return []; }
+  const lineas = texto.split('\n');
+  if (lineas[lineas.length - 1] === '') lineas.pop();
+  const out: Evento[] = [];
+  lineas.forEach((l, i) => {
+    if (!l.trim()) return;
+    try {
+      const o = JSON.parse(l) as unknown;
+      if (o && typeof o === 'object' && !Array.isArray(o)) out.push({ ...(o as Record<string, unknown>), seq: i + 1 });
+    } catch { /* unreadable line: skipped, numbering kept */ }
+  });
+  return out;
+}
+
+function leerJson(ruta: string): Record<string, unknown> | null {
+  try {
+    const o = JSON.parse(readFileSync(ruta, 'utf8')) as unknown;
+    return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, unknown>) : null;
+  } catch { return null; }
+}
+
+function generarId(prefijo: string): string {
+  let s = prefijo;
+  for (let i = 0; i < 10; i++) s += ALFABETO[randomInt(ALFABETO.length)];
+  return s;
+}
+
+/** Client IP. Behind the Cloudflare tunnel every request comes from loopback, so
+ *  only then the tunnel's CF-Connecting-IP header is trusted. */
+function ipDe(req: IncomingMessage): string {
+  const directa = req.socket.remoteAddress ?? '';
+  const local = directa === '127.0.0.1' || directa === '::1' || directa === '::ffff:127.0.0.1';
+  const cf = req.headers['cf-connecting-ip'];
+  return local && typeof cf === 'string' && cf ? cf : directa;
+}
+
+export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessage, res: ServerResponse) => boolean {
+  const ahora = o.ahora ?? (() => Date.now());
+  const maxActivos = o.maxActivos ?? 2;
+  const maxPorHora = o.maxPorHora ?? 5;
+  const tiempoMax = o.tiempoMaxMs ?? 30 * 60 * 1000;
+  const latidoMs = o.latidoMs ?? 15_000;
+  const sondeoMs = o.sondeoMs ?? 1_000;
+  const pedidosPorIp = new Map<string, number[]>();
+
+  const dirMision = (id: string): string | null => {
+    if (!RE_TRABAJO.test(id)) return null;
+    const d = dentroDe(o.raizMisiones, [id]);
+    return d && existsSync(join(d, 'pedido.json')) ? d : null;
+  };
+
+  /** Derives the job state from its folder (§2). Writes the timeout result once. */
+  const vista = (id: string, dir: string) => {
+    const eventos = leerEventos(dir);
+    const recibido = eventos.find((e) => e.agente === 'sistema' && e.mensaje === 'Pedido recibido');
+    const tsDe = (e: Evento | undefined) => (e && typeof e.ts === 'string' && !Number.isNaN(Date.parse(e.ts)) ? Date.parse(e.ts) : NaN);
+    let creado = tsDe(recibido);
+    if (!Number.isFinite(creado)) creado = statSync(join(dir, 'pedido.json')).mtimeMs;
+    let actualizado = creado;
+    for (const e of eventos) { const t = tsDe(e); if (t > actualizado) actualizado = t; }
+
+    const rutaResultado = join(dir, 'resultado.json');
+    let resultado = existsSync(rutaResultado) ? leerJson(rutaResultado) : null;
+    if (!resultado && !existsSync(rutaResultado) && ahora() - creado > tiempoMax) {
+      const agotado = {
+        estado: 'error', tipo: 'parcial',
+        resumen: `Se agotó el tiempo: pasaron ${Math.round(tiempoMax / 60000)} minutos sin resultado`,
+        advertencias: ['TIEMPO_AGOTADO']
+      };
+      try { writeFileSync(rutaResultado, JSON.stringify(agotado, null, 2) + '\n', { flag: 'wx' }); } catch { /* another reader wrote it */ }
+      resultado = leerJson(rutaResultado) ?? agotado;
+    }
+
+    let estado: Estado = 'pendiente';
+    if (resultado) {
+      const r = resultado.estado;
+      estado = r === 'listo' || r === 'error' || r === 'cancelado' ? r : 'error';
+      if (existsSync(rutaResultado)) actualizado = Math.max(actualizado, statSync(rutaResultado).mtimeMs);
+    } else if (eventos.some((e) => e.agente === 'revisor' && e.estado === 'trabajando')) {
+      estado = 'revision';
+    } else if (eventos.some((e) => e.agente !== 'sistema')) {
+      estado = 'trabajando';
+    }
+
+    const advertencias = Array.isArray(resultado?.advertencias) ? (resultado!.advertencias as unknown[]).filter((a) => typeof a === 'string') : [];
+    const resumen = typeof resultado?.resumen === 'string' ? resultado.resumen : '';
+    const entregables = ENTREGABLES
+      .filter((x) => dentroDe(dir, x.archivo.split('/')))
+      .map((x) => ({ tipo: x.tipo, url: `/resultados/${id}/${x.url ?? x.archivo}`, agente: x.agente }));
+
+    let planVersion: number | null = null;
+    try {
+      for (const f of readdirSync(join(dir, 'planes'))) {
+        const m = /^plan-v(\d+)\.json$/.exec(f);
+        if (m && (planVersion === null || Number(m[1]) > planVersion)) planVersion = Number(m[1]);
+      }
+    } catch { /* no versioned plan yet */ }
+
+    const cuerpo: Record<string, unknown> = {
+      id,
+      estado,
+      creado: new Date(creado).toISOString(),
+      actualizado: new Date(actualizado).toISOString(),
+      resultado: resultado ? { tipo: resultado.tipo ?? null, url: `/resultados/${id}/`, resumen } : null,
+      entregables,
+      advertencias,
+      error: estado === 'error'
+        ? { codigo: advertencias.includes('TIEMPO_AGOTADO') ? 'TIEMPO_AGOTADO' : 'ERROR_MISION', mensaje: resumen || 'La misión terminó con error' }
+        : null,
+      plan_version: planVersion
+    };
+    if (o.slots) cuerpo.slots = o.slots();
+    return { cuerpo, estado, eventos };
+  };
+
+  const activos = (): number => {
+    let n = 0;
+    let ids: string[];
+    try { ids = readdirSync(o.raizMisiones); } catch { return 0; }
+    for (const id of ids) {
+      const dir = dirMision(id);
+      if (dir && !TERMINALES.includes(vista(id, dir).estado)) n++;
+    }
+    return n;
+  };
+
+  const crear = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const texto = await leerCuerpo(req);
+    let pedido: unknown;
+    try { pedido = JSON.parse(texto); } catch {
+      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', 'El cuerpo no es JSON válido', '');
+    }
+    const v = o.validarPedido(pedido);
+    if (!v.ok) {
+      const e = v.errores[0] ?? { campo: '', mensaje: 'pedido inválido' };
+      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', e.mensaje, e.campo);
+    }
+    const p = pedido as { pedido: string; negocio: { nombre: string }; recursos: { id: string }[]; empresa_id?: string };
+    const origenes = p.recursos.map((r, i) => {
+      for (const ext of EXT_RECURSO) {
+        const f = dentroDe(o.raizRecursosDemo, [r.id + ext]);
+        if (f) return { origen: f, nombre: r.id + ext };
+      }
+      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', 'Recurso no autorizado o inexistente', `recursos[${i}].id`);
+    });
+
+    const t = ahora();
+    const ip = ipDe(req);
+    const recientes = (pedidosPorIp.get(ip) ?? []).filter((x) => t - x < HORA_MS);
+    if (recientes.length >= maxPorHora) {
+      throw new ErrorHttp(429, 'LIMITE_POR_HORA', `Máximo ${maxPorHora} pedidos por hora; prueba más tarde`);
+    }
+    if (activos() >= maxActivos) {
+      throw new ErrorHttp(429, 'DEMASIADOS_TRABAJOS', `Ya hay ${maxActivos} campañas en preparación; prueba en unos minutos`);
+    }
+
+    mkdirSync(o.raizMisiones, { recursive: true });
+    let id = '';
+    let dir = '';
+    for (let intento = 0; intento < 5 && !dir; intento++) {
+      id = generarId('trb_');
+      try { mkdirSync(join(o.raizMisiones, id)); dir = join(o.raizMisiones, id); } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+    }
+    if (!dir) throw new ErrorHttp(500, 'ERROR_INTERNO', 'No se pudo crear la misión');
+    const empresaId = p.empresa_id ?? generarId('emp_');
+    try {
+      writeFileSync(join(dir, 'pedido.json'), JSON.stringify({ ...p, empresa_id: empresaId }, null, 2) + '\n');
+      mkdirSync(join(dir, 'recursos'));
+      for (const x of origenes) copyFileSync(x.origen, join(dir, 'recursos', x.nombre));
+      const evento = { agente: 'sistema', estado: 'listo', mensaje: 'Pedido recibido', ts: new Date(t).toISOString(), artefacto: null };
+      appendFileSync(join(dir, 'eventos.jsonl'), JSON.stringify(evento) + '\n');
+      const resumen = `${p.negocio.nombre}: ${p.pedido}`.slice(0, 200);
+      try {
+        await o.enviarCorreoAlCeo(id, dir, resumen);
+      } catch {
+        throw new ErrorHttp(503, 'HIVE_NO_DISPONIBLE', 'El equipo de agentes no está disponible; prueba en unos minutos');
+      }
+    } catch (e) {
+      rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+    recientes.push(t);
+    pedidosPorIp.set(ip, recientes);
+    enviarJson(res, 201, { id, empresa_id: empresaId });
+  };
+
+  const eventos = (req: IncomingMessage, res: ServerResponse, id: string, dir: string, url: URL): void => {
+    const sse = String(req.headers.accept ?? '').includes('text/event-stream') && url.searchParams.get('formato') !== 'json';
+    if (!sse) {
+      const desde = Number(url.searchParams.get('desde') ?? 0) || 0;
+      const v = vista(id, dir);
+      const ultimo = v.eventos.length ? v.eventos[v.eventos.length - 1].seq : 0;
+      enviarJson(res, 200, { eventos: v.eventos.filter((e) => e.seq > desde), ultimo_seq: Math.max(ultimo, desde), estado: v.estado });
+      return;
+    }
+    let ultimo = Number(req.headers['last-event-id'] ?? url.searchParams.get('desde') ?? 0) || 0;
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+      ...CORS
+    });
+    let cerrado = false;
+    const cerrar = () => {
+      if (cerrado) return;
+      cerrado = true;
+      clearInterval(sondeo);
+      clearInterval(latido);
+      res.end();
+    };
+    const empujar = () => {
+      if (cerrado) return;
+      let v;
+      try { v = vista(id, dir); } catch { cerrar(); return; }
+      for (const e of v.eventos) {
+        if (e.seq <= ultimo) continue;
+        res.write(`id: ${e.seq}\nevent: evento\ndata: ${JSON.stringify(e)}\n\n`);
+        ultimo = e.seq;
+      }
+      if (TERMINALES.includes(v.estado)) {
+        res.write(`event: fin\ndata: ${JSON.stringify({ estado: v.estado })}\n\n`);
+        cerrar();
+      }
+    };
+    const sondeo = setInterval(empujar, sondeoMs);
+    const latido = setInterval(() => { if (!cerrado) res.write(': latido\n\n'); }, latidoMs);
+    req.on('close', cerrar);
+    empujar();
+  };
+
+  const resultados = (req: IncomingMessage, res: ServerResponse, segs: string[]): void => {
+    const [id, ...rel] = segs;
+    const dir = id ? dirMision(id) : null;
+    if (!dir) throw noEncontrado();
+    // /resultados/{id} → /resultados/{id}/ so paquete.html's relative links resolve.
+    if (rel.length === 0) {
+      res.writeHead(301, { location: `/resultados/${id}/`, ...CORS });
+      res.end();
+      return;
+    }
+    if (rel.length === 1 && rel[0] === '') {
+      const paquete = dentroDe(o.raizWeb, ['paquete.html']);
+      if (!paquete) throw noEncontrado();
+      servirArchivo(req, res, paquete, { 'cache-control': 'no-store' });
+      return;
+    }
+    // paquete.html loads estilos.css relative to /resultados/{id}/: the web's own stylesheet.
+    if (rel.length === 1 && rel[0] === 'estilos.css') {
+      const css = dentroDe(o.raizWeb, ['estilos.css']);
+      if (!css) throw noEncontrado();
+      servirArchivo(req, res, css);
+      return;
+    }
+    const cabeza = rel[0];
+    const esCarpeta = cabeza === 'landing' || cabeza === 'recursos';
+    if (!esCarpeta && !(rel.length === 1 && ARCHIVOS_PUBLICOS.includes(cabeza))) throw noEncontrado();
+    if (esCarpeta && rel.length === 1) {
+      res.writeHead(301, { location: `/resultados/${id}/${cabeza}/`, ...CORS });
+      res.end();
+      return;
+    }
+    const pedidoRel = rel[rel.length - 1] === '' ? [...rel.slice(0, -1), 'index.html'] : rel;
+    const archivo = dentroDe(dir, pedidoRel);
+    // The real path must stay inside the mission and inside the same public folder.
+    if (!archivo || !statSync(archivo).isFile()) throw noEncontrado();
+    const dirReal = realpathSync(dir);
+    const enCarpeta = relative(join(dirReal, cabeza), archivo);
+    if (esCarpeta && (enCarpeta.startsWith('..') || isAbsolute(enCarpeta))) throw noEncontrado();
+    if (!esCarpeta && archivo !== join(dirReal, cabeza)) throw noEncontrado();
+    servirArchivo(req, res, archivo);
+  };
+
+  const app = (req: IncomingMessage, res: ServerResponse, segs: string[]): void => {
+    if (segs.length === 0) {
+      res.writeHead(301, { location: '/app/' });
+      res.end();
+      return;
+    }
+    let rel = segs[segs.length - 1] === '' ? [...segs.slice(0, -1), 'index.html'] : segs;
+    let base = o.raizWeb;
+    // The web lists demo images as recursos/<id>.svg.
+    if (rel[0] === 'recursos' && rel.length > 1) { base = o.raizRecursosDemo; rel = rel.slice(1); }
+    const archivo = dentroDe(base, rel);
+    if (!archivo || !statSync(archivo).isFile()) throw noEncontrado();
+    servirArchivo(req, res, archivo, extname(archivo) === '.html' ? { 'cache-control': 'no-store' } : {});
+  };
+
+  const atender = async (req: IncomingMessage, res: ServerResponse, ruta: string, url: URL): Promise<void> => {
+    const metodo = req.method ?? 'GET';
+    const lectura = metodo === 'GET' || metodo === 'HEAD';
+    if (ruta === '/api/trabajos' || ruta.startsWith('/api/trabajos/')) {
+      if (metodo === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
+      const segs = segmentos(ruta.slice('/api/trabajos'.length).replace(/^\//, ''));
+      if (!segs) throw noEncontrado();
+      const resto = segs.filter((s) => s !== '');
+      if (resto.length === 0) {
+        if (metodo !== 'POST') throw new ErrorHttp(405, 'METODO_NO_PERMITIDO', 'Usa POST');
+        await crear(req, res);
+        return;
+      }
+      if (!lectura) throw new ErrorHttp(405, 'METODO_NO_PERMITIDO', 'Usa GET');
+      const dir = dirMision(resto[0]);
+      if (!dir || resto.length > 2 || (resto.length === 2 && resto[1] !== 'eventos')) throw noEncontrado();
+      if (resto.length === 1) { enviarJson(res, 200, vista(resto[0], dir).cuerpo); return; }
+      eventos(req, res, resto[0], dir, url);
+      return;
+    }
+    if (!lectura) {
+      if (metodo === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
+      throw new ErrorHttp(405, 'METODO_NO_PERMITIDO', 'Solo lectura');
+    }
+    if (ruta.startsWith('/resultados/')) {
+      const segs = segmentos(ruta.slice('/resultados/'.length));
+      if (!segs) throw noEncontrado();
+      resultados(req, res, segs);
+      return;
+    }
+    const segs = segmentos(ruta === '/app' ? '' : ruta.slice('/app/'.length));
+    if (!segs) throw noEncontrado();
+    app(req, res, ruta === '/app' ? [] : segs);
+  };
+
+  return (req, res) => {
+    const crudo = (req.url ?? '/').split('?')[0];
+    const nuestra = crudo === '/api/trabajos' || crudo.startsWith('/api/trabajos/') ||
+      crudo.startsWith('/resultados/') || crudo === '/app' || crudo.startsWith('/app/');
+    if (!nuestra) return false;
+    const url = new URL(req.url ?? '/', 'http://x');
+    atender(req, res, crudo, url).catch((e: unknown) => {
+      if (e instanceof ErrorHttp) { enviarError(res, e); return; }
+      console.error('[trabajos]', e instanceof Error ? e.message : String(e));
+      enviarError(res, new ErrorHttp(500, 'ERROR_INTERNO', 'Error interno'));
+    });
+    return true;
+  };
+}
+

@@ -1,0 +1,373 @@
+'use strict';
+// BE-003: public job gate (/api/trabajos, /resultados, /app). Contract §2-§4, §10, §11.
+// The handler is exercised through a real HTTP server, without the hive.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const loadTs = require('./load-ts.cjs');
+
+const REPO = path.resolve(__dirname, '..');
+const { crearManejadorTrabajos } = loadTs(path.join(REPO, 'src/main/reset/trabajos.ts'));
+
+const PEDIDO = {
+  pedido: 'Prepara una campaña comercial para mi negocio',
+  negocio: {
+    nombre: 'Empresa de demostración', sector: 'Perfumería', pais: 'BO', mercado: 'Santa Cruz',
+    moneda: 'BOB', producto: 'Perfume de 50 ml', whatsapp: '+59170000000'
+  },
+  finanzas: { costo_unitario: 60, otros_costos_unitarios: 25, tasa_comision: 0, presupuesto_marketing: 1000, margen_objetivo: 0.4 },
+  recursos: [{ id: 'demo-perfume-1' }]
+};
+
+let esquemas;
+test.before(async () => {
+  esquemas = await import(path.join(REPO, 'reset/contratos/esquemas.mjs'));
+});
+
+/** Starts a server with the handler on a fresh missions root. */
+async function entorno(t, extra = {}) {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'trabajos-'));
+  const raizMisiones = path.join(raiz, 'misiones');
+  const raizWeb = path.join(raiz, 'web');
+  const raizRecursosDemo = path.join(raiz, 'recursos-demo');
+  fs.mkdirSync(raizWeb, { recursive: true });
+  fs.mkdirSync(raizRecursosDemo, { recursive: true });
+  fs.writeFileSync(path.join(raizWeb, 'index.html'), '<h1>app</h1>');
+  fs.writeFileSync(path.join(raizWeb, 'paquete.html'), '<h1>paquete</h1>');
+  fs.writeFileSync(path.join(raizWeb, 'app.js'), 'console.log(1)');
+  fs.writeFileSync(path.join(raizRecursosDemo, 'demo-perfume-1.svg'), '<svg/>');
+  const correos = [];
+  const reloj = { t: Date.parse('2026-12-11T14:00:00Z') };
+  const manejar = crearManejadorTrabajos({
+    raizMisiones, raizWeb, raizRecursosDemo,
+    enviarCorreoAlCeo: (id, ruta, resumen) => { correos.push({ id, ruta, resumen }); },
+    ahora: () => reloj.t,
+    validarPedido: esquemas.validarPedido,
+    latidoMs: 50,
+    sondeoMs: 20,
+    ...extra
+  });
+  const server = http.createServer((req, res) => {
+    if (!manejar(req, res)) { res.writeHead(418); res.end('not mine'); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => { server.closeAllConnections?.(); server.close(); fs.rmSync(raiz, { recursive: true, force: true }); });
+  const post = (body, headers = {}) => fetch(`${base}/api/trabajos`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body)
+  });
+  return { base, raizMisiones, correos, reloj, post };
+}
+
+async function crear(env) {
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 201);
+  return (await r.json()).id;
+}
+
+/** Status of a GET sent with the path exactly as written (no URL normalization). */
+function crudo(base, ruta) {
+  const { port } = new URL(base);
+  return new Promise((resolver, rechazar) => {
+    http.get({ host: '127.0.0.1', port, path: ruta }, (res) => { res.resume(); resolver(res.statusCode); }).on('error', rechazar);
+  });
+}
+
+const linea = (o) => JSON.stringify(o) + '\n';
+const ev = (agente, estado, mensaje) => ({ agente, estado, mensaje, ts: '2026-12-11T14:01:00Z', artefacto: null });
+
+test('un POST válido devuelve 201 con id, crea la misión y avisa a GOD', async (t) => {
+  const env = await entorno(t);
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 201);
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  const body = await r.json();
+  assert.match(body.id, /^trb_[a-z0-9]{10}$/);
+  assert.match(body.empresa_id, /^emp_[a-z0-9]{10}$/, '§11: a new company id when the request has none');
+  const dir = path.join(env.raizMisiones, body.id);
+  const pedido = JSON.parse(fs.readFileSync(path.join(dir, 'pedido.json'), 'utf8'));
+  assert.equal(pedido.negocio.nombre, PEDIDO.negocio.nombre);
+  assert.equal(pedido.empresa_id, body.empresa_id);
+  assert.equal(fs.readFileSync(path.join(dir, 'recursos', 'demo-perfume-1.svg'), 'utf8'), '<svg/>');
+  const eventos = fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(eventos.map((e) => [e.agente, e.estado, e.mensaje]), [['sistema', 'listo', 'Pedido recibido']]);
+  assert.equal(esquemas.validarEvento(eventos[0]).ok, true);
+  assert.equal(env.correos.length, 1);
+  assert.equal(env.correos[0].id, body.id);
+  assert.equal(env.correos[0].ruta, dir);
+});
+
+test('un empresa_id existente se conserva', async (t) => {
+  const env = await entorno(t);
+  const r = await env.post({ ...PEDIDO, empresa_id: 'emp_abcdefghij' });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).empresa_id, 'emp_abcdefghij');
+});
+
+test('un campo faltante devuelve 400 con campo', async (t) => {
+  const env = await entorno(t);
+  const { finanzas, ...sinFinanzas } = PEDIDO;
+  const r = await env.post({ ...sinFinanzas, finanzas: { ...finanzas, margen_objetivo: undefined } });
+  assert.equal(r.status, 400);
+  const { error } = await r.json();
+  assert.equal(error.codigo, 'PEDIDO_INVALIDO');
+  assert.equal(error.campo, 'finanzas.margen_objetivo');
+  assert.ok(error.mensaje);
+  assert.equal(fs.existsSync(env.raizMisiones) ? fs.readdirSync(env.raizMisiones).length : 0, 0);
+});
+
+test('un campo desconocido devuelve 400', async (t) => {
+  const env = await entorno(t);
+  const r = await env.post({ ...PEDIDO, extra: 1 });
+  assert.equal(r.status, 400);
+  assert.equal((await r.json()).error.campo, 'extra');
+});
+
+test('JSON ilegible devuelve 400 y un recurso inexistente también', async (t) => {
+  const env = await entorno(t);
+  const r1 = await env.post('{no json');
+  assert.equal(r1.status, 400);
+  const r2 = await env.post({ ...PEDIDO, recursos: [{ id: 'no-existe' }] });
+  assert.equal(r2.status, 400);
+  assert.equal((await r2.json()).error.campo, 'recursos[0].id');
+  assert.equal(env.correos.length, 0);
+});
+
+test('más de 64 KB devuelve 413', async (t) => {
+  const env = await entorno(t);
+  const r = await env.post({ ...PEDIDO, pedido: 'x'.repeat(70 * 1024) });
+  assert.equal(r.status, 413);
+});
+
+test('un GET justo después del POST devuelve pendiente', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const r = await fetch(`${env.base}/api/trabajos/${id}`);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.id, id);
+  assert.equal(j.estado, 'pendiente');
+  assert.equal(j.resultado, null);
+  assert.deepEqual(j.entregables, []);
+  assert.equal(j.error, null);
+  assert.ok(j.creado && j.actualizado);
+});
+
+test('un id con otro formato o inexistente devuelve 404', async (t) => {
+  const env = await entorno(t);
+  assert.equal((await fetch(`${env.base}/api/trabajos/trb_0000000000`)).status, 404);
+  assert.equal((await fetch(`${env.base}/api/trabajos/..%2F..%2Fetc`)).status, 404);
+});
+
+test('el estado se deriva de la carpeta: trabajando, revision, listo con entregables', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const dir = path.join(env.raizMisiones, id);
+  const estado = async () => (await (await fetch(`${env.base}/api/trabajos/${id}`)).json());
+  fs.appendFileSync(path.join(dir, 'eventos.jsonl'), linea(ev('mercado', 'trabajando', 'Investigando')));
+  assert.equal((await estado()).estado, 'trabajando');
+  fs.appendFileSync(path.join(dir, 'eventos.jsonl'), linea(ev('revisor', 'trabajando', 'Revisando')));
+  assert.equal((await estado()).estado, 'revision');
+  fs.writeFileSync(path.join(dir, 'investigacion.json'), '{}');
+  fs.mkdirSync(path.join(dir, 'landing'));
+  fs.writeFileSync(path.join(dir, 'landing', 'index.html'), '<p>hola</p>');
+  fs.writeFileSync(path.join(dir, 'resultado.json'), JSON.stringify({ estado: 'listo', tipo: 'enlace', resumen: 'Campaña comercial preparada', advertencias: ['ojo'] }));
+  const j = await estado();
+  assert.equal(j.estado, 'listo');
+  assert.deepEqual(j.resultado, { tipo: 'enlace', url: `/resultados/${id}/`, resumen: 'Campaña comercial preparada' });
+  assert.deepEqual(j.entregables, [
+    { tipo: 'investigacion', url: `/resultados/${id}/investigacion.json`, agente: 'mercado' },
+    { tipo: 'landing', url: `/resultados/${id}/landing/`, agente: 'tecnologia' }
+  ]);
+  assert.deepEqual(j.advertencias, ['ojo']);
+  assert.equal(j.error, null);
+});
+
+test('resultado con error lleva el error', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  fs.writeFileSync(path.join(env.raizMisiones, id, 'resultado.json'), JSON.stringify({ estado: 'error', tipo: 'informe', resumen: 'No hay precio viable', advertencias: [] }));
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}`)).json();
+  assert.equal(j.estado, 'error');
+  assert.equal(j.error.mensaje, 'No hay precio viable');
+});
+
+test('a los 30 minutos sin resultado: error TIEMPO_AGOTADO y resultado.json escrito', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  env.reloj.t += 30 * 60 * 1000 + 1;
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}`)).json();
+  assert.equal(j.estado, 'error');
+  assert.equal(j.error.codigo, 'TIEMPO_AGOTADO');
+  const res = JSON.parse(fs.readFileSync(path.join(env.raizMisiones, id, 'resultado.json'), 'utf8'));
+  assert.equal(res.estado, 'error');
+  assert.equal(esquemas.validarResultado(res).ok, true, 'the timeout result follows the contract');
+});
+
+test('el polling con desde devuelve solo lo nuevo y una línea ilegible no rompe la numeración', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const f = path.join(env.raizMisiones, id, 'eventos.jsonl');
+  fs.appendFileSync(f, linea(ev('mercado', 'trabajando', 'Uno')));
+  fs.appendFileSync(f, '{roto\n');
+  fs.appendFileSync(f, linea(ev('finanzas', 'trabajando', 'Tres')));
+  const todos = await (await fetch(`${env.base}/api/trabajos/${id}/eventos?formato=json`)).json();
+  assert.deepEqual(todos.eventos.map((e) => [e.seq, e.mensaje]), [[1, 'Pedido recibido'], [2, 'Uno'], [4, 'Tres']]);
+  assert.equal(todos.ultimo_seq, 4);
+  assert.equal(todos.estado, 'trabajando');
+  const nuevos = await (await fetch(`${env.base}/api/trabajos/${id}/eventos?desde=2&formato=json`)).json();
+  assert.deepEqual(nuevos.eventos.map((e) => e.seq), [4]);
+  assert.equal(nuevos.ultimo_seq, 4);
+});
+
+test('SSE: id, event: evento, Last-Event-ID y event: fin al terminar', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const dir = path.join(env.raizMisiones, id);
+  fs.appendFileSync(path.join(dir, 'eventos.jsonl'), linea(ev('mercado', 'trabajando', 'Dos')));
+  const ac = new AbortController();
+  t.after(() => ac.abort());
+  const r = await fetch(`${env.base}/api/trabajos/${id}/eventos`, {
+    headers: { accept: 'text/event-stream', 'last-event-id': '1' }, signal: ac.signal
+  });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /text\/event-stream/);
+  setTimeout(() => {
+    fs.appendFileSync(path.join(dir, 'eventos.jsonl'), linea(ev('ceo', 'listo', 'Tres')));
+    fs.writeFileSync(path.join(dir, 'resultado.json'), JSON.stringify({ estado: 'listo', tipo: 'enlace', resumen: 'ok', advertencias: [] }));
+  }, 120);
+  let texto = '';
+  for await (const chunk of r.body) texto += Buffer.from(chunk).toString();
+  assert.doesNotMatch(texto, /^id: 1$/m, 'Last-Event-ID: 1 skips seq 1');
+  assert.match(texto, /^id: 2\nevent: evento\ndata: \{.*"mensaje":"Dos"/m);
+  assert.match(texto, /^id: 3\nevent: evento\ndata: \{.*"mensaje":"Tres"/m);
+  assert.match(texto, /^: latido$/m, 'heartbeat comment');
+  assert.match(texto, /event: fin\ndata: \{"estado":"listo"\}/);
+});
+
+test('/resultados: lista blanca, Range en el video, 404 para pedido.json y ../', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const dir = path.join(env.raizMisiones, id);
+  fs.writeFileSync(path.join(dir, 'anuncio.mp4'), Buffer.from('0123456789'));
+  fs.writeFileSync(path.join(dir, 'brief.json'), '{"a":1}');
+  fs.mkdirSync(path.join(dir, 'landing'));
+  fs.writeFileSync(path.join(dir, 'landing', 'index.html'), '<p>landing</p>');
+  fs.writeFileSync(path.join(dir, 'landing', 'estilos.css'), 'p{}');
+  const r = (p, h) => fetch(`${env.base}/resultados/${id}/${p}`, { headers: h });
+
+  const raiz = await r('');
+  assert.equal(raiz.status, 200);
+  assert.equal(await raiz.text(), '<h1>paquete</h1>');
+  const brief = await r('brief.json');
+  assert.equal(brief.status, 200);
+  assert.match(brief.headers.get('content-type'), /application\/json/);
+  const landing = await r('landing/');
+  assert.equal(await landing.text(), '<p>landing</p>');
+  assert.match((await r('landing/estilos.css')).headers.get('content-type'), /text\/css/);
+  assert.match((await r('recursos/demo-perfume-1.svg')).headers.get('content-type'), /image\/svg\+xml/);
+
+  const video = await r('anuncio.mp4', { range: 'bytes=2-5' });
+  assert.equal(video.status, 206);
+  assert.equal(video.headers.get('content-range'), 'bytes 2-5/10');
+  assert.equal(await video.text(), '2345');
+  assert.equal((await r('anuncio.mp4')).headers.get('accept-ranges'), 'bytes');
+
+  assert.equal((await r('pedido.json')).status, 404);
+  assert.equal((await r('eventos.jsonl')).status, 404);
+  assert.equal(await crudo(env.base, `/resultados/${id}/../../etc/passwd`), 404, 'raw ../ (fetch would normalize it)');
+  assert.equal(await crudo(env.base, `/resultados/${id}/landing/../pedido.json`), 404);
+  assert.equal((await r('recursos/..%2F..%2Fpedido.json')).status, 404);
+  assert.equal((await r('landing/%2E%2E/pedido.json')).status, 404);
+});
+
+test('/resultados rechaza un enlace simbólico que sale de la misión', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const afuera = fs.mkdtempSync(path.join(os.tmpdir(), 'trabajos-afuera-'));
+  t.after(() => fs.rmSync(afuera, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(afuera, 'secreto.txt'), 'secreto');
+  fs.symlinkSync(path.join(afuera, 'secreto.txt'), path.join(env.raizMisiones, id, 'recursos', 'x.svg'));
+  fs.symlinkSync(afuera, path.join(env.raizMisiones, id, 'landing'));
+  assert.equal((await fetch(`${env.base}/resultados/${id}/recursos/x.svg`)).status, 404);
+  assert.equal((await fetch(`${env.base}/resultados/${id}/landing/secreto.txt`)).status, 404);
+});
+
+test('el tercer trabajo activo devuelve 429', async (t) => {
+  const env = await entorno(t);
+  await crear(env);
+  await crear(env);
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 429);
+  assert.equal((await r.json()).error.codigo, 'DEMASIADOS_TRABAJOS');
+});
+
+test('un trabajo terminado deja de contar como activo', async (t) => {
+  const env = await entorno(t);
+  const a = await crear(env);
+  await crear(env);
+  fs.writeFileSync(path.join(env.raizMisiones, a, 'resultado.json'), JSON.stringify({ estado: 'listo', tipo: 'enlace', resumen: 'ok', advertencias: [] }));
+  assert.equal((await env.post(PEDIDO)).status, 201);
+});
+
+test('más de 5 pedidos por hora desde la misma IP devuelve 429', async (t) => {
+  const env = await entorno(t, { maxActivos: 100 });
+  for (let i = 0; i < 5; i++) assert.equal((await env.post(PEDIDO)).status, 201);
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 429);
+  assert.equal((await r.json()).error.codigo, 'LIMITE_POR_HORA');
+  env.reloj.t += 60 * 60 * 1000 + 1;
+  assert.equal((await env.post(PEDIDO)).status, 201, 'the window slides after an hour');
+});
+
+test('si no se puede avisar a GOD devuelve 503 y no deja la misión', async (t) => {
+  const env = await entorno(t, { enviarCorreoAlCeo: () => { throw new Error('hive apagado'); } });
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).error.codigo, 'HIVE_NO_DISPONIBLE');
+  assert.deepEqual(fs.readdirSync(env.raizMisiones), []);
+});
+
+test('§10: slots y plan_version en el GET', async (t) => {
+  const slots = { usados: 1, maximo: 8, ocupantes: [{ slot: 1, identidad: 'god', rol: 'god', desde: '2026-12-11T14:00:00Z' }] };
+  const env = await entorno(t, { slots: () => slots });
+  const id = await crear(env);
+  fs.mkdirSync(path.join(env.raizMisiones, id, 'planes'));
+  fs.writeFileSync(path.join(env.raizMisiones, id, 'planes', 'plan-v1.json'), '{}');
+  fs.writeFileSync(path.join(env.raizMisiones, id, 'planes', 'plan-v2.json'), '{}');
+  const j = await (await fetch(`${env.base}/api/trabajos/${id}`)).json();
+  assert.deepEqual(j.slots, slots);
+  assert.equal(j.plan_version, 2);
+});
+
+test('CORS: OPTIONS responde 204 con los permisos', async (t) => {
+  const env = await entorno(t);
+  const r = await fetch(`${env.base}/api/trabajos`, { method: 'OPTIONS' });
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  assert.match(r.headers.get('access-control-allow-methods'), /POST/);
+});
+
+test('/app sirve reset/web y no sale de la carpeta', async (t) => {
+  const env = await entorno(t);
+  assert.equal(await (await fetch(`${env.base}/app/`)).text(), '<h1>app</h1>');
+  const js = await fetch(`${env.base}/app/app.js`);
+  assert.match(js.headers.get('content-type'), /javascript/);
+  assert.equal((await fetch(`${env.base}/app/..%2F..%2Fetc%2Fpasswd`)).status, 404);
+  assert.equal((await fetch(`${env.base}/app/no-existe.js`)).status, 404);
+  const sinBarra = await fetch(`${env.base}/app`, { redirect: 'manual' });
+  assert.equal(sinBarra.status, 301);
+  assert.equal(sinBarra.headers.get('location'), '/app/');
+});
+
+test('las demás rutas no son del manejador', async (t) => {
+  const env = await entorno(t);
+  assert.equal((await fetch(`${env.base}/`)).status, 418);
+  assert.equal((await fetch(`${env.base}/cth/v1`)).status, 418);
+  assert.equal((await fetch(`${env.base}/api/otra`)).status, 418);
+});
