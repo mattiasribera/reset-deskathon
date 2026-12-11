@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Motor financiero determinista de Reset Enterprise.
-//   node reset/herramientas/finanzas.mjs <mision> [--precio <n>]
+//   node reset/herramientas/finanzas.mjs <mision> [--precio <n> | --mercado]
 // Lee pedido.json (e investigacion.json si existe) y escribe finanzas.json.
 // El modelo interpreta estos números; nunca los calcula. Todo se calcula en
 // centavos enteros. Dueño: samuel. Contrato: wiki/arquitectura.md §5.
@@ -52,9 +52,27 @@ function mediana(valores) {
   return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
 }
 
+function tamanoProducto(producto) {
+  // La primera medida suele describir el formato ofrecido.
+  const medida = producto?.match(/(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s*(ml|cl|l|mg|g|kg|oz|lb|mm|cm|m)(?![\p{L}\p{N}])/iu);
+  if (!medida) return null;
+  const [, cantidad, unidad] = medida;
+  return `${Number(cantidad.replace(',', '.'))} ${unidad.toLowerCase()}`;
+}
+
+function competidorMasBarato(competidores, producto) {
+  if (!competidores.length) return null;
+  const tamano = tamanoProducto(producto);
+  const mismoTamano = tamano === null ? [] : competidores.filter((c) => tamanoProducto(c.producto) === tamano);
+  const comparables = mismoTamano.length ? mismoTamano : competidores;
+  return comparables.reduce((menor, c) => c.precio < menor.precio ? c : menor);
+}
+
 /**
  * Cálculo puro (sin archivos). `pedido` ya validado; `investigacion` opcional.
  * `opciones.precio`: precio candidato propuesto por el agente (unidades de moneda).
+ * `opciones.mercado`: propone un precio bajo el piso de la competencia.
+ * El verificador combina las dos opciones para recalcular con el precio de mercado guardado.
  */
 export function calcularFinanzas(pedido, investigacion, opciones = {}) {
   const f = pedido.finanzas;
@@ -73,9 +91,9 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
 
   // Referencia de competencia: solo precios públicos en la misma moneda.
   let referencia = null;
-  const precios = (investigacion?.competidores ?? [])
-    .filter((c) => c && c.moneda === moneda && typeof c.precio === 'number' && c.precio > 0)
-    .map((c) => aCentavos(c.precio));
+  const competidores = (investigacion?.competidores ?? [])
+    .filter((c) => c && c.moneda === moneda && typeof c.precio === 'number' && c.precio > 0);
+  const precios = competidores.map((c) => aCentavos(c.precio));
   if (precios.length > 0) {
     referencia = { n: precios.length, minimo: aMonto(Math.min(...precios)), mediana: aMonto(mediana(precios)), maximo: aMonto(Math.max(...precios)) };
   } else {
@@ -112,17 +130,33 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
   }
 
   let precioCent;
-  let origen;
+  let origen = 'regla';
   if (opciones.precio !== undefined) {
     if (!(typeof opciones.precio === 'number' && Number.isFinite(opciones.precio) && opciones.precio > 0)) {
       throw new Error('--precio debe ser un número mayor que 0');
     }
     precioCent = aCentavos(opciones.precio);
     origen = 'agente';
-  } else {
-    precioCent = precioPorRegla(minimoCent);
-    origen = 'regla';
   }
+  if (opciones.mercado) {
+    const piso = competidorMasBarato(competidores, pedido.negocio.producto);
+    if (piso === null) {
+      advertencias.push(`Se usó el precio por regla porque no hay precios de competencia en ${moneda}.`);
+    } else {
+      const pisoCent = aCentavos(piso.precio);
+      // Restar un centavo hace que el límite superior sea estricto incluso si el piso es entero.
+      const enteroInferior = Math.floor((pisoCent - 1) / 100);
+      const precioMercadoCent = (enteroInferior - (enteroInferior + 1) % 10) * 100;
+      if (precioMercadoCent >= minimoCent) {
+        precioCent ??= precioMercadoCent;
+        origen = 'mercado';
+        supuestos.push(`Piso de mercado tomado de ${piso.nombre} (${aMonto(pisoCent)} ${moneda}).`);
+      } else {
+        advertencias.push(`Se usó el precio por regla porque ningún precio terminado en 9 alcanza el mínimo viable (${aMonto(minimoCent)} ${moneda}) y queda por debajo del piso de mercado (${aMonto(pisoCent)} ${moneda}).`);
+      }
+    }
+  }
+  precioCent ??= precioPorRegla(minimoCent);
 
   const principal = evaluar(precioCent, costoVariableCent, comision, margenObjetivo);
   const contribucionCent = aCentavos(principal.contribucion_unitaria);
@@ -163,15 +197,17 @@ export function calcularFinanzas(pedido, investigacion, opciones = {}) {
 }
 
 function leerArgs(argv) {
-  const args = { mision: undefined, precio: undefined };
+  const args = { mision: undefined, precio: undefined, mercado: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--precio') {
       const v = Number(String(argv[++i] ?? '').replace(',', '.'));
       if (!Number.isFinite(v)) throw new Error('--precio necesita un número');
       args.precio = v;
-    } else if (!args.mision) args.mision = argv[i];
+    } else if (argv[i] === '--mercado') args.mercado = true;
+    else if (!args.mision) args.mision = argv[i];
     else throw new Error(`argumento desconocido: ${argv[i]}`);
   }
+  if (args.mercado && args.precio !== undefined) throw new Error('elige --mercado o --precio');
   return args;
 }
 
@@ -180,7 +216,7 @@ export function main(argv = process.argv.slice(2)) {
   let dir;
   try {
     args = leerArgs(argv);
-    if (!args.mision) throw new Error('uso: node reset/herramientas/finanzas.mjs <mision> [--precio <n>]');
+    if (!args.mision) throw new Error('uso: node reset/herramientas/finanzas.mjs <mision> [--precio <n> | --mercado]');
     dir = resolverMision(args.mision);
   } catch (e) {
     return fallar(e.message, 2);
@@ -194,7 +230,7 @@ export function main(argv = process.argv.slice(2)) {
       const vi = validarInvestigacion(investigacion);
       if (!vi.ok) throw new Error(`investigacion.json no cumple el contrato (corrígelo antes): ${vi.errores.map((e) => `${e.campo} ${e.mensaje}`).join('; ')}`);
     }
-    const r = calcularFinanzas(pedido, investigacion, { precio: args.precio });
+    const r = calcularFinanzas(pedido, investigacion, { precio: args.precio, mercado: args.mercado });
     escribirJson(dir, 'finanzas.json', r);
     const m = r.moneda;
     const mensaje = r.viable
