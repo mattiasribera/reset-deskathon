@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd, sandboxSpawn, identityEngine
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -456,4 +456,35 @@ test('D19 sandboxSpawn: fails closed on a bad setting or a missing bwrap', () =>
     /bwrap/, 'no bwrap: refuse to start the agent instead of running it unprotected'
   );
   assert.throws(() => sandboxSpawn('god', 'opencode', [], '/x', { RESET_AGENTES_SOLO_LECTURA: '/a', RESET_BWRAP: '/no/existe' }, (p) => p === '/usr/bin/bwrap'), /bwrap/);
+});
+
+// Clean Pi agents (odd/tasks/pi-clean-agents.md S4): the engine of the contract
+// identities is chosen by configuration, without editing organizacion.json, so
+// a demo can run OpenCode, Pi, or a mix of both.
+test('identityEngine: unset keeps the registered provider', () => {
+  assert.equal(identityEngine('god', 'opencode', {}), 'opencode');
+  assert.equal(identityEngine('god', 'opencode', { RESET_AGENTES_MOTOR: '  ' }), 'opencode');
+});
+
+test('identityEngine: one engine for every contract identity, other agents untouched', () => {
+  const env = { RESET_AGENTES_MOTOR: 'pi' };
+  assert.equal(identityEngine('god', 'opencode', env), 'pi');
+  assert.equal(identityEngine('generador-landing', 'opencode', env), 'pi');
+  assert.equal(identityEngine('mi-agente', 'claude', env), 'claude');
+});
+
+test('identityEngine: a mix, a default plus per-identity engines', () => {
+  const env = { RESET_AGENTES_MOTOR: 'pi, god=opencode ,jefe-finanzas=opencode' };
+  assert.equal(identityEngine('god', 'claude', env), 'opencode');
+  assert.equal(identityEngine('jefe-finanzas', 'claude', env), 'opencode');
+  assert.equal(identityEngine('investigador-mercado', 'opencode', env), 'pi');
+  const soloUno = { RESET_AGENTES_MOTOR: 'god=pi' };
+  assert.equal(identityEngine('god', 'opencode', soloUno), 'pi');
+  assert.equal(identityEngine('jefe-mercado', 'opencode', soloUno), 'opencode', 'no default: keep the registered one');
+});
+
+test('identityEngine: an unknown engine or identity is refused', () => {
+  for (const v of ['claude', 'pi,god=codex', 'pi,nadie=pi', 'god=', 'pi,opencode']) {
+    assert.throws(() => identityEngine('god', 'opencode', { RESET_AGENTES_MOTOR: v }), /RESET_AGENTES_MOTOR/, v);
+  }
 });

@@ -28,7 +28,7 @@ import {
 } from './git';
 import { readAgentUsage, readContextTokens, resolveSessionCwd } from './transcript';
 import { SlackWebhookServer } from './slack';
-import { normalizeAgentProvider, providerPreset } from '../shared/agentProvider';
+import { normalizeAgentProvider, providerPreset, type AgentProvider } from '../shared/agentProvider';
 import { resolveCommand as resolveCliCommand } from './shellEnv';
 import { toolCatalog } from '../shared/toolCatalog';
 import { listLocalSkills, loadCatalog } from './skills';
@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, identityCwd, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, identityCwd, identityEngine, missionFromMail, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -287,7 +287,13 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
   if (!core.ptyAvailable || !core.pty) return { ok: false, error: 'node-pty unavailable' };
   const agent = core.hive.registry().agents[id];
   if (!agent) return { ok: false, error: `unknown identity ${id}` };
-  const provider = normalizeAgentProvider(agent.provider) ?? 'claude';
+  let provider: AgentProvider;
+  try {
+    // RESET_AGENTES_MOTOR may move contract identities to pi or opencode.
+    provider = normalizeAgentProvider(identityEngine(id, normalizeAgentProvider(agent.provider) ?? 'claude')) ?? 'claude';
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
   const requested = providerPreset(provider).defaultCommand;
   const local = localLlmSpawn(requested, { id, isGod: agent.isGod === true });
   const [bin, ...extraArgs] = (local?.command ?? requested).split(/\s+/);
@@ -523,8 +529,15 @@ function buildHandlers(): Map<string, Handler> {
     let tookSlot = false;
     const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown; departmentId?: unknown; isDirector?: unknown } | null;
     if (meta && typeof meta === 'object' && core.hive.enabled()) {
-      const provider = normalizeAgentProvider(meta.provider) ?? 'claude';
       if (typeof meta.id === 'string' && meta.id && meta.id !== id) agentId = meta.id;
+      // RESET_AGENTES_MOTOR: a contract identity runs on its configured engine,
+      // whatever command the UI sent (validated at boot, so this cannot throw).
+      const asked = normalizeAgentProvider(meta.provider) ?? 'claude';
+      const provider = normalizeAgentProvider(identityEngine(agentId, asked)) ?? asked;
+      if (provider !== asked) {
+        meta.provider = provider;
+        full.command = providerPreset(provider).defaultCommand;
+      }
       // Contract identities run in RESET_AGENTES_CWD, not in the UI's default folder.
       full.cwd = identityCwd(agentId, full.cwd as string);
       // The send-only prep assistant is not an agent identity: it takes no slot.
@@ -1195,6 +1208,10 @@ export async function startWebServer(opts?: {
   // D19: check the read-only setting once at boot, so a typo stops the server
   // instead of every agent spawn failing later.
   sandboxSpawn('god', 'true', [], '/');
+  identityEngine('god', 'opencode');
+  if (process.env.RESET_AGENTES_MOTOR?.trim()) {
+    console.log(`[reset] contract agents engine: ${process.env.RESET_AGENTES_MOTOR.trim()}`);
+  }
   if (process.env.RESET_AGENTES_SOLO_LECTURA?.trim()) {
     console.log(`[reset] contract agents run with read-only: ${process.env.RESET_AGENTES_SOLO_LECTURA.trim()}`);
   }
