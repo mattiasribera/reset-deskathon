@@ -7,12 +7,26 @@ Dueño: alexis. Contrato: `wiki/arquitectura.md` §9 a §11 del vault. Esquema e
 | `god` | god | (el CEO del hive) | `god.md` |
 | `jefe-mercado` ★ | jefe | `inteligencia-de-mercado` | `jefe-mercado.md` |
 | `investigador-mercado` | especialista | `inteligencia-de-mercado` | `investigador-mercado.md` |
+| `analista-consumidor` | especialista (pendiente de registro) | `inteligencia-de-mercado` | `analista-consumidor.md` |
+| `analista-tendencias` | especialista (pendiente de registro) | `inteligencia-de-mercado` | `analista-tendencias.md` |
+| `analista-resenas` | especialista (pendiente de registro) | `inteligencia-de-mercado` | `analista-resenas.md` |
 | `jefe-finanzas` ★ | jefe | `finanzas` | `jefe-finanzas.md` |
 | `especialista-precios` | especialista | `finanzas` | `especialista-precios.md` |
+| `analista-costos` | especialista (pendiente de registro) | `finanzas` | `analista-costos.md` |
+| `analista-presupuesto-publicitario` | especialista (pendiente de registro) | `finanzas` | `analista-presupuesto-publicitario.md` |
+| `analista-escenarios` | especialista (pendiente de registro) | `finanzas` | `analista-escenarios.md` |
 | `jefe-creatividad` ★ | jefe | `produccion-creativa` | `jefe-creatividad.md` |
 | `productor-audiovisual` | especialista | `produccion-creativa` | `productor-audiovisual.md` |
+| `guionista` | especialista (pendiente de registro) | `produccion-creativa` | `guionista.md` |
+| `copywriter` | especialista (pendiente de registro) | `produccion-creativa` | `copywriter.md` |
+| `director-arte` | especialista (pendiente de registro) | `produccion-creativa` | `director-arte.md` |
 | `jefe-tecnologia` ★ | jefe | `tecnologia` | `jefe-tecnologia.md` |
+| `arquitecto-web` | especialista (pendiente de registro) | `tecnologia` | `arquitecto-web.md` |
 | `generador-landing` | especialista | `tecnologia` | `generador-landing.md` |
+| `redactor-web-seo` | especialista (pendiente de registro) | `tecnologia` | `redactor-web-seo.md` |
+| `especialista-integraciones` | especialista (pendiente de registro) | `tecnologia` | `especialista-integraciones.md` |
+| `revisor-codigo` | especialista (pendiente de registro) | `tecnologia` | `revisor-codigo.md` |
+| `qa-web` | especialista (pendiente de registro) | `tecnologia` | `qa-web.md` |
 
 `organizacion.json` es el roster. Usa los mismos campos que `IDENTIDADES` (`rol`, `depto`, `dept_hive`, `agente`, `herramientas`) más `id`, `nombre`, `director`, `proveedor` (`opencode`) e `instrucciones` (ruta del `.md`). **El modelo no se fija aquí**: sale del entorno del servidor (`LOCAL_LLM_MODEL`; ver el README del repo, sección "Self-hosted model for every agent").
 
