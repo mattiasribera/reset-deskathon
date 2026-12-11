@@ -103,6 +103,12 @@ function needStr(v: unknown): string | null {
 const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf', ':']);
 
 /** Tabla de despacho: cada método WEB_V1_INVOKE → llamada directa al core. */
+/** D26: the hive as the sandbox needs it, from the hive manager itself. */
+function hiveForSandbox(core: CoreServices, isGod: boolean): { root: string; isGod: boolean } | undefined {
+  const root = core.hive.root();
+  return root ? { root, isGod } : undefined;
+}
+
 /** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
  *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
  *  no restart; it only ever travels in the agent's own env. */
@@ -311,7 +317,7 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
   // bwrap refuses the launch instead of starting the agent unprotected.
   let launch: { command: string; args: string[] };
   try {
-    launch = sandboxSpawn(id, bin, [...extraArgs, ...inj.args], identityCwd(id, agent.cwd));
+    launch = sandboxSpawn(id, bin, [...extraArgs, ...inj.args], identityCwd(id, agent.cwd), process.env, undefined, hiveForSandbox(core, agent.isGod === true));
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -574,7 +580,7 @@ function buildHandlers(): Map<string, Handler> {
       // A bad setting throws here, so the agent is refused, never started unprotected.
       let wrapped: { command: string; args: string[] };
       try {
-        wrapped = sandboxSpawn(agentId, full.command as string, (full.args as string[] | undefined) ?? [], full.cwd as string);
+        wrapped = sandboxSpawn(agentId, full.command as string, (full.args as string[] | undefined) ?? [], full.cwd as string, process.env, undefined, hiveForSandbox(core, meta.isGod === true));
       } catch (e) {
         if (tookSlot) slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
         throw httpErr('ERR-W07', (e as Error).message, 500);
