@@ -104,6 +104,17 @@ export const CONTRACT_IDENTITIES: Readonly<Record<string, { role: Role; agente: 
 });
 
 /** Role of a hive agent: a contract id wins, then god, then a department director. */
+/** Working folder for an agent terminal. The 9 contract identities always run in
+ *  RESET_AGENTES_CWD when it is set (the repo root: their instructions and
+ *  `node reset/herramientas/…` are relative to it), whoever starts them, so the
+ *  UI's default folder cannot send GOD somewhere it cannot read its instructions.
+ *  Any other agent keeps the folder it was given. */
+export function identityCwd(id: string, requested: string, env: NodeJS.ProcessEnv = process.env): string {
+  const fixed = env.RESET_AGENTES_CWD?.trim();
+  if (!fixed || !isAbsolute(fixed) || !Object.hasOwn(CONTRACT_IDENTITIES, id)) return requested;
+  return fixed;
+}
+
 export function roleOf(agent: { id: string; isGod?: boolean; isDirector?: boolean }): Role {
   const known = CONTRACT_IDENTITIES[agent.id];
   if (known) return known.role;
@@ -205,17 +216,19 @@ export class ProcessManager {
         this.cooldownUntil.set(id, now + RETRY_AFTER_MS);
         continue;
       }
+      // GOD coordinates the whole mission and already has a reserved slot: it is
+      // never put to sleep for being idle or long-running (team decision
+      // 2026-12-11). It frees its slot only when its terminal exits.
+      if (o.role === 'god') continue;
       if (now - o.since > this.options.activationCapMs) {
         this.deps.kill(id);
         this.releaseSlot(id, 'timeout');
         this.cooldownUntil.set(id, now + RETRY_AFTER_MS);
-        if (o.role !== 'god') {
-          const minutes = Math.round(this.options.activationCapMs / 60_000);
-          this.deps.tellGod(
-            `[agente detenido: tiempo] ${id}`,
-            `${id} trabajó más de ${minutes} minutos en una sola activación y se detuvo. Su memoria y sus archivos se conservan; vuelve a escribirle si debe continuar.`
-          );
-        }
+        const minutes = Math.round(this.options.activationCapMs / 60_000);
+        this.deps.tellGod(
+          `[agente detenido: tiempo] ${id}`,
+          `${id} trabajó más de ${minutes} minutos en una sola activación y se detuvo. Su memoria y sus archivos se conservan; vuelve a escribirle si debe continuar.`
+        );
         continue;
       }
       const finished = this.deps.signaledDone(id, o.since) || this.deps.mailAt(id) === undefined;

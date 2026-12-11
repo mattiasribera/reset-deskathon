@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadTs = require('./load-ts.cjs');
 
-const { localLlmFromEnv, withLocalModel, opencodeLocalEnv } = loadTs('src/main/localLlm.ts');
+const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel } = loadTs('src/main/localLlm.ts');
 
 const files = { '/secrets/llm-key': 'sk-test-123\n' };
 const readFile = (p) => {
@@ -89,4 +89,17 @@ test('opencode env: a folder ending in /* opens only its top level', () => {
   const llm = { baseUrl: 'http://x/api', model: 'm', apiKey: '' };
   const env = opencodeLocalEnv(llm, { command: 'opencode', autoMode: false, configHome: '/c', externalDirs: ['/h/hive/*', '/*', '/h/hive/agents/a'] });
   assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT).permission, { external_directory: { '/h/hive/*': 'allow', '/h/hive/agents/a/**': 'allow' } });
+});
+
+test('spawnWithLocalModel: the PTY gets one executable and the model flag as args, once', () => {
+  // The model flag travels in args (a '/' in command would make it a path) and before the hive's args.
+  assert.deepEqual(spawnWithLocalModel('opencode --model local/qwen', ['--prompt', 'hi']),
+    { command: 'opencode', args: ['--model', 'local/qwen', '--prompt', 'hi'] });
+  // The UI already passes --model: it is not added a second time.
+  assert.deepEqual(spawnWithLocalModel('opencode --model local/qwen', ['--model', 'local/qwen', '--prompt', 'hi']),
+    { command: 'opencode', args: ['--model', 'local/qwen', '--prompt', 'hi'] });
+  assert.deepEqual(spawnWithLocalModel('opencode --model local/qwen', ['-m', 'other']),
+    { command: 'opencode', args: ['-m', 'other'] });
+  assert.deepEqual(spawnWithLocalModel('opencode --model local/qwen', undefined),
+    { command: 'opencode', args: ['--model', 'local/qwen'] });
 });

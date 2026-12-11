@@ -48,6 +48,17 @@ export function withLocalModel(command: string, model: string): string {
   return `${command.trim()} --model local/${model}`;
 }
 
+/** Splits `opencode --model local/<m>` (withLocalModel's command line) for a PTY,
+ *  which resolves `command` as ONE executable name (a '/' would make it a path):
+ *  the model flag goes into args, ahead of the caller's args (--prompt), and is
+ *  dropped when the caller already passes its own --model / -m. */
+export function spawnWithLocalModel(localCommand: string, args: string[] | undefined): { command: string; args: string[] } {
+  const [command, ...extra] = localCommand.trim().split(/\s+/);
+  const rest = args ?? [];
+  const hasModel = rest.some((a) => a === '--model' || a === '-m' || a.startsWith('--model=') || a.startsWith('-m='));
+  return { command, args: hasModel ? [...rest] : [...extra, ...rest] };
+}
+
 /** Env for one OpenCode agent: provider config, the key, and a config home that
  *  keeps the host user's own ~/.config/opencode (agents, plugins) out of it. */
 export function opencodeLocalEnv(

@@ -20,7 +20,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
-import { isOpencodeCommand, localLlmFromEnv, opencodeLocalEnv, withLocalModel } from './localLlm';
+import { isOpencodeCommand, localLlmFromEnv, opencodeLocalEnv, spawnWithLocalModel, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -42,7 +42,7 @@ import { KnowledgeManager } from './knowledge';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { crearManejadorTrabajos } from './reset/trabajos';
-import { ProcessManager, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, identityCwd, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -265,7 +265,7 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
   if (!core.pty.isCommandAvailable(bin)) return { ok: false, error: `engine CLI not installed: ${bin}` };
   const inj = await core.hive.ensureAgent(
     {
-      id, name: agent.name || id, provider, cwd: agent.cwd, role: agent.role || 'agent',
+      id, name: agent.name || id, provider, cwd: identityCwd(id, agent.cwd), role: agent.role || 'agent',
       isGod: agent.isGod === true, isAssistant: agent.isAssistant === true, ...departmentFields(agent)
     },
     { semanticMemory: core.memory.active(), theme: 'dark' }
@@ -487,6 +487,8 @@ function buildHandlers(): Map<string, Handler> {
     if (meta && typeof meta === 'object' && core.hive.enabled()) {
       const provider = normalizeAgentProvider(meta.provider) ?? 'claude';
       if (typeof meta.id === 'string' && meta.id && meta.id !== id) agentId = meta.id;
+      // Contract identities run in RESET_AGENTES_CWD, not in the UI's default folder.
+      full.cwd = identityCwd(agentId, full.cwd as string);
       // The send-only prep assistant is not an agent identity: it takes no slot.
       if (meta.isAssistant !== true) {
         tookSlot = takeSlotOrQueue(core, agentId, roleOf({ id: agentId, isGod: meta.isGod === true, isDirector: meta.isDirector === true }));
@@ -510,12 +512,10 @@ function buildHandlers(): Map<string, Handler> {
     }
     const local = localLlmSpawn(full.command as string, meta && typeof meta === 'object' ? { id: agentId, isGod: meta.isGod === true } : undefined);
     if (local) {
-      // localLlmSpawn appends '--model local/<m>' to the command line. The PTY
-      // resolves `command` as ONE executable name (a '/' makes it a path), so
-      // the flag must travel as args, ahead of the hive's own args (--prompt).
-      const [bin, ...extra] = local.command.split(/\s+/);
-      full.command = bin;
-      full.args = [...extra, ...((full.args as string[] | undefined) ?? [])];
+      // One executable for the PTY; the model flag in args, once (the UI may already pass --model).
+      const split = spawnWithLocalModel(local.command, full.args as string[] | undefined);
+      full.command = split.command;
+      full.args = split.args;
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
     }
     const res = core.pty.spawn(full as never, null);
@@ -611,7 +611,7 @@ function buildHandlers(): Map<string, Handler> {
     await core.hive.ensureAgent({
       id,
       name,
-      cwd,
+      cwd: identityCwd(id, cwd),
       provider: needStr(a.provider) ?? 'opencode',
       role: needStr(a.role) ?? undefined,
       isGod: a.isGod === true
@@ -647,7 +647,7 @@ function buildHandlers(): Map<string, Handler> {
     if (!core.pty.isCommandAvailable(bin)) {
       throw httpErr('ERR-W07', `engine CLI not installed: ${bin}`, 503);
     }
-    const cwd = expandTilde(cwdIn);
+    const cwd = identityCwd(id, expandTilde(cwdIn));
     const inj = await core.hive.ensureAgent(
       { id, name, provider, cwd, role: typeof a.role === 'string' && a.role ? a.role : 'agent', ...departmentFields(a) },
       { semanticMemory: core.memory.active(), theme: 'dark' }

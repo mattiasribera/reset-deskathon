@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf
+  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, slotEvent, roleOf, identityCwd
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -66,8 +66,8 @@ test('with 8 slots taken, the ninth waits and gets in when one frees up', async 
   const waiting = nine.map(([id]) => id).find((id) => !w.procs.has(id));
   assert.deepEqual(w.pm.queued(), [waiting]);
 
-  // One agent finishes: inbox drained and quiet for longer than 45 s.
-  const first = w.launches[0];
+  // One agent finishes: inbox drained and quiet for longer than 45 s (god never sleeps).
+  const first = w.launches.find((id) => id !== 'god');
   w.mail.delete(first);
   w.now += 46_000;
   for (const id of w.procs.keys()) if (id !== first) w.procs.set(id, w.now); // the rest keep working
@@ -343,7 +343,8 @@ test('god reservation is not held for mail god already handled', async () => {
   w.now += 46_000;
   w.done.set('god', w.now);
   w.now += 1;
-  await w.pm.tick(); // god sleeps; its old mail stays unread
+  w.procs.delete('god'); // god's terminal closes; its old mail stays unread
+  await w.pm.tick();
   assert.equal(w.pm.state().used, 0);
   assert.equal(w.pm.acquireSlot('jefe-mercado', 'jefe'), 1);
   assert.equal(w.pm.acquireSlot('jefe-finanzas', 'jefe'), 2, 'no slot kept for god');
@@ -377,4 +378,42 @@ test('a slot released while its launch is in flight kills the late process', asy
   await t;
   assert.deepEqual(w.kills, ['jefe-mercado']);
   assert.equal(w.procs.size, 0);
+});
+
+test('god is never put to sleep: no idle release and no time cap; it frees its slot only by exiting', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('god', w.now);
+  await w.pm.tick();
+  assert.deepEqual(w.launches, ['god']);
+  w.mail.delete('god'); // god handled its mail
+  w.done.set('god', w.now + 1);
+  w.now += 10 * 60_000; // quiet for 10 minutes
+  await w.pm.tick();
+  w.now += 10 * 60_000; // 20 minutes in one activation, over the 15-minute cap
+  await w.pm.tick();
+  assert.deepEqual(w.kills, [], 'god is not killed for being idle or long-running');
+  assert.equal(w.pm.state().used, 1);
+  assert.equal(w.godMail.length, 0);
+  w.procs.delete('god'); // the terminal closes by itself
+  await w.pm.tick();
+  assert.equal(w.pm.state().used, 0);
+});
+
+test('a quiet jefe that finished still sleeps after the idle time', async () => {
+  const w = fakeWorld(nine);
+  w.mail.set('jefe-finanzas', w.now);
+  await w.pm.tick();
+  w.mail.delete('jefe-finanzas');
+  w.now += 46_000;
+  await w.pm.tick();
+  assert.deepEqual(w.kills, ['jefe-finanzas']);
+});
+
+test('identityCwd: the 9 contract identities run in RESET_AGENTES_CWD; other agents keep their folder', () => {
+  const env = { RESET_AGENTES_CWD: '/srv/repo' };
+  assert.equal(identityCwd('god', '/home/u/.reset-deska/home', env), '/srv/repo');
+  assert.equal(identityCwd('jefe-finanzas', '/elsewhere', env), '/srv/repo');
+  assert.equal(identityCwd('mi-agente', '/elsewhere', env), '/elsewhere');
+  assert.equal(identityCwd('god', '/home/u', {}), '/home/u', 'unset: no change');
+  assert.equal(identityCwd('god', '/home/u', { RESET_AGENTES_CWD: 'relativo' }), '/home/u', 'relative paths are ignored');
 });
