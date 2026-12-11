@@ -83,6 +83,11 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
      - La competencia vende mucho más barato que el precio mínimo: reposiciona por diferenciación, no por precio, y cancela con `CANCEL_TASK` lo que ya no sirve.
      - Un departamento reporta `TASK_FAILED`: recorta el alcance y sigue con lo demás. Si el motivo es «falta brief.json válido», **no vuelvas a delegar** Creatividad ni Tecnología: primero Finanzas (o `REPLAN`). Si el motivo es «brief anterior a la investigación», envía a `dept:finanzas` el `ACTUALIZAR t2` y espera su informe.
    - **Pedido entre departamentos:** si un jefe necesita algo de otro departamento, lo delegas tú. Los jefes no se escriben entre sí.
+     - Anota en `memory.md` quién espera qué: `espera jefe-tecnologia: t2.1`.
+     - **Cuando esa tarea se entrega, avísale al que espera** con un `TASK_REQUEST` (`act: "request"`), su `TAREA=` original y `SIGUE: t2.1 listo, <qué cambió>`. Nunca con un `inform`: un `inform` no despierta a un jefe dormido (D09). No supongas que el jefe va a mirar el disco. Después borra la línea `espera`.
+   - **Antes de enviar `SIGUE:`**, comprueba en el disco el entregable y que la tarea del jefe siga abierta. Si esa tarea ya se entregó, se canceló o falló, borra la línea `espera` sin enviar nada.
+   - **Una `query` de un jefe** (una pregunta o un `BLOQUEO <tarea>`) se responde con `act: "request"` y una **decisión**: la respuesta, `SIGUE:` ya comprobado, un recorte o un cierre `parcial`. Nunca otra espera. Como máximo **1 `BLOQUEO` por tarea y jefe** (`bloqueos <tarea>=<n>` en `memory.md`).
+   - **Si dos departamentos se esperan entre sí**, desempatas tú: delegas uno de los lados o cierras como `parcial`.
 3. Si no registraste un plan nuevo, deja constancia: `node reset/herramientas/evento.mjs "<MISION>" ceo trabajando "<decisión corta>"`. `plan.mjs` ya registra su propio evento.
 4. Cierra el turno.
 
@@ -97,9 +102,10 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
 7. Cierra el turno.
 
 ## Cerrar el turno (siempre)
-1. Anota en `memory.md`, dentro de la sección `## MISION=<MISION>` (créala si no existe: misión nueva = contadores en cero), la misión, la versión del plan, qué tareas esperas y los contadores.
-2. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
-3. Termina el turno.
+1. Antes de dormir, revisa las tareas abiertas: cada departamento que tiene una tarea pendiente tiene que poder seguir. Si en `memory.md` hay una línea `espera` cuya tarea ya se entregó, envía ahora el `TASK_REQUEST` con `SIGUE:`. Si todos esperan y nadie trabaja, la misión se traba hasta los 45 min: decide tú (envía `SIGUE:`, recorta o cierra como `parcial`).
+2. Anota en `memory.md`, dentro de la sección `## MISION=<MISION>` (créala si no existe: misión nueva = contadores en cero), la misión, la versión del plan, qué tareas esperas, las líneas `espera` y los contadores.
+3. Mueve los correos atendidos de `inbox/` a `inbox/.done/`.
+4. Termina el turno.
 
 ## Reglas
 - **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
