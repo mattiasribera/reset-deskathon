@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { envolver, ajustarTexto, dosLineas, colorSobre, camara, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
+import { esImagenDeRelleno } from './mision.mjs';
+import { envolver, ajustarTexto, dosLineas, colorSobre, camara, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo, buscarFuente } from './video.mjs';
 
 const VIDEO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'video.mjs');
 const { ffmpeg, ffprobe } = binarios();
@@ -308,7 +309,9 @@ test('una escena sin foto usa un degradado de la marca y todas llevan la barra c
   const plan = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
   const { args, textos } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
   const entradas = args.filter((a, i) => args[i - 1] === '-i');
-  assert.ok(entradas.slice(0, 3).every((e) => e.startsWith('gradients=') && e.includes('c0=0x5B2A86') && e.includes('c1=0xE8B04B')));
+  // un solo color de la marca por escena, alternando principal y secundario
+  assert.ok(entradas.slice(0, 3).every((e) => e.startsWith('gradients=')));
+  assert.deepEqual(entradas.slice(0, 3).map((e) => e.match(/c0=(0x[0-9A-Fa-f]{6})/)[1]), ['0x5B2A86', '0xE8B04B', '0x5B2A86']);
   assert.ok(!entradas.some((e) => e.startsWith('color=')), 'ya no hay fondos de color plano');
   assert.equal((filtroDe(args).match(/textfile=marca\.txt/g) ?? []).length, 3);
   assert.equal(textos['marca.txt'], 'Perfumes Aurora');
@@ -317,7 +320,7 @@ test('una escena sin foto usa un degradado de la marca y todas llevan la barra c
 test('sin color secundario, el degradado usa un tono más oscuro del principal', () => {
   const plan = { ...planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), secundario: '#5B2A86' };
   const { args } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
-  assert.ok(args.find((a) => a.startsWith('gradients=')).includes('c1=0x32174a'));
+  assert.ok(args.filter((a) => a.startsWith('gradients='))[1].includes('c0=0x32174a'));
 });
 
 test('el texto de una escena ocupa como máximo 2 líneas: se achica la letra si hace falta', () => {
@@ -384,4 +387,54 @@ test('zona segura: la barra empieza debajo del 14 % superior y los textos termin
   const g = 1 - p.colores.caja_opacidad;
   const lin = g <= 0.04045 ? g / 12.92 : ((g + 0.055) / 1.055) ** 2.4;
   assert.ok(1.05 / (lin + 0.05) >= 4.5, `contraste ${(1.05 / (lin + 0.05)).toFixed(2)}`);
+});
+
+// ── Identidad "vitrina": la misma letra y la misma etiqueta de precio que la landing ──
+test('vitrina: el video usa la letra del repo (Bricolage condensada), no la del sistema', () => {
+  const f = buscarFuente(cargarPlantilla(), {});
+  assert.equal(path.basename(f), 'bricolage-grotesque-condensada.ttf');
+  assert.ok(fs.existsSync(f));
+  assert.ok(fs.existsSync(path.join(path.dirname(f), 'OFL.txt')), 'la licencia viaja con la fuente');
+  // RESET_FUENTE sigue mandando
+  assert.equal(buscarFuente(cargarPlantilla(), { RESET_FUENTE: VIDEO }), VIDEO);
+});
+
+test('vitrina: el texto de las escenas va sobre el color de la marca, no sobre negro', () => {
+  const f = filtroDe(argumentosFfmpeg(planAg016([{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), cargarPlantilla(), 's.mp4').args);
+  assert.doesNotMatch(f, /boxcolor=black/);
+  assert.match(f, /textfile=t0-0\.txt:expansion=none:fontsize=\d+:fontcolor=white:box=1:boxcolor=0x5B2A86@/);
+});
+
+test('vitrina: el precio del cierre cuelga de una etiqueta del color secundario que se balancea', () => {
+  const { args } = argumentosFfmpeg(planAg016([{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), cargarPlantilla(), 's.mp4');
+  const f = filtroDe(args);
+  // la etiqueta: el secundario de fondo y tinta legible encima (#E8B04B es claro → negro)
+  assert.match(f, /textfile=precio\.txt:expansion=none:fontsize=\d+:fontcolor=black:box=1:boxcolor=0xE8B04B@1/);
+  assert.match(f, /rotate=a='[^']*exp\(/, 'se balancea y se asienta');
+  assert.match(f, /overlay=/);
+  // sigue habiendo una sola entrada de audio, después de las partes
+  assert.equal(args.filter((a) => a === 'anullsrc=r=44100:cl=stereo').length, 1);
+});
+
+test('vitrina: los emojis se quitan del texto (la fuente no los tiene y saldrían como cuadraditos)', () => {
+  const { textos } = argumentosFfmpeg(planAg016([{ texto: 'Huele increíble ✨🌸', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), cargarPlantilla(), 's.mp4');
+  assert.equal(textos['t0-0.txt'], 'Huele increíble');
+});
+
+
+test('vitrina: una escena con imagen de relleno usa el fondo de la marca (también el PNG hecho de un SVG de relleno)', () => {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'video-relleno-'));
+  try {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>placeholder image</text></svg>';
+    fs.writeFileSync(path.join(raiz, 'demo-1.svg'), svg);
+    fs.writeFileSync(path.join(raiz, 'demo-1.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    fs.writeFileSync(path.join(raiz, 'foto.jpg'), Buffer.from([0xff, 0xd8, 0xff]));
+    assert.equal(esImagenDeRelleno(path.join(raiz, 'demo-1.svg')), true);
+    assert.equal(esImagenDeRelleno(path.join(raiz, 'demo-1.png')), true);
+    assert.equal(esImagenDeRelleno(path.join(raiz, 'foto.jpg')), false);
+    fs.writeFileSync(path.join(raiz, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>');
+    assert.equal(esImagenDeRelleno(path.join(raiz, 'logo.svg')), false);
+  } finally {
+    fs.rmSync(raiz, { recursive: true, force: true });
+  }
 });
