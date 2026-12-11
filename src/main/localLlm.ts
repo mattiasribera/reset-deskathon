@@ -52,7 +52,7 @@ export function withLocalModel(command: string, model: string): string {
  *  keeps the host user's own ~/.config/opencode (agents, plugins) out of it. */
 export function opencodeLocalEnv(
   llm: LocalLlm,
-  opts: { command: string; autoMode: boolean; configHome: string; externalDirs?: string[] }
+  opts: { command: string; autoMode: boolean; configHome: string; /** Folders outside its cwd the agent may use; `dir/*` = top level only. */ externalDirs?: string[] }
 ): Record<string, string> {
   const models: Record<string, { name: string }> = { [llm.model]: { name: llm.model } };
   const picked = MODEL_FLAG.exec(opts.command)?.[1];
@@ -71,11 +71,17 @@ export function opencodeLocalEnv(
   const permission: Record<string, unknown> = opts.autoMode ? { edit: 'allow', bash: 'allow', webfetch: 'allow' } : {};
   // Folders outside the agent's cwd it must use without a prompt (its hive
   // mailbox, the missions root). Only these, never the whole disk.
-  if (opts.externalDirs?.length) {
-    permission.external_directory = Object.fromEntries(
-      opts.externalDirs.map((d) => [`${d.replace(/\/+$/, '')}/**`, 'allow'])
-    );
+  // A folder opens with everything under it; one ending in /* opens only its top
+  // level. A root or relative folder is skipped: it would open the whole disk, or
+  // a path relative to wherever OpenCode runs.
+  const patterns: string[] = [];
+  for (const raw of opts.externalDirs ?? []) {
+    const topOnly = raw.endsWith('/*');
+    const dir = (topOnly ? raw.slice(0, -2) : raw).replace(/\/+$/, '');
+    if (!dir.startsWith('/') || dir.length < 2) continue;
+    patterns.push(topOnly ? `${dir}/*` : `${dir}/**`);
   }
+  if (patterns.length) permission.external_directory = Object.fromEntries(patterns.map((p) => [p, 'allow']));
   if (Object.keys(permission).length) config.permission = permission;
   const env: Record<string, string> = {
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config),

@@ -78,3 +78,15 @@ test('opencode env: the hive mailbox and missions folders are reachable without 
   const none = JSON.parse(opencodeLocalEnv(llm, { command: 'opencode', autoMode: false, configHome: '/c' }).OPENCODE_CONFIG_CONTENT);
   assert.equal(none.permission, undefined);
 });
+
+test('opencode env: a root or relative folder never opens the whole disk', () => {
+  const llm = { baseUrl: 'http://x/api', model: 'm', apiKey: '' };
+  const env = opencodeLocalEnv(llm, { command: 'opencode', autoMode: false, configHome: '/c', externalDirs: ['/', 'misiones', '/h/hive/agents/a'] });
+  assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT).permission, { external_directory: { '/h/hive/agents/a/**': 'allow' } });
+});
+
+test('opencode env: a folder ending in /* opens only its top level', () => {
+  const llm = { baseUrl: 'http://x/api', model: 'm', apiKey: '' };
+  const env = opencodeLocalEnv(llm, { command: 'opencode', autoMode: false, configHome: '/c', externalDirs: ['/h/hive/*', '/*', '/h/hive/agents/a'] });
+  assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT).permission, { external_directory: { '/h/hive/*': 'allow', '/h/hive/agents/a/**': 'allow' } });
+});

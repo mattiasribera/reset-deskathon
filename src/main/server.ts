@@ -104,17 +104,21 @@ const SHELL_BUILTINS = new Set(['true', 'false', 'echo', 'exit', 'test', 'printf
 /** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
  *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
  *  no restart; it only ever travels in the agent's own env. */
-function localLlmSpawn(command: string): { command: string; env: Record<string, string> } | null {
+function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean }): { command: string; env: Record<string, string> } | null {
   const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
   if (!llm || !isOpencodeCommand(command)) return null;
   const cfg = readConfig();
   const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
   try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
   const withModel = withLocalModel(command, llm.model);
-  // The agent's mailbox lives in the hive and its work in the missions root, both
-  // outside its cwd: OpenCode may use them without stopping at a prompt.
+  // Folders outside its cwd the agent uses without a permission prompt: the
+  // missions root, its own hive folder (mailbox) and the hive's top-level files
+  // (registry.json, fleet.json, board.md). Only god gets the whole hive, since it
+  // writes spawn-requests/; another agent must not author requests as god.
   const hiveRoot = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), 'hive');
-  const externalDirs = [hiveRoot, missionsRoot()];
+  const externalDirs = [missionsRoot()];
+  if (agent?.isGod) externalDirs.push(hiveRoot);
+  else if (agent) externalDirs.push(`${hiveRoot}/*`, join(hiveRoot, 'agents', agent.id));
   return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome, externalDirs }) };
 }
 
@@ -200,7 +204,7 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
   if (!agent) return { ok: false, error: `unknown identity ${id}` };
   const provider = normalizeAgentProvider(agent.provider) ?? 'claude';
   const requested = providerPreset(provider).defaultCommand;
-  const local = localLlmSpawn(requested);
+  const local = localLlmSpawn(requested, { id, isGod: agent.isGod === true });
   const [bin, ...extraArgs] = (local?.command ?? requested).split(/\s+/);
   if (!core.pty.isCommandAvailable(bin)) return { ok: false, error: `engine CLI not installed: ${bin}` };
   const inj = await core.hive.ensureAgent(
@@ -275,7 +279,7 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
   const pm = new ProcessManager({
     now: () => Date.now(),
     identities: () => Object.entries(core.hive.registry().agents)
-      .filter(([, a]) => !a.isAssistant)
+      .filter(([, a]) => !a.isAssistant && !a.archived) // a closed or crashed agent stays down
       .map(([id, a]) => ({ id, role: roleOf({ id, isGod: a.isGod, isDirector: a.isDirector }) })),
     mailAt: (id) => newestInboxMail(core, id),
     signaledDone: (id, since) => signaledDoneSince(core, id, since),
@@ -384,10 +388,18 @@ async function intakeSpawnRequests(core: CoreServices): Promise<void> {
 }
 
 /** An agent terminal opened from the UI takes a slot first. With none free the
- *  identity is queued and the spawn is refused, so the cap holds. */
-function takeSlotOrQueue(core: CoreServices, id: string, role: ReturnType<typeof roleOf>): void {
+ *  identity is queued and the spawn is refused, so the cap holds. An identity
+ *  whose terminal is already running gets no second one. Returns true when this
+ *  call took the slot (so a failed spawn gives back only what it took). */
+function takeSlotOrQueue(core: CoreServices, id: string, role: ReturnType<typeof roleOf>): boolean {
   const rt = slotRuntimes.get(core);
-  if (!rt || rt.pm.acquireSlot(id, role) !== null) return;
+  if (!rt) return false;
+  const live = ptyOfAgent(core, id);
+  if (live && core.pty?.idleFor(live) !== undefined) {
+    throw httpErr('ERR-W05', `${id} is already running in ${live}`, 409);
+  }
+  if (rt.pm.slotOf(id) !== null) return false; // its process just ended; the tick frees the slot
+  if (rt.pm.acquireSlot(id, role) !== null) return true;
   rt.pm.request(id, role);
   const st = rt.pm.state();
   throw httpErr('ERR-W05', `No free agent slot (${st.used}/${st.max} in use); ${id} is queued and starts when one frees up`, 503);
@@ -414,10 +426,15 @@ function buildHandlers(): Map<string, Handler> {
     // Se registra el agente con meta.id y se mapea PTY→agente como en desktop.
     let seedPrompt: string | null = null;
     let agentId = id;
+    let tookSlot = false;
     const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown; departmentId?: unknown; isDirector?: unknown } | null;
     if (meta && typeof meta === 'object' && core.hive.enabled()) {
       const provider = normalizeAgentProvider(meta.provider) ?? 'claude';
       if (typeof meta.id === 'string' && meta.id && meta.id !== id) agentId = meta.id;
+      // The send-only prep assistant is not an agent identity: it takes no slot.
+      if (meta.isAssistant !== true) {
+        tookSlot = takeSlotOrQueue(core, agentId, roleOf({ id: agentId, isGod: meta.isGod === true, isDirector: meta.isDirector === true }));
+      }
       const inj = await core.hive.ensureAgent(
         {
           id: agentId,
@@ -434,15 +451,14 @@ function buildHandlers(): Map<string, Handler> {
       full.args = [...((full.args as string[] | undefined) ?? []), ...inj.args];
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...inj.env };
       seedPrompt = inj.seedPrompt ?? null;
-      takeSlotOrQueue(core, agentId, roleOf({ id: agentId, isGod: meta.isGod === true, isDirector: meta.isDirector === true }));
     }
-    const local = localLlmSpawn(full.command as string);
+    const local = localLlmSpawn(full.command as string, meta && typeof meta === 'object' ? { id: agentId, isGod: meta.isGod === true } : undefined);
     if (local) {
       full.command = local.command;
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...local.env };
     }
     const res = core.pty.spawn(full as never, null);
-    if (!res.ok && meta && typeof meta === 'object') slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
+    if (!res.ok && tookSlot) slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
     if (meta && typeof meta === 'object') {
       core.ptyToAgent.set(id, agentId);
       slotRuntimes.get(core)?.wake.noteSpawn(id);
@@ -531,7 +547,7 @@ function buildHandlers(): Map<string, Handler> {
     const provider = normalizeAgentProvider(a.provider) ?? 'claude';
     const preset = providerPreset(provider);
     const requested = typeof a.command === 'string' && a.command.trim() ? a.command.trim() : preset.defaultCommand;
-    const local = localLlmSpawn(requested);
+    const local = localLlmSpawn(requested, { id });
     const cmdLine = local?.command ?? requested;
     const [bin, ...extraArgs] = cmdLine.split(/\s+/);
     if (!core.pty.isCommandAvailable(bin)) {
@@ -544,18 +560,26 @@ function buildHandlers(): Map<string, Handler> {
     );
     const role = roleOf({ id, isDirector: a.isDirector === true });
     const rt = slotRuntimes.get(core);
-    if (rt && rt.pm.acquireSlot(id, role) === null) {
-      // No free slot: the identity is registered and starts when one frees up.
-      rt.pm.request(id, role);
-      const st = rt.pm.state();
-      return { ok: true, queued: true, ptyId, agentId: id, seedPrompt: null, slots: { used: st.used, max: st.max } };
+    let tookSlot = false;
+    if (rt) {
+      const live = ptyOfAgent(core, id);
+      if (live && core.pty.idleFor(live) !== undefined) throw httpErr('ERR-W05', `${id} is already running in ${live}`, 409);
+      if (rt.pm.slotOf(id) === null) {
+        if (rt.pm.acquireSlot(id, role) === null) {
+          // No free slot: the identity is registered and starts when one frees up.
+          rt.pm.request(id, role);
+          const st = rt.pm.state();
+          return { ok: true, queued: true, ptyId, agentId: id, seedPrompt: null, slots: { used: st.used, max: st.max } };
+        }
+        tookSlot = true;
+      }
     }
     const res = core.pty.spawn(
       { id: ptyId, cwd, command: bin, args: [...extraArgs, ...inj.args], env: { ...inj.env, ...(local?.env ?? {}) }, cols: 100, rows: 30 } as never,
       null
     );
     if (!res.ok) {
-      rt?.pm.releaseSlot(id, 'manual');
+      if (tookSlot) rt?.pm.releaseSlot(id, 'manual');
       throw httpErr('ERR-W05', res.error ?? 'spawn failed', 500);
     }
     core.ptyToAgent.set(ptyId, id);
