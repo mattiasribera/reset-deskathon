@@ -216,6 +216,35 @@ test('si el texto del cierre repite la llamada a la acción, se dibuja una sola 
   assert.ok(Object.keys(distinto).some((k) => k.startsWith('cierre-')));
 });
 
+test('el precio se dibuja una sola vez: si la llamada a la acción lo trae, se le quita', () => {
+  const ctaDe = (cta, precio = 'Bs 149') => {
+    const { textos } = argumentosFfmpeg({
+      escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+      cierre: { texto: 'Envíos a todo Bolivia', precio_texto: precio, segundos: 2, negocio: 'N', cta }, color: '#112233', secundario: '#445566'
+    }, cargarPlantilla(), 's.mp4');
+    return Object.keys(textos).filter((k) => k.startsWith('cta-')).sort().map((k) => textos[k]).join(' ');
+  };
+  // el caso de la misión trb_9mydaat0gz
+  assert.equal(ctaDe('Pide por WhatsApp (149 Bs)'), 'Pide por WhatsApp');
+  assert.equal(ctaDe('Pide por WhatsApp a Bs 149'), 'Pide por WhatsApp');
+  assert.equal(ctaDe('Bs 149.90 — pídelo hoy', 'Bs 149.90'), 'pídelo hoy');
+  assert.equal(ctaDe('Llévalo por $19,99 ya', '$19,99'), 'Llévalo ya');
+  // sin el precio, o con otro número, la llamada queda igual
+  assert.equal(ctaDe('Pide por WhatsApp'), 'Pide por WhatsApp');
+  assert.equal(ctaDe('Pack de 2 por WhatsApp'), 'Pack de 2 por WhatsApp');
+  assert.equal(ctaDe('Pide 1490 unidades'), 'Pide 1490 unidades');
+});
+
+test('si la llamada a la acción es solo el precio, no se dibuja', () => {
+  const { textos, args } = argumentosFfmpeg({
+    escenas: [{ texto: 'a', segundos: 4, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }],
+    cierre: { texto: 'Envíos a todo Bolivia', precio_texto: 'Bs 149', segundos: 2, negocio: 'N', cta: '149 Bs' }, color: '#112233', secundario: '#445566'
+  }, cargarPlantilla(), 's.mp4');
+  assert.ok(!Object.keys(textos).some((k) => k.startsWith('cta-')));
+  assert.ok(!filtroDe(args).includes('textfile=cta-'));
+  assert.equal(textos['precio.txt'], 'Bs 149');
+});
+
 // ── AG-016: movimiento, capas y ritmo ──────────────────────────────────────────
 const planAg016 = (escenas, cierre = 3) => ({
   escenas,
