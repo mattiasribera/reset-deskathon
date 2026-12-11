@@ -1,0 +1,270 @@
+#!/usr/bin/env node
+// Revisa el paquete comercial antes de que GOD cierre la misión.
+//   node reset/herramientas/verificar.mjs <mision>
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { esUrlHttps, validarRevision } from '../contratos/esquemas.mjs';
+import { calcularFinanzas } from './finanzas.mjs';
+import { agregarEvento, escribirJson, fallar, leerJson, resolverMision, rutaEnMision } from './mision.mjs';
+import { validarArchivo } from './validar.mjs';
+
+const MONTO = String.raw`-?\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*`;
+const MONTOS = new RegExp(MONTO, 'g');
+const ETIQUETAS_VACIAS = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
+const BLOQUES = new Set('address article blockquote br dd div dl dt footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p section table td th tr ul'.split(' '));
+const TEXTO_LITERAL = new Set(['script', 'style', 'title', 'textarea', 'noscript']);
+const ENTIDADES = { amp: '&', dollar: '$', gt: '>', lt: '<', nbsp: ' ', numsp: ' ', period: '.', thinsp: ' ', quot: '"', apos: "'" };
+
+function decodificar(texto) {
+  return texto.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (original, entidad) => {
+    if (!entidad.startsWith('#')) return Object.hasOwn(ENTIDADES, entidad) ? ENTIDADES[entidad] : original;
+    const hex = entidad[1].toLowerCase() === 'x';
+    const codigo = Number.parseInt(entidad.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return codigo <= 0x10ffff ? String.fromCodePoint(codigo) : original;
+  });
+}
+
+// Lee texto y atributos del HTML que genera la plantilla, sin ejecutar la página.
+function inspeccionarLanding(html) {
+  const tokens = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<(\/?)([a-z][\w:-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^"'<>])*)>|[^<]+|</gi;
+  const pila = [];
+  const precios = [];
+  let texto = '';
+  let script = false;
+  let viewport = false;
+
+  function cerrar(indice) {
+    for (const nodo of pila.splice(indice)) {
+      if (nodo.precio) precios.push(texto.slice(nodo.inicio));
+    }
+  }
+
+  for (const [token, cierre, etiqueta, atributos] of html.matchAll(tokens)) {
+    const nombre = etiqueta?.toLowerCase();
+    const padre = pila.at(-1);
+    if (TEXTO_LITERAL.has(padre?.nombre) && !(cierre && padre.nombre === nombre)) continue;
+    if (!nombre) {
+      if (!padre?.oculto && !token.startsWith('<!')) texto += decodificar(token).replace(/[\r\n\f]+/g, ' ');
+      continue;
+    }
+    if (cierre) {
+      const indice = pila.findLastIndex((nodo) => nodo.nombre === nombre);
+      if (indice >= 0) cerrar(indice);
+      if (!pila.at(-1)?.oculto && BLOQUES.has(nombre)) texto += '\n';
+      continue;
+    }
+
+    const valores = new Map();
+    for (const [, clave, doble, simple, libre] of atributos.matchAll(/([^\s=/'"<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
+      const k = clave.toLowerCase();
+      if (!valores.has(k)) valores.set(k, decodificar(doble ?? simple ?? libre ?? ''));
+    }
+    const oculto = padre?.oculto || valores.has('hidden') || nombre === 'template' || TEXTO_LITERAL.has(nombre);
+    if (nombre === 'script') script = true;
+    if (nombre === 'meta' && !padre?.oculto && valores.get('name')?.trim().toLowerCase() === 'viewport') viewport = true;
+    if (!oculto && BLOQUES.has(nombre)) texto += '\n';
+    if (!ETIQUETAS_VACIAS.has(nombre)) {
+      const precio = !oculto && (valores.has('data-precio') || /\b(?:precio|price)\b/i.test(`${valores.get('id')} ${valores.get('class')}`));
+      pila.push({ nombre, oculto, precio, inicio: texto.length });
+    }
+  }
+  cerrar(0);
+  return { texto, precios, script, viewport };
+}
+
+function valorMonto(texto) {
+  const partes = /^(-?)(\d{1,3}([., ])\d{3}(?:\3\d{3})*|\d+)(?:([.,])(\d{1,2}))?$/.exec(texto);
+  if (!partes || (partes[3] && partes[3] === partes[4])) return null;
+  const [, signo, entero, , , decimales] = partes;
+  return Number(`${signo}${entero.replace(/[., ]/g, '')}.${decimales ?? '0'}`);
+}
+
+function normalizarEspacios(texto) {
+  return texto.replace(/[ \t\u00a0\u2007\u2009\u202f]+/g, ' ');
+}
+
+function preciosLanding({ texto, precios }, moneda) {
+  const montosMarcados = precios.flatMap((precio) => normalizarEspacios(precio).match(MONTOS) ?? []);
+  if (montosMarcados.length) return montosMarcados;
+
+  const simbolo = new Intl.NumberFormat('es-BO', { style: 'currency', currency: moneda })
+    .formatToParts(0).find(({ type }) => type === 'currency')?.value;
+  const monedas = [...new Set([moneda, simbolo, ...(moneda === 'BOB' ? ['Bs.', 'Bs'] : [])])];
+  const divisa = monedas.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const limite = String.raw`(?<![\p{L}\d.,-])`;
+  const patron = new RegExp(`${limite}(?:${divisa}|precio *:?) *(${MONTO})(?!\\d|[.,]\\d)|${limite}(${MONTO}) *(?:${divisa})(?![\\p{L}\\d])`, 'giu');
+  return Array.from(normalizarEspacios(texto).matchAll(patron), (m) => m[1] ?? m[2]);
+}
+
+function compararPrecio(fuente, montos, brief) {
+  const esperado = `${brief.precio_aprobado} ${brief.moneda}`;
+  if (!montos.length) return `${fuente} no muestra un precio identificable. Se esperaba ${esperado}.`;
+  if (montos.some((monto) => valorMonto(monto) !== brief.precio_aprobado)) {
+    return `${fuente} muestra ${[...new Set(montos)].join(', ')}. El brief indica ${esperado}.`;
+  }
+  return '';
+}
+
+function verificarVideo(dir, ejecutar, ffprobe) {
+  const ruta = rutaEnMision(dir, 'anuncio.mp4');
+  if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return 'Falta el archivo anuncio.mp4.';
+  const r = ejecutar(ffprobe, [
+    '-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-select_streams', 'V:0',
+    '-show_entries', 'stream=codec_name,width,height,duration:format=duration', '-of', 'json', '-i', ruta
+  ], { encoding: 'utf8', timeout: 15_000, maxBuffer: 64 * 1024, windowsHide: true });
+  if (r.error?.code === 'ENOENT') return 'ffprobe no está disponible. Configura RESET_FFPROBE o el PATH.';
+  if (r.error?.code === 'ETIMEDOUT') return 'ffprobe excedió el tiempo de espera.';
+  if (r.error) return `No se pudo ejecutar ffprobe (${r.error.code ?? 'error'}).`;
+  if (r.status !== 0) return 'ffprobe no pudo leer anuncio.mp4.';
+
+  let datos;
+  try {
+    datos = JSON.parse(r.stdout);
+  } catch {
+    return 'ffprobe devolvió una respuesta que no es JSON válido.';
+  }
+  const video = datos?.streams?.[0];
+  if (!video) return 'ffprobe no encontró una pista de video en anuncio.mp4.';
+  const duraciones = [video.duration, datos.format?.duration].filter((d) => d !== undefined && d !== 'N/A');
+  if (video.codec_name !== 'h264' || video.width !== 720 || video.height !== 1280 ||
+      !duraciones.length || duraciones.some((d) => !(Number(d) >= 10 && Number(d) <= 15))) {
+    return `Se esperaba H.264, 720×1280 y 10–15 s. ffprobe detectó ${video.codec_name ?? 'códec desconocido'}, ` +
+      `${video.width ?? '?'}×${video.height ?? '?'} y ${duraciones.join(' / ') || 'duración desconocida'} s.`;
+  }
+  return '';
+}
+
+function archivosPlan(dir) {
+  const carpeta = rutaEnMision(dir, 'planes');
+  if (!fs.existsSync(carpeta)) return [];
+  return fs.readdirSync(carpeta)
+    .filter((nombre) => /^plan-v\d+\.json$/.test(nombre))
+    .map((nombre) => rutaEnMision(dir, `planes/${nombre}`));
+}
+
+function verificarEsquema(dir, archivo) {
+  if (archivo === 'plan.json') archivosPlan(dir); // Comprueba las rutas antes de que validarArchivo lea el historial.
+  const { errores } = validarArchivo(dir, archivo);
+  return errores.map(({ campo, mensaje }) => `${archivo}${campo ? ` · ${campo}` : ''}: ${mensaje}`).join('\n');
+}
+
+function verificarFinanzas(dir) {
+  const pedido = leerJson(dir, 'pedido.json');
+  const investigacion = leerJson(dir, 'investigacion.json');
+  const original = leerJson(dir, 'finanzas.json');
+  const opciones = original?.origen_precio === 'agente' ? { precio: original.precio_propuesto } : {};
+  const esperado = calcularFinanzas(pedido, investigacion, opciones);
+  const campos = [...new Set([...Object.keys(esperado), ...Object.keys(original)])];
+  const diferencias = campos.filter((campo) => !isDeepStrictEqual(esperado[campo], original[campo]));
+  return diferencias.length ? `El recálculo de finanzas.mjs difiere en ${diferencias.join(', ')}.` : '';
+}
+
+/** Ejecuta la revisión y registra el informe y el evento en la misión resuelta. */
+export function verificarMision(dir, { ejecutar = spawnSync, ffprobe = process.env.RESET_FFPROBE || 'ffprobe' } = {}) {
+  const comprobaciones = [];
+  const presentes = new Set(fs.readdirSync(dir));
+  function comprobar(nombre, revisar) {
+    let detalle;
+    try {
+      detalle = revisar();
+    } catch (e) {
+      detalle = e.code ? `No se pudo completar la comprobación (${e.code}).` : e.message;
+    }
+    comprobaciones.push({ nombre, ok: !detalle, detalle });
+  }
+
+  for (const archivo of ['pedido.json', 'investigacion.json', 'finanzas.json', 'brief.json', 'guion.json']) {
+    comprobar(`esquema_${archivo.slice(0, -5)}`, () => verificarEsquema(dir, archivo));
+  }
+  if (presentes.has('plan.json')) comprobar('esquema_plan', () => verificarEsquema(dir, 'plan.json'));
+  let tipoResultado;
+  if (presentes.has('resultado.json')) {
+    comprobar('esquema_resultado', () => {
+      tipoResultado = leerJson(dir, 'resultado.json')?.tipo;
+      return verificarEsquema(dir, 'resultado.json');
+    });
+  }
+  comprobar('fuente_https', () => {
+    const competidores = leerJson(dir, 'investigacion.json')?.competidores;
+    return Array.isArray(competidores) && competidores.some((c) => esUrlHttps(c?.fuente))
+      ? '' : 'investigacion.json debe incluir al menos un competidor con una fuente HTTPS.';
+  });
+  comprobar('finanzas_recalculadas', () => verificarFinanzas(dir));
+
+  let brief;
+  function comprobarPrecio(nombre, montos) {
+    brief ??= leerJson(dir, 'brief.json');
+    if (!Number.isFinite(brief?.precio_aprobado) || !/^[A-Z]{3}$/.test(brief?.moneda ?? '')) {
+      return 'brief.json debe indicar un precio aprobado y su moneda.';
+    }
+    return compararPrecio(nombre, montos(brief.moneda), brief);
+  }
+  comprobar('precio_guion_igual_brief', () => comprobarPrecio('El cierre de guion.json', () => {
+    const precio = leerJson(dir, 'guion.json')?.cierre?.precio_texto;
+    return typeof precio === 'string' ? normalizarEspacios(precio).match(MONTOS) ?? [] : [];
+  }));
+
+  let landing;
+  comprobar('landing_html', () => {
+    const ruta = rutaEnMision(dir, 'landing/index.html');
+    if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) return 'Falta el archivo landing/index.html.';
+    landing = inspeccionarLanding(fs.readFileSync(ruta, 'utf8'));
+    return '';
+  });
+  const faltaLanding = 'No se pudo leer landing/index.html.';
+  comprobar('precio_landing_igual_brief', () => landing
+    ? comprobarPrecio('landing/index.html', (moneda) => preciosLanding(landing, moneda)) : faltaLanding);
+  comprobar('landing_sin_script', () => !landing ? faltaLanding : landing.script ? 'landing/index.html contiene una etiqueta <script>.' : '');
+  comprobar('landing_meta_viewport', () => !landing ? faltaLanding : landing.viewport ? '' : 'Falta meta viewport en landing/index.html.');
+  comprobar('anuncio_ffprobe', () => verificarVideo(dir, ejecutar, ffprobe));
+
+  if (tipoResultado === 'enlace') {
+    comprobar('conocimiento_zip', () => fs.statSync(rutaEnMision(dir, 'conocimiento.zip'), { throwIfNoEntry: false })?.isFile()
+      ? '' : 'El resultado de tipo enlace requiere el archivo conocimiento.zip.');
+    comprobar('plan_versionado', () => archivosPlan(dir).some((ruta) => /plan-v[1-9]\d*\.json$/.test(ruta) && fs.statSync(ruta).isFile())
+      ? '' : 'El resultado de tipo enlace requiere al menos una versión en planes/ (plan-v<N>.json).');
+  }
+
+  for (const archivo of ['revision.json', 'eventos.jsonl']) {
+    const info = fs.lstatSync(rutaEnMision(dir, archivo), { throwIfNoEntry: false });
+    if (info && !info.isFile()) throw new Error(`${archivo} debe ser un archivo regular de la misión`);
+  }
+  const anterior = leerJson(dir, 'revision.json', { opcional: true });
+  const previa = validarRevision(anterior).ok ? anterior : undefined;
+  const revision = {
+    aprobado: comprobaciones.every(({ ok }) => ok),
+    intento: Math.min((previa?.intento ?? 0) + 1, 3),
+    comprobaciones,
+    devoluciones: previa?.devoluciones ?? []
+  };
+  escribirJson(dir, 'revision.json', revision);
+  agregarEvento(dir, {
+    agente: 'ceo', identidad: 'god', rol: 'god', estado: revision.aprobado ? 'listo' : 'error',
+    mensaje: revision.aprobado ? 'Revisión determinista aprobada' : 'La revisión determinista encontró comprobaciones pendientes',
+    ts: new Date().toISOString(), artefacto: { tipo: 'revision', ruta: 'revision.json' }
+  });
+  return revision;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  if (argv.length !== 1) return fallar('uso: node reset/herramientas/verificar.mjs <mision>', 2);
+  let revision;
+  try {
+    revision = verificarMision(resolverMision(argv[0]));
+  } catch (e) {
+    return fallar(e.message);
+  }
+  if (!revision.aprobado) {
+    const fallidas = revision.comprobaciones.filter(({ ok }) => !ok);
+    process.stderr.write(`RECHAZADO: revision.json escrito.\n${fallidas.map(({ nombre, detalle }) => `- ${nombre}: ${detalle}`).join('\n')}\n`);
+    process.exitCode = 1;
+  } else {
+    process.stdout.write('OK: revisión aprobada y revision.json escrito.\n');
+  }
+  return revision;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
