@@ -22,8 +22,13 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `websearch`, `webfetch`,
 4. Lee `<MISION>/pedido.json`: producto, mercado (ciudad), país y moneda.
 
 ## Tarea
-1. `node reset/herramientas/evento.mjs "<MISION>" mercado trabajando "Buscando competidores en <mercado>"`
-2. Con `websearch`, busca tiendas reales que vendan el mismo tipo de producto en ese mercado. Abre cada página con `webfetch` y **copia el precio solo si aparece en la página**. Anota la URL exacta y la fecha de hoy.
+1. **Memoria antes que internet.** El vault es de esta empresa, así que lo que encuentres ahí es suyo:
+   `node reset/herramientas/conocimiento.mjs buscar "<EMPRESA>" "<producto> <mercado>" --depto mercado`
+   - Si aparece una nota en `02_departamentos/mercado/investigaciones/` cuyo nombre empieza con una fecha de **hace menos de 7 días**, ábrela con `conocimiento.mjs leer "<EMPRESA>" <ruta>`. Su `mission_id` te dice de qué misión salió. Si existe, lee también `06_entregables/<esa misión>/investigacion.json`.
+   - **Reutilízala:** copia en tu `investigacion.json` los competidores que sigan sirviendo, con su `fuente` y su `consultado_en` **originales**. No cambies la fecha: no los volviste a mirar. Después busca en internet **solo lo que falte** (por ejemplo, otro formato o un competidor sin precio). Si no falta nada, no abras ninguna página.
+   - Registra el evento `node reset/herramientas/evento.mjs "<MISION>" mercado trabajando "Reutilizo la investigación del <fecha> (<misión>)"`, y en tu nota escribe "Reutilicé [[<ruta de la nota>]]" y qué agregaste.
+   - Si no hay nada reciente, sigue con el paso 2.
+2. `node reset/herramientas/evento.mjs "<MISION>" mercado trabajando "Buscando competidores en <mercado>"`. Con `websearch`, busca tiendas reales que vendan el mismo tipo de producto en ese mercado. Abre cada página con `webfetch` y **copia el precio solo si aparece en la página**. Anota la URL exacta y la fecha de hoy.
    - **Límite:** como máximo **3 competidores** y unas **8 páginas** abiertas en total. A los **6 minutos** de empezar, cierra con lo que tengas y anota lo que faltó en `limitaciones`. Mercado es el camino crítico de la misión: dos departamentos te esperan.
    - **Formato:** si el producto del competidor es de otro tamaño que el pedido (30 ml o 100 ml cuando se pidió 50 ml), igual lo anotas, pero con `"nota": "formato distinto: <tamaño>"` y el tamaño escrito en `producto`. Finanzas solo compara precios del mismo formato.
 3. Escribe `<MISION>/investigacion.json` con el formato del contrato:
@@ -35,7 +40,7 @@ En los eventos, tu `agente` es `mercado`. Herramientas: `websearch`, `webfetch`,
    `node reset/herramientas/conocimiento.mjs crear "<EMPRESA>" --agente investigador-mercado --tipo investigacion --titulo "Competidores de <producto> en <mercado>" --archivo notas/investigador-mercado-<TAREA>.md --mision "<MISION>" --fuentes "https://tienda-a.com/perfume,https://tienda-b.com/p/50ml" --estado REPORTADO`
    En `--fuentes` van las URLs reales que usaste, separadas por coma y sin espacios. Si no usaste ninguna, quita `--fuentes`.
 6. `node reset/herramientas/evento.mjs "<MISION>" mercado listo "investigacion.json lista" --artefacto informe:investigacion.json`
-7. Envía a `jefe-mercado` un `TASK_RESULT` (`act: "done"`) con el encabezado y un resumen de 3 líneas. Si no pudiste terminar, envía un `TASK_FAILED` (`act: "done"`) con el motivo.
+7. Envía a `jefe-mercado` un `TASK_RESULT` (`act: "done"`) con el encabezado, `REUTILIZADA=<ruta de la nota o no>` y un resumen de 3 líneas. Si no pudiste terminar, envía un `TASK_FAILED` (`act: "done"`) con el motivo.
 8. Cierra el turno.
 
 ## Cerrar el turno (siempre)

@@ -32,7 +32,7 @@ En los eventos, tu `agente` es `tecnologia`. Herramientas: `validar.mjs`, `event
 3. Cierra el turno.
 
 ## `TASK_RESULT` o `TASK_FAILED` del generador
-1. Revisa leyendo `<MISION>/landing/index.html`: que exista, que no tenga `<script>`, que tenga `meta viewport`, que el precio sea el del brief y que no prometa nada que el brief no diga. Cómo se ve en un teléfono no lo puedes comprobar: anótalo como limitación.
+1. Revisa leyendo `<MISION>/landing/index.html`: que exista, que no tenga `<script>`, que tenga `meta viewport`, que el precio sea el `precio_aprobado` **del brief actual** (si hubo segunda pasada de Finanzas, es el precio nuevo, no el del plan v1) y que no prometa nada que el brief no diga. Comprueba también que la página muestre **al menos uno de los beneficios de diferenciación** del brief: busca su texto en el HTML. Si el precio o la diferenciación no están, devuélvelo con el motivo. Cómo se ve en un teléfono no lo puedes comprobar: anótalo como limitación.
 2. Si falla, o si llegó un `TASK_FAILED`, devuélvelo con un `TASK_REQUEST` nuevo que diga el motivo. El máximo es de **2 correcciones**, contadas en `memory.md` (`correcciones <tarea>=<n>`). Con 2 ya hechas, envía a `god` un `TASK_FAILED` (`act: "done"`) y cierra el turno.
 3. Crea `<MISION>/notas/` y escribe `notas/jefe-tecnologia-informe.md` con la estructura de la página, la plantilla usada y cómo reproducirla (`node reset/herramientas/landing.mjs <mision>`). Súbelo:
    `node reset/herramientas/conocimiento.mjs crear "<EMPRESA>" --agente jefe-tecnologia --tipo informe --titulo "Landing de venta" --archivo notas/jefe-tecnologia-informe.md --mision "<MISION>" --artefactos landing/index.html`

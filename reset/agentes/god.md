@@ -36,7 +36,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
    - Valídalo con `node reset/herramientas/validar.mjs "<MISION>" resultado.json`.
    - Cierra el turno: sin pedido válido no hay vault ni nada que exportar.
 2. `node reset/herramientas/conocimiento.mjs init "<EMPRESA>" --desde "<MISION>"` y anota `vault listo` en la sección `## MISION=<MISION>` de `memory.md`.
-3. `node reset/herramientas/conocimiento.mjs contexto "<EMPRESA>" --agente god --mision "<MISION>"`. Si ya hay una investigación de este mercado, dilo en el correo a Mercado para que la reutilice.
+3. `node reset/herramientas/conocimiento.mjs contexto "<EMPRESA>" --agente god --mision "<MISION>"`. Si ya hay una investigación de este mercado de hace menos de 7 días (la fecha va al principio del nombre de la nota), agrega `REUTILIZAR=<ruta de la nota>` en el correo a Mercado y escríbelo en el `objetivo` de t1 del plan ("Reutilizar la investigación del <fecha> y completar lo que falte"). Así la reutilización queda en el plan y en la web.
 4. `node reset/herramientas/evento.mjs "<MISION>" ceo trabajando "Entendí el pedido: <una línea>"`
 5. Crea `<MISION>/propuestas/` y escribe `plan-1.json`. Este plan por defecto es válido para el contrato:
    ```json
