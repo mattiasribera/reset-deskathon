@@ -38,6 +38,8 @@ import { DEFAULT_ORG_TRIGGER, type WebhookTrigger } from '../shared/triggers';
 import { INTEGRATION_TEMPLATES } from '../shared/integrations';
 import { listRecordsRedacted } from './integrations';
 import { KnowledgeManager } from './knowledge';
+import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
+import { inboxNudgeText } from '../shared/hiveNudge';
 import { ProcessManager, missionFromMail, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
@@ -109,7 +111,11 @@ function localLlmSpawn(command: string): { command: string; env: Record<string, 
   const configHome = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), '.opencode-config');
   try { mkdirSync(configHome, { recursive: true }); } catch { /* opencode creates it if it can */ }
   const withModel = withLocalModel(command, llm.model);
-  return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome }) };
+  // The agent's mailbox lives in the hive and its work in the missions root, both
+  // outside its cwd: OpenCode may use them without stopping at a prompt.
+  const hiveRoot = join(process.env.HARNESS_HOME || cfg.harnessHome || process.cwd(), 'hive');
+  const externalDirs = [hiveRoot, missionsRoot()];
+  return { command: withModel, env: opencodeLocalEnv(llm, { command: withModel, autoMode: cfg.autoMode, configHome, externalDirs }) };
 }
 
 // ── BE-005: agent process slots ──
@@ -121,6 +127,9 @@ interface SlotRuntime {
   pm: ProcessManager;
   /** identity → mission folder of its current activation (for eventos.jsonl). */
   missionOf: Map<string, string>;
+  /** Types the inbox nudge into idle live agents (desktop runs it from index.ts;
+   *  without it a live agent never reads mail that arrives after it booted). */
+  wake: WorkerWakeWatchdog;
   timer: ReturnType<typeof setInterval>;
 }
 const slotRuntimes = new WeakMap<CoreServices, SlotRuntime>();
@@ -211,6 +220,7 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
   );
   if (!res.ok) return { ok: false, error: res.error ?? 'spawn failed' };
   core.ptyToAgent.set(ptyId, id);
+  slotRuntimes.get(core)?.wake.noteSpawn(ptyId);
   broadcast('hive:agentSpawned', {
     id, name: agent.name || id, provider, cwd: agent.cwd, role: agent.role,
     isGod: agent.isGod === true, isAssistant: agent.isAssistant === true, ptyId
@@ -221,6 +231,40 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
 function tellGod(core: CoreServices, subject: string, body: string): void {
   try { core.hive.send({ to: 'god', act: 'inform', subject, body }, 'system'); } catch (e) {
     console.error('[slots] could not mail god:', e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Nudge live agents that sit idle on unread mail, with the same guards and the
+ *  same text as the desktop beat (index.ts runWorkerWakeBeat). Unlike desktop,
+ *  god is a candidate too: the web server has no god heartbeat to re-engage it. */
+function runWakeBeat(core: CoreServices, rt: SlotRuntime): void {
+  const pty = core.pty;
+  if (!pty) return;
+  const facts: WorkerWakeFacts[] = [];
+  for (const { identity } of rt.pm.state().occupants) {
+    const ptyId = ptyOfAgent(core, identity);
+    if (!ptyId) continue;
+    const snap = core.control.snapshot(identity);
+    facts.push({
+      agentId: identity,
+      isGod: false,
+      ptyId,
+      lastOutputAt: pty.lastOutputAt(ptyId) ?? 0,
+      inboxIds: core.hive.inbox(identity).map((m) => m.id).filter(Boolean),
+      autoDeliveryPaused: snap.autoDeliveryPaused,
+      paused: snap.paused,
+      halted: snap.halted
+    });
+  }
+  for (const agentId of rt.wake.decide(facts, Date.now())) {
+    const ptyId = ptyOfAgent(core, agentId);
+    const ids = core.hive.inbox(agentId).map((m) => m.id).filter(Boolean);
+    if (!ptyId || !ids.length) continue;
+    const wrote = pty.write(ptyId, inboxNudgeText(ids));
+    if (!wrote.ok) continue;
+    console.log(`[slots] nudged ${agentId} (${ids.length} unread)`);
+    // Text first, Enter as its own keystroke, like the renderer's submitToPty.
+    setTimeout(() => { try { pty.write(ptyId, '\r'); } catch { /* gone */ } }, 140);
   }
 }
 
@@ -247,6 +291,7 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
       // natural-exit handler, so the identity sleeps instead of being archived.
       pty.kill(ptyId);
       core.ptyToAgent.delete(ptyId);
+      slotRuntimes.get(core)?.wake.forget(id, ptyId);
       broadcast(`pty:exit:${ptyId}`, { exitCode: 0, signal: 0 });
     },
     tellGod: (subject, body) => tellGod(core, subject, body),
@@ -276,12 +321,13 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
     intakeRunning = true;
     void intakeSpawnRequests(core)
       .then(() => pm.tick())
+      .then(() => runWakeBeat(core, rt))
       .catch((e) => console.error('[slots] tick failed:', e instanceof Error ? e.message : String(e)))
       .finally(() => { intakeRunning = false; });
   }, SLOT_TICK_MS);
   timer.unref?.();
   console.log(`[slots] up to ${options.max} agent processes (idle ${options.idleMs / 1000}s, cap ${options.activationCapMs / 60_000} min)`);
-  const rt = { pm, missionOf, timer };
+  const rt: SlotRuntime = { pm, missionOf, timer, wake: new WorkerWakeWatchdog() };
   slotRuntimes.set(core, rt);
   return rt;
 }
@@ -399,6 +445,7 @@ function buildHandlers(): Map<string, Handler> {
     if (!res.ok && meta && typeof meta === 'object') slotRuntimes.get(core)?.pm.releaseSlot(agentId, 'manual');
     if (meta && typeof meta === 'object') {
       core.ptyToAgent.set(id, agentId);
+      slotRuntimes.get(core)?.wake.noteSpawn(id);
       broadcast?.('hive:agentSpawned', {
         id: agentId,
         name: typeof meta.name === 'string' && meta.name ? meta.name : agentId,
@@ -512,6 +559,7 @@ function buildHandlers(): Map<string, Handler> {
       throw httpErr('ERR-W05', res.error ?? 'spawn failed', 500);
     }
     core.ptyToAgent.set(ptyId, id);
+    rt?.wake.noteSpawn(ptyId);
     const reg = core.hive.registry().agents[id];
     broadcast?.('hive:agentSpawned', {
       id,

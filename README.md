@@ -49,6 +49,20 @@ LOCAL_LLM_API_KEY_FILE=/path/to/llm-key           # or LOCAL_LLM_API_KEY=…
 `OLLAMA_HOST` (a bare Ollama origin) still fills the base URL for opencode,
 crush and qwen without changing the default engine.
 
+### Agent process slots (web server)
+
+The web server never runs more than `MAX_CONCURRENT_AGENT_PROCESSES` agent terminals at once, counting god, department heads and specialists. Every agent terminal takes a slot: opening one from the UI, `hive.spawn`, god's `spawn-requests/*.json` and relaunches. Without a free slot the identity waits in a queue: god first, then heads, then specialists, and every 2 minutes of waiting raises it one level. While god sleeps with unread mail, the last free slot is kept for god.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MAX_CONCURRENT_AGENT_PROCESSES` | `8` | Live agent terminals at most. The server refuses to start unless it is an integer from 1 to 16. |
+| `RESET_IDLE_SEGUNDOS` | `45` | An agent that signaled done (or has an empty inbox) and printed nothing for this long is put to sleep: its terminal and process group are killed, its identity and memory stay. |
+| `RESET_TIMEOUT_ACTIVACION_MIN` | `15` | Hard cap for one activation. The agent is stopped and god gets "[agente detenido: tiempo] <id>". |
+
+A sleeping identity is relaunched when new mail reaches its inbox. A live agent that sits idle on unread mail gets the same inbox nudge the desktop app types. Each slot change is pushed as `reset:slots` over the WebSocket, and when the agent works on a mission it is also written to that mission's `eventos.jsonl` with `identidad`, `rol` and `slot`. OpenCode agents may use the hive folder and the missions root (`RESET_MISIONES`) without a permission prompt; nothing else outside their working folder.
+
+Each OpenCode agent uses about 1 GB of RAM, so size the maximum to the machine.
+
 ## Tests
 
 ```bash
