@@ -54,7 +54,7 @@ export const IDENTIDADES = Object.freeze({
   'qa-web': { rol: 'especialista', agente: 'tecnologia', depto: 'tecnologia', dept_hive: 'tecnologia', herramientas: ['conocimiento.mjs', 'verificar.mjs'] }
 });
 export const ROLES = ['god', 'jefe', 'especialista', 'sistema'];
-export const ACCIONES_GOD = ['DELEGATE', 'DELEGATE_PARALLEL', 'REQUEST_INFORMATION', 'REQUEST_DEPARTMENT_REPORT', 'REVIEW', 'REPLAN', 'CHANGE_PRIORITY', 'CANCEL_TASK', 'REQUEST_APPROVAL', 'WAIT', 'COMPLETE', 'FAIL'];
+export const ACCIONES_GOD = ['PLAN', 'EXTEND_PLAN', 'DELEGATE', 'DELEGATE_PARALLEL', 'REQUEST_INFORMATION', 'REQUEST_DEPARTMENT_REPORT', 'REVIEW', 'REPLAN', 'CHANGE_PRIORITY', 'CANCEL_TASK', 'REQUEST_APPROVAL', 'WAIT', 'COMPLETE', 'FAIL'];
 export const MAX_VERSIONES_PLAN = 5;
 export const MAX_SLOT = 16;
 
@@ -256,7 +256,7 @@ export function validarEvento(e) {
 
 /**
  * Valida una propuesta de plan (o una versión ya registrada).
- * `anteriores`: tareas de versiones previas (para dependencias y CANCEL_TASK).
+ * `anteriores`: tareas de versiones previas. Cada versión solo declara tareas nuevas.
  */
 export function validarPlan(plan, anteriores = []) {
   const { err, fin } = nuevo();
@@ -268,7 +268,14 @@ export function validarPlan(plan, anteriores = []) {
   if (plan.version !== undefined && !(Number.isInteger(plan.version) && plan.version >= 1 && plan.version <= MAX_VERSIONES_PLAN)) {
     err('version', `entero de 1 a ${MAX_VERSIONES_PLAN}`);
   }
-  texto(plan.motivo, 'motivo', err, { max: 300 });
+  const acciones = Array.isArray(plan.acciones) ? plan.acciones : [];
+  const extension = acciones.some((a) => a?.accion === 'EXTEND_PLAN');
+  const replan = acciones.some((a) => a?.accion === 'REPLAN');
+  if (replan && typeof plan.motivo === 'string' && plan.motivo.trim().length < 20) {
+    err('motivo', 'REPLAN exige un motivo de al menos 20 caracteres');
+  } else {
+    texto(plan.motivo, 'motivo', err, { max: 300 });
+  }
   if (plan.basado_en !== undefined && (!Array.isArray(plan.basado_en) || plan.basado_en.some((n) => !Number.isInteger(n) || n < 1))) {
     err('basado_en', 'lista de números de evento (seq)');
   }
@@ -281,6 +288,7 @@ export function validarPlan(plan, anteriores = []) {
     if (!esObjeto(t)) return err(c, 'debe ser un objeto');
     soloCampos(t, c, ['id', 'agente', 'objetivo', 'dependencias', 'herramientas', 'entregable'], err);
     if (typeof t.id !== 'string' || !RE_ID_TAREA.test(t.id)) err(`${c}.id`, 'id inválido');
+    else if (extension && previas.has(t.id)) err(`${c}.id`, `EXTEND_PLAN solo agrega tareas nuevas: ${t.id} ya existe`);
     else if (ids.has(t.id) || previas.has(t.id)) err(`${c}.id`, `id repetido (también cuenta en versiones anteriores): ${t.id}`);
     else ids.set(t.id, t);
     const ident = IDENTIDADES[t.agente];
@@ -316,8 +324,8 @@ export function validarPlan(plan, anteriores = []) {
   };
   for (const id of ids.keys()) if (visitar(id, [])) break;
 
-  if (!Array.isArray(plan.acciones) || plan.acciones.length === 0) err('acciones', 'debe ser una lista con al menos una acción');
-  else plan.acciones.forEach((a, i) => {
+  if (acciones.length === 0) err('acciones', 'debe ser una lista con al menos una acción');
+  acciones.forEach((a, i) => {
     const c = `acciones[${i}]`;
     if (!esObjeto(a)) return err(c, 'debe ser un objeto');
     soloCampos(a, c, ['accion', 'destino', 'tarea', 'nota'], err);
@@ -328,6 +336,9 @@ export function validarPlan(plan, anteriores = []) {
     } else if (a.destino !== undefined && !Object.hasOwn(IDENTIDADES, a.destino)) err(`${c}.destino`, 'identidad no registrada');
     if (['DELEGATE', 'DELEGATE_PARALLEL', 'CANCEL_TASK', 'CHANGE_PRIORITY', 'REVIEW'].includes(a.accion)) {
       if (typeof a.tarea !== 'string' || !existe(a.tarea)) err(`${c}.tarea`, 'tiene que nombrar una tarea existente');
+    }
+    if (extension && ['CANCEL_TASK', 'CHANGE_PRIORITY'].includes(a.accion) && previas.has(a.tarea)) {
+      err(`${c}.tarea`, `EXTEND_PLAN debe conservar la tarea existente ${a.tarea}`);
     }
     if ((a.accion === 'DELEGATE' || a.accion === 'DELEGATE_PARALLEL') && ids.has(a.tarea)) {
       const t = ids.get(a.tarea);

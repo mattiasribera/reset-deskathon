@@ -361,10 +361,44 @@ test('plan v2: identidades, acciones de GOD, dependencias y ciclos', () => {
   otroDepto.acciones[0].destino = 'jefe-finanzas';
   assert.ok(validarPlan(otroDepto).errores.some((e) => e.mensaje.includes('otro departamento')));
   // una versión nueva puede depender de tareas de versiones anteriores, pero no repetir ids
-  const v2 = { motivo: 'REPLAN', acciones: [{ accion: 'REPLAN' }], tareas: [{ id: 't3', agente: 'jefe-mercado', objetivo: 'y', dependencias: ['t1'], herramientas: [], entregable: 'investigacion.json' }] };
+  const v2 = { motivo: 'Ampliar el análisis al segmento premium', acciones: [{ accion: 'REPLAN' }], tareas: [{ id: 't3', agente: 'jefe-mercado', objetivo: 'y', dependencias: ['t1'], herramientas: [], entregable: 'investigacion.json' }] };
   assert.deepEqual(validarPlan(v2, bueno.tareas).errores, []);
   v2.tareas[0].id = 't1';
   assert.equal(validarPlan(v2, bueno.tareas).ok, false);
+});
+
+test('PLAN declara tareas y EXTEND_PLAN agrega tareas conservando las previas', () => {
+  const previa = {
+    id: 't1', agente: 'investigador-mercado', objetivo: 'Identificar precios comparables',
+    dependencias: [], herramientas: ['websearch'], entregable: 'investigacion.json'
+  };
+  const inicial = { motivo: 'Primera fase', acciones: [{ accion: 'PLAN' }], tareas: [previa] };
+  assert.deepEqual(validarPlan(inicial).errores, []);
+
+  const extension = {
+    motivo: 'Programar el cálculo de precios',
+    acciones: [{ accion: 'EXTEND_PLAN' }, { accion: 'DELEGATE', destino: 'jefe-finanzas', tarea: 't2' }],
+    tareas: [{
+      id: 't2', agente: 'especialista-precios', objetivo: 'Calcular el precio',
+      dependencias: ['t1'], herramientas: ['finanzas.mjs'], entregable: 'finanzas.json'
+    }]
+  };
+  assert.deepEqual(validarPlan(extension, inicial.tareas).errores, []);
+  const modifica = { ...extension, tareas: [...extension.tareas, { ...previa, objetivo: 'Buscar en otro mercado' }] };
+  assert.ok(validarPlan(modifica, inicial.tareas).errores.some((e) => e.campo === 'tareas[1].id' && /EXTEND_PLAN/.test(e.mensaje)));
+
+  for (const accion of ['CANCEL_TASK', 'CHANGE_PRIORITY']) {
+    const altera = { ...extension, acciones: [...extension.acciones, { accion, tarea: 't1' }] };
+    assert.ok(validarPlan(altera, inicial.tareas).errores.some((e) => e.campo === 'acciones[2].tarea' && /EXTEND_PLAN/.test(e.mensaje)));
+  }
+});
+
+test('REPLAN exige un motivo de al menos 20 caracteres sin espacios en los extremos', () => {
+  const plan = { acciones: [{ accion: 'REPLAN' }], tareas: [] };
+  for (const motivo of [undefined, '   ', `   ${'a'.repeat(19)}   `]) {
+    assert.ok(validarPlan({ ...plan, motivo }).errores.some(({ campo }) => campo === 'motivo'));
+  }
+  assert.deepEqual(validarPlan({ ...plan, motivo: 'a'.repeat(20) }).errores, []);
 });
 
 test('investigación: fuente https obligatoria', () => {

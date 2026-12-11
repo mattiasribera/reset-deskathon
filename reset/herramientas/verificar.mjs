@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Revisa el paquete comercial antes de que GOD cierre la misión.
-//   node reset/herramientas/verificar.mjs <mision>
+//   node reset/herramientas/verificar.mjs <mision> [--etapa comercial]
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -185,13 +185,13 @@ function archivosPlan(dir) {
     .map((nombre) => rutaEnMision(dir, `planes/${nombre}`));
 }
 
-function verificarEsquema(dir, archivo) {
+function verificarEsquema(dir, archivo, comercial = false) {
   if (archivo === 'plan.json') archivosPlan(dir); // Comprueba las rutas antes de que validarArchivo lea el historial.
   let validacion;
   if (archivo === 'finanzas.json') {
     const finanzas = leerJson(dir, archivo);
     // Los importes de mercado y de la estrategia se recalculan en finanzas_recalculadas.
-    if (['mercado', 'estrategia'].includes(finanzas?.origen_precio)) validacion = validarFinanzasForma(finanzas);
+    if (comercial || ['mercado', 'estrategia'].includes(finanzas?.origen_precio)) validacion = validarFinanzasForma(finanzas);
   }
   const { errores } = validacion ?? validarArchivo(dir, archivo);
   return errores.map(({ campo, mensaje }) => `${archivo}${campo ? ` · ${campo}` : ''}: ${mensaje}`).join('\n');
@@ -258,45 +258,88 @@ function verificarNumerosOportunidades(dir) {
   return sinRespaldo.size ? `Faltan valores de respaldo en investigación o finanzas para ${[...sinRespaldo].join(', ')}.` : '';
 }
 
-/** Ejecuta la revisión y registra el informe y el evento en la misión resuelta. */
+function verificarPrecioBrief(dir) {
+  const aprobado = leerJson(dir, 'brief.json')?.precio_aprobado;
+  const propuesto = leerJson(dir, 'finanzas.json')?.precio_propuesto;
+  if (!Number.isFinite(propuesto)) return 'Confirma con Finanzas que finanzas.json indique un precio propuesto.';
+  return aprobado === propuesto
+    ? '' : `brief.precio_aprobado (${aprobado ?? 'sin precio'}) debe ser igual a finanzas.precio_propuesto (${propuesto}).`;
+}
+
+function exigirArchivoRegular(dir, archivo) {
+  const info = fs.lstatSync(rutaEnMision(dir, archivo), { throwIfNoEntry: false });
+  if (info && !info.isFile()) throw new Error(`${archivo} debe ser un archivo regular de la misión`);
+}
+
+function guardarRevision(dir, archivo, comprobaciones) {
+  exigirArchivoRegular(dir, archivo);
+  const anterior = leerJson(dir, archivo, { opcional: true });
+  const previa = validarRevision(anterior).ok ? anterior : undefined;
+  const revision = {
+    aprobado: comprobaciones.every(({ ok }) => ok),
+    intento: Math.min((previa?.intento ?? 0) + 1, 3),
+    comprobaciones,
+    devoluciones: previa?.devoluciones ?? []
+  };
+  escribirJson(dir, archivo, revision);
+  return revision;
+}
+
+/** Ejecuta la revisión en la misión resuelta. Solo la revisión final registra un evento. */
 export function verificarMision(dir, {
+  etapa = 'final',
   ejecutar = spawnSync,
   ffprobe = process.env.RESET_FFPROBE || 'ffprobe',
   ffmpeg = process.env.RESET_FFMPEG || 'ffmpeg'
 } = {}) {
+  if (etapa !== 'final' && etapa !== 'comercial') throw new Error(`etapa de revisión desconocida: ${etapa}`);
+  const comercial = etapa === 'comercial';
   const comprobaciones = [];
-  const presentes = new Set(fs.readdirSync(dir));
-  function comprobar(nombre, revisar) {
+  function comprobar(nombre, revisar, responsable) {
+    let resultado;
     try {
-      const resultado = revisar();
-      comprobaciones.push(typeof resultado === 'string'
-        ? { nombre, ok: !resultado, detalle: resultado }
-        : { nombre, ...resultado });
+      const detalle = revisar();
+      resultado = typeof detalle === 'string' ? { ok: !detalle, detalle } : detalle;
     } catch (e) {
       const detalle = e.code ? `No se pudo completar la comprobación (${e.code}).` : e.message;
-      comprobaciones.push({ nombre, ok: false, detalle });
+      resultado = { ok: false, detalle };
     }
+    if (comercial && !resultado.ok) resultado.detalle = `${responsable}: ${resultado.detalle}`;
+    comprobaciones.push({ nombre, ...resultado });
   }
 
-  for (const archivo of ['pedido.json', 'investigacion.json', 'finanzas.json', 'brief.json', 'guion.json']) {
-    comprobar(`esquema_${archivo.slice(0, -5)}`, () => verificarEsquema(dir, archivo));
+  for (const [nombre, responsable] of [
+    ['pedido', 'Finanzas, con GOD para corregir el pedido'],
+    ['investigacion', 'Mercado'],
+    ['finanzas', 'Finanzas'],
+    ['brief', 'Autor del brief']
+  ]) {
+    comprobar(`esquema_${nombre}`, () => verificarEsquema(dir, `${nombre}.json`, comercial), responsable);
   }
-  if (presentes.has('plan.json')) comprobar('esquema_plan', () => verificarEsquema(dir, 'plan.json'));
   let tipoResultado;
-  if (presentes.has('resultado.json')) {
-    comprobar('esquema_resultado', () => {
-      tipoResultado = leerJson(dir, 'resultado.json')?.tipo;
-      return verificarEsquema(dir, 'resultado.json');
-    });
+  if (!comercial) {
+    const presentes = new Set(fs.readdirSync(dir));
+    comprobar('esquema_guion', () => verificarEsquema(dir, 'guion.json'));
+    if (presentes.has('plan.json')) comprobar('esquema_plan', () => verificarEsquema(dir, 'plan.json'));
+    if (presentes.has('resultado.json')) {
+      comprobar('esquema_resultado', () => {
+        tipoResultado = leerJson(dir, 'resultado.json')?.tipo;
+        return verificarEsquema(dir, 'resultado.json');
+      });
+    }
   }
   comprobar('fuente_https', () => {
     const competidores = leerJson(dir, 'investigacion.json')?.competidores;
     return Array.isArray(competidores) && competidores.some((c) => esUrlHttps(c?.fuente))
       ? '' : 'investigacion.json debe incluir al menos un competidor con una fuente HTTPS.';
-  });
-  comprobar('finanzas_recalculadas', () => verificarFinanzas(dir));
-  comprobar('brief_coherente_con_investigacion', () => verificarCoherenciaBrief(dir));
-  comprobar('oportunidades_con_numeros_reales', () => verificarNumerosOportunidades(dir));
+  }, 'Mercado');
+  comprobar('finanzas_recalculadas', () => verificarFinanzas(dir), 'Finanzas');
+  comprobar('brief_coherente_con_investigacion', () => verificarCoherenciaBrief(dir), 'Autor del brief');
+  comprobar('oportunidades_con_numeros_reales', () => verificarNumerosOportunidades(dir), 'Mercado');
+  if (comercial) {
+    comprobar('precio_brief_igual_finanzas', () => verificarPrecioBrief(dir), 'Autor del brief');
+    return guardarRevision(dir, 'revision-comercial.json', comprobaciones);
+  }
 
   let brief;
   function comprobarPrecio(nombre, montos) {
@@ -339,19 +382,8 @@ export function verificarMision(dir, {
       ? '' : 'El resultado de tipo enlace requiere al menos una versión en planes/ (plan-v<N>.json).');
   }
 
-  for (const archivo of ['revision.json', 'eventos.jsonl']) {
-    const info = fs.lstatSync(rutaEnMision(dir, archivo), { throwIfNoEntry: false });
-    if (info && !info.isFile()) throw new Error(`${archivo} debe ser un archivo regular de la misión`);
-  }
-  const anterior = leerJson(dir, 'revision.json', { opcional: true });
-  const previa = validarRevision(anterior).ok ? anterior : undefined;
-  const revision = {
-    aprobado: comprobaciones.every(({ ok }) => ok),
-    intento: Math.min((previa?.intento ?? 0) + 1, 3),
-    comprobaciones,
-    devoluciones: previa?.devoluciones ?? []
-  };
-  escribirJson(dir, 'revision.json', revision);
+  exigirArchivoRegular(dir, 'eventos.jsonl');
+  const revision = guardarRevision(dir, 'revision.json', comprobaciones);
   agregarEvento(dir, {
     agente: 'ceo', identidad: 'god', rol: 'god', estado: revision.aprobado ? 'listo' : 'error',
     mensaje: revision.aprobado ? 'Revisión determinista aprobada' : 'La revisión determinista encontró comprobaciones pendientes',
@@ -361,19 +393,23 @@ export function verificarMision(dir, {
 }
 
 export function main(argv = process.argv.slice(2)) {
-  if (argv.length !== 1) return fallar('uso: node reset/herramientas/verificar.mjs <mision>', 2);
+  const [mision, bandera, etapa] = argv;
+  if (!mision || (argv.length !== 1 && (argv.length !== 3 || bandera !== '--etapa' || etapa !== 'comercial'))) {
+    return fallar('uso: node reset/herramientas/verificar.mjs <mision> [--etapa comercial]', 2);
+  }
+  const archivo = etapa === 'comercial' ? 'revision-comercial.json' : 'revision.json';
   let revision;
   try {
-    revision = verificarMision(resolverMision(argv[0]));
+    revision = verificarMision(resolverMision(mision), { etapa });
   } catch (e) {
     return fallar(e.message);
   }
   if (!revision.aprobado) {
     const fallidas = revision.comprobaciones.filter(({ ok }) => !ok);
-    process.stderr.write(`RECHAZADO: revision.json escrito.\n${fallidas.map(({ nombre, detalle }) => `- ${nombre}: ${detalle}`).join('\n')}\n`);
+    process.stderr.write(`RECHAZADO: ${archivo} escrito.\n${fallidas.map(({ nombre, detalle }) => `- ${nombre}: ${detalle}`).join('\n')}\n`);
     process.exitCode = 1;
   } else {
-    process.stdout.write('OK: revisión aprobada y revision.json escrito.\n');
+    process.stdout.write(`OK: revisión aprobada y ${archivo} escrito.\n`);
   }
   return revision;
 }

@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { validarRevision } from '../contratos/esquemas.mjs';
 import { calcularFinanzas } from './finanzas.mjs';
 import { escribirJson, leerJson } from './mision.mjs';
 import { registrar } from './plan.mjs';
 import { validarArchivo } from './validar.mjs';
-import { verificarMision } from './verificar.mjs';
+import { main as ejecutarVerificador, verificarMision } from './verificar.mjs';
 
 const VIDEO = { codec_name: 'h264', width: 720, height: 1280, duration: '12.000000' };
 const VIEWPORT = '<meta content="width=device-width, initial-scale=1" name=viewport>';
@@ -21,7 +22,7 @@ function escribirLanding(dir, html) {
   fs.writeFileSync(path.join(dir, 'landing', 'index.html'), html);
 }
 
-function misionDePrueba(t, { piso = 150, ...opciones } = {}) {
+function misionDePrueba(t, { piso = 150, soloComercial = false, ...opciones } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reset-verificar-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const pedido = {
@@ -45,13 +46,16 @@ function misionDePrueba(t, { piso = 150, ...opciones } = {}) {
     identidad_visual: { color_principal: '#1f2937', color_secundario: '#f59e0b', tono: 'elegante' },
     recursos: [], llamada_accion: { texto: 'Pídelo aquí', url: null }, restricciones: []
   };
+  for (const [nombre, datos] of Object.entries({ pedido, investigacion, finanzas, brief })) {
+    escribirJson(dir, `${nombre}.json`, datos);
+  }
+  if (soloComercial) return dir;
+
   const guion = {
     escenas: ['Tu nuevo perfume', 'Presentación de 50 ml', 'Envío gratis'].map((texto) => ({ texto, recurso: null, segundos: 3 })),
     cierre: { texto: 'Pídelo aquí', precio_texto: `Bs ${brief.precio_aprobado}`, segundos: 3 }
   };
-  for (const [nombre, datos] of Object.entries({ pedido, investigacion, finanzas, brief, guion })) {
-    escribirJson(dir, `${nombre}.json`, datos);
-  }
+  escribirJson(dir, 'guion.json', guion);
   fs.mkdirSync(path.join(dir, 'landing'));
   escribirLanding(dir, `${VIEWPORT}<main><h1>Perfume 50 ml</h1><p class="precio">Bs&nbsp;<strong>${brief.precio_aprobado}</strong></p></main>`);
   fs.writeFileSync(path.join(dir, 'anuncio.mp4'), 'Archivo de prueba para la respuesta simulada de ffprobe');
@@ -71,6 +75,87 @@ function comprobacion(revision, nombre) {
   assert.ok(resultado, `falta la comprobación ${nombre}`);
   return resultado;
 }
+
+test('la CLI comercial reproduce el recálculo pendiente de trb_fgyc30zqyb antes de producción', (t) => {
+  const dir = misionDePrueba(t, { soloComercial: true });
+  const pedido = leerJson(dir, 'pedido.json');
+  pedido.finanzas.tasa_comision = 0;
+  escribirJson(dir, 'pedido.json', pedido);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  const [referencia] = investigacion.competidores;
+  // Selección de los datos archivados en raw/misiones/trb_fgyc30zqyb/investigacion.json.
+  investigacion.competidores = [
+    { ...referencia, nombre: 'Casa Mirra', precio: 190, fuente: 'https://casamirrabolivia.com' },
+    { ...referencia, nombre: 'Dunas Perfumes', precio: 479, fuente: 'https://dunasperfumes.com/coleccion/aroma-floral' },
+    { ...referencia, nombre: 'PARFUM SHOP Bolivia', producto: 'Perfume 15/100 ml', precio: 120, fuente: 'https://www.parfumshopbolivia.com' }
+  ];
+  investigacion.oportunidades = ['Rango de precios de 190 a 479 Bs.'];
+  escribirJson(dir, 'finanzas.json', calcularFinanzas(pedido));
+  escribirJson(dir, 'investigacion.json', investigacion);
+
+  function ejecutar() {
+    const codigoAnterior = process.exitCode;
+    process.exitCode = 0;
+    try {
+      ejecutarVerificador([dir, '--etapa', 'comercial']);
+      return process.exitCode;
+    } finally {
+      process.exitCode = codigoAnterior;
+    }
+  }
+  assert.equal(ejecutar(), 1);
+  const primeraRevision = leerJson(dir, 'revision-comercial.json');
+  assert.deepEqual(validarRevision(primeraRevision).errores, []);
+  assert.deepEqual(primeraRevision.comprobaciones.filter(({ ok }) => !ok).map(({ nombre }) => nombre), ['finanzas_recalculadas']);
+  assert.match(comprobacion(primeraRevision, 'finanzas_recalculadas').detalle, /^Finanzas:/);
+  assert.equal(fs.existsSync(path.join(dir, 'revision.json')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'eventos.jsonl')), false);
+
+  const finalPrevia = revisar(dir);
+  assert.equal(finalPrevia.aprobado, false);
+  assert.equal(comprobacion(finalPrevia, 'anuncio_ffprobe').ok, false);
+  const eventosPrevios = fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8');
+  const recalculadas = calcularFinanzas(pedido, investigacion);
+  assert.equal(recalculadas.precio_propuesto, 149);
+  escribirJson(dir, 'finanzas.json', recalculadas);
+  assert.equal(ejecutar(), 0);
+
+  const revision = leerJson(dir, 'revision-comercial.json');
+  assert.equal(revision.aprobado, true);
+  assert.equal(revision.intento, 2);
+  assert.deepEqual(revision.comprobaciones.map(({ nombre }) => nombre), [
+    'esquema_pedido', 'esquema_investigacion', 'esquema_finanzas', 'esquema_brief', 'fuente_https',
+    'finanzas_recalculadas', 'brief_coherente_con_investigacion', 'oportunidades_con_numeros_reales',
+    'precio_brief_igual_finanzas'
+  ]);
+  assert.deepEqual(leerJson(dir, 'revision.json'), finalPrevia);
+  assert.equal(fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8'), eventosPrevios);
+});
+
+test('la revisión comercial indica quién debe corregir una fuente o el brief', (t) => {
+  const dir = misionDePrueba(t, { soloComercial: true });
+  const investigacion = leerJson(dir, 'investigacion.json');
+  investigacion.competidores[0].fuente = 'http://example.com/perfume';
+  investigacion.oportunidades = ['Vender a 499 BOB permite captar el mercado.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const brief = leerJson(dir, 'brief.json');
+  brief.precio_aprobado -= 1;
+  brief.restricciones = ['Sin precios de competencia'];
+  escribirJson(dir, 'brief.json', brief);
+
+  const revision = verificarMision(dir, { etapa: 'comercial' });
+  assert.equal(revision.aprobado, false);
+  for (const [nombre, detalle] of [
+    ['fuente_https', /^Mercado:/],
+    ['oportunidades_con_numeros_reales', /^Mercado: .*499/],
+    ['brief_coherente_con_investigacion', /^Autor del brief:/],
+    ['precio_brief_igual_finanzas', /^Autor del brief: .*148.*149/]
+  ]) {
+    const resultado = comprobacion(revision, nombre);
+    assert.equal(resultado.ok, false);
+    assert.match(resultado.detalle, detalle);
+  }
+});
 
 test('aprueba una campaña completa antes de resultado.json, guarda la revisión y agrega su evento', (t) => {
   const dir = misionDePrueba(t);
