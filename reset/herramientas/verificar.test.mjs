@@ -354,6 +354,23 @@ test('contrasta ambos extremos de un rango con valores JSON y acepta decimales, 
   assert.equal(comprobacion(revisar(dir), nombre).ok, true);
 });
 
+test('una medida del producto (50 ml, 100 g, 2 unidades) no es una cifra que necesite respaldo', (t) => {
+  const dir = misionDePrueba(t);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  for (const precio of [190, 479]) investigacion.competidores.push({ ...investigacion.competidores[0], nombre: `Competidor ${precio}`, precio });
+  // el texto de la misión trb_9mydaat0gz
+  investigacion.oportunidades = ['Rango nacional 190–479 Bs para 50 ml; packs de 12 unidades o de 250 g, frascos de 30 ML.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  escribirJson(dir, 'finanzas.json', calcularFinanzas(leerJson(dir, 'pedido.json'), investigacion));
+  const nombre = 'oportunidades_con_numeros_reales';
+  assert.equal(comprobacion(revisar(dir), nombre).ok, true, comprobacion(revisar(dir), nombre).detalle);
+
+  // un monto sin respaldo sigue fallando aunque esté junto a una medida
+  investigacion.oportunidades = ['Rango nacional 190–479 Bs para 50 ml; el líder cobra 777 Bs.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  assert.match(comprobacion(revisar(dir), nombre).detalle, /para 777\.$/);
+});
+
 test('un documento inválido queda reflejado en revision.json', (t) => {
   const dir = misionDePrueba(t);
   fs.writeFileSync(path.join(dir, 'pedido.json'), '{');

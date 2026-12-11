@@ -16,6 +16,9 @@ const CIFRAS = String.raw`\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*`;
 const MONTO = `-?${CIFRAS}`;
 const MONTOS = new RegExp(MONTO, 'g');
 const NUMEROS_OPORTUNIDADES = new RegExp(String.raw`(?:(?<![\d%])[-−])?${CIFRAS}(?: *%)?`, 'g');
+// Medidas del producto o cantidades ("50 ml", "250 g", "12 unidades"): describen
+// el formato, no son cifras de mercado que haya que respaldar.
+const UNIDAD_DE_MEDIDA = /^ *(?:ml|cl|l|lt|litros?|mg|g|gr|gramos?|kg|oz|cm|mm|unidades|unidad|uds?|piezas?)(?![\p{L}\d])/iu;
 const ETIQUETAS_VACIAS = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 const BLOQUES = new Set('address article blockquote br dd div dl dt footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p section table td th tr ul'.split(' '));
 const TEXTO_LITERAL = new Set(['script', 'style', 'title', 'textarea', 'noscript']);
@@ -244,8 +247,11 @@ function verificarNumerosOportunidades(dir) {
   const sinRespaldo = new Set();
   for (const texto of oportunidades) {
     if (typeof texto !== 'string') continue;
-    for (const [literal] of normalizarEspacios(texto).matchAll(NUMEROS_OPORTUNIDADES)) {
+    const normal = normalizarEspacios(texto);
+    for (const m of normal.matchAll(NUMEROS_OPORTUNIDADES)) {
+      const [literal] = m;
       const porcentaje = literal.endsWith('%');
+      if (!porcentaje && UNIDAD_DE_MEDIDA.test(normal.slice(m.index + literal.length))) continue;
       const monto = literal.replace(/ *%$/, '').replace(/^−/, '-');
       if (monto.replace(/\D/g, '').length < 2) continue;
       const numero = valorMonto(monto, Infinity);
