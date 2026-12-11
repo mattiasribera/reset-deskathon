@@ -387,6 +387,16 @@ export class ProcessManager {
   }
 }
 
+/** D09: does this unread mail give a sleeping identity a reason to take a slot?
+ *  An `inform` that asks for no reply (GOD's MISSION_COMPLETED, for example)
+ *  only gets archived, so it waits in the inbox until the agent wakes for real
+ *  work. GOD wakes for everything: system notices reach it as `inform`.
+ *  Unreadable mail still wakes, as before. */
+export function mailWakes(mail: { act?: unknown; requires_reply?: unknown } | null | undefined, isGod: boolean): boolean {
+  if (isGod || !mail) return true;
+  return !(mail.act === 'inform' && mail.requires_reply !== true);
+}
+
 export interface ParsedSpawnRequest {
   id: string;
   objective: string;
