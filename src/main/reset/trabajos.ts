@@ -37,6 +37,8 @@ export interface OpcionesTrabajos {
   raizSubidas?: string;
   /** Cap on the bytes kept in raizSubidas (default 200 MB): above it, 507. */
   maxBytesSubidas?: number;
+  /** Cap on the files kept in raizSubidas (default 1000): above it, 507. */
+  maxArchivosSubidas?: number;
   /** Hands the new mission to GOD. Throwing (or rejecting) means the hive is down: 503. */
   enviarCorreoAlCeo: (id: string, rutaAbsoluta: string, resumen: string) => void | Promise<void>;
   /** Clock in ms (tests move it). */
@@ -74,6 +76,10 @@ const EXT_RECURSO = ['.jpg', '.png', '.webp', '.svg'];
 const MAX_SUBIDA = 3 * 1024 * 1024;
 const MAX_CUERPO_SUBIDA = MAX_SUBIDA + 16 * 1024;
 const MAX_SUBIDAS_POR_HORA = 20;
+/** Uploads being read at once, server-wide: each holds up to 3 MB in memory. */
+const MAX_SUBIDAS_EN_CURSO = 8;
+/** Uploaded images a single request may use (demo images do not count). */
+const MAX_SUBIDAS_POR_PEDIDO = 5;
 const VIDA_SUBIDA_MS = 24 * HORA_MS;
 const RE_SUBIDA = /^rec_[a-z0-9]{10}\.(jpg|png|webp)$/;
 const EXT_SUBIDA = ['.jpg', '.png', '.webp'];
@@ -369,30 +375,57 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
   const pedidosPorIp = new Map<string, number[]>();
   const subidasPorIp = new Map<string, number[]>();
   const maxBytesSubidas = o.maxBytesSubidas ?? 200 * 1024 * 1024;
+  const maxArchivosSubidas = o.maxArchivosSubidas ?? 1000;
+  let subidasEnCurso = 0;
 
   /** Deletes uploads older than 24 h and returns the bytes still kept. A
    *  request copies its images into the mission, so a deleted upload never
    *  breaks a mission that already started. */
-  const limpiarSubidas = (raiz: string, t: number): number => {
-    let total = 0;
+  const limpiarSubidas = (raiz: string, t: number): { bytes: number; archivos: number } => {
+    let bytes = 0;
+    let archivos = 0;
     for (const f of existsSync(raiz) ? readdirSync(raiz) : []) {
       if (!RE_SUBIDA.test(f)) continue;
       const ruta = join(raiz, f);
       const st = statSync(ruta);
       if (t - st.mtimeMs > VIDA_SUBIDA_MS) rmSync(ruta, { force: true });
-      else total += st.size;
+      else { bytes += st.size; archivos++; }
     }
-    return total;
+    return { bytes, archivos };
   };
 
   const subir = async (req: IncomingMessage, res: ServerResponse, raiz: string): Promise<void> => {
     const t = ahora();
+    if (subidasEnCurso >= MAX_SUBIDAS_EN_CURSO) {
+      req.resume();
+      throw new ErrorHttp(429, 'SUBIDAS_OCUPADAS', 'Hay muchas imágenes subiendo ahora; prueba en unos segundos');
+    }
+    // The hour's slot is taken before the first await and given back on failure:
+    // checking first and recording after the body arrives let parallel uploads
+    // all pass the limit. The same array is updated in place for that reason.
     const ip = ipDe(req);
-    const recientes = (subidasPorIp.get(ip) ?? []).filter((x) => t - x < HORA_MS);
-    if (recientes.length >= MAX_SUBIDAS_POR_HORA) {
+    const registro = subidasPorIp.get(ip) ?? [];
+    const vigentes = registro.filter((x) => t - x < HORA_MS);
+    registro.splice(0, registro.length, ...vigentes);
+    subidasPorIp.set(ip, registro);
+    if (registro.length >= MAX_SUBIDAS_POR_HORA) {
       req.resume();
       throw new ErrorHttp(429, 'LIMITE_DE_SUBIDAS', `Máximo ${MAX_SUBIDAS_POR_HORA} imágenes por hora; prueba más tarde`);
     }
+    registro.push(t);
+    subidasEnCurso++;
+    try {
+      await guardarSubida(req, res, raiz, t);
+    } catch (e) {
+      const i = registro.indexOf(t);
+      if (i !== -1) registro.splice(i, 1);
+      throw e;
+    } finally {
+      subidasEnCurso--;
+    }
+  };
+
+  const guardarSubida = async (req: IncomingMessage, res: ServerResponse, raiz: string, t: number): Promise<void> => {
     const cuerpo = await leerBytes(req, MAX_CUERPO_SUBIDA, 'ARCHIVO_DEMASIADO_GRANDE', 'La imagen supera 3 MB');
     const archivo = archivoDeFormulario(String(req.headers['content-type'] ?? ''), cuerpo, 'archivo');
     if (!archivo) throw new ErrorHttp(400, 'ARCHIVO_INVALIDO', 'Envía la imagen como formulario, en el campo "archivo"', 'archivo');
@@ -400,7 +433,8 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     const ext = extensionDeImagen(archivo.datos);
     if (!ext) throw new ErrorHttp(415, 'TIPO_NO_PERMITIDO', 'Solo se aceptan imágenes jpg, png o webp', 'archivo');
     mkdirSync(raiz, { recursive: true });
-    if (limpiarSubidas(raiz, t) + archivo.datos.length > maxBytesSubidas) {
+    const guardadas = limpiarSubidas(raiz, t);
+    if (guardadas.bytes + archivo.datos.length > maxBytesSubidas || guardadas.archivos >= maxArchivosSubidas) {
       throw new ErrorHttp(507, 'SIN_ESPACIO', 'No hay espacio para más imágenes ahora; usa las fotos de ejemplo');
     }
     const id = generarId('rec_');
@@ -408,8 +442,6 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     writeFileSync(ruta, archivo.datos, { flag: 'wx' });
     // Age is measured with the handler's clock, so tests can move it.
     utimesSync(ruta, new Date(t), new Date(t));
-    recientes.push(t);
-    subidasPorIp.set(ip, recientes);
     enviarJson(res, 201, { id, url: `recursos/${id}${ext}`, nombre: nombreVisible(archivo.nombre), tipo: 'imagen', bytes: archivo.datos.length });
   };
 
@@ -518,6 +550,9 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       throw new ErrorHttp(400, 'PEDIDO_INVALIDO', e.mensaje, e.campo);
     }
     const p = pedido as { pedido: string; negocio: { nombre: string }; recursos: { id: string }[]; empresa_id?: string };
+    if (p.recursos.filter((r) => r.id.startsWith('rec_')).length > MAX_SUBIDAS_POR_PEDIDO) {
+      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', `Máximo ${MAX_SUBIDAS_POR_PEDIDO} imágenes subidas por pedido`, 'recursos');
+    }
     const origenes = p.recursos.map((r, i) => {
       const subida = r.id.startsWith('rec_') && o.raizSubidas !== undefined;
       for (const ext of subida ? EXT_SUBIDA : EXT_RECURSO) {

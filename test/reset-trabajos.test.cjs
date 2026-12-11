@@ -705,3 +705,97 @@ test('recursos: en el host público la ruta de subida responde (no es la consola
   assert.equal(r.status, 201);
 });
 
+/** Starts a multipart upload, sends half the body, and finishes it when `soltar()` is called. */
+function subidaLenta(base, ip = '1.2.3.4') {
+  const limite = 'XlimiteX';
+  const cuerpo = Buffer.concat([
+    Buffer.from(`--${limite}\r\ncontent-disposition: form-data; name="archivo"; filename="a.jpg"\r\ncontent-type: image/jpeg\r\n\r\n`),
+    JPG, Buffer.from(`\r\n--${limite}--\r\n`)
+  ]);
+  const { port } = new URL(base);
+  let soltar;
+  const estado = new Promise((resolver, rechazar) => {
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/recursos', headers: {
+      'content-type': `multipart/form-data; boundary=${limite}`, 'content-length': cuerpo.length, 'cf-connecting-ip': ip
+    } }, (res) => { res.resume(); resolver(res.statusCode); });
+    req.on('error', rechazar);
+    const mitad = Math.floor(cuerpo.length / 2);
+    req.write(cuerpo.subarray(0, mitad));
+    soltar = () => req.end(cuerpo.subarray(mitad));
+  });
+  return { estado, soltar: () => soltar() };
+}
+
+test('recursos: el límite por IP también vale con subidas en paralelo', async (t) => {
+  const env = await entorno(t);
+  for (let i = 0; i < 15; i++) assert.equal((await env.subir(JPG, 'a.jpg', 'image/jpeg', { 'cf-connecting-ip': '1.2.3.4' })).status, 201);
+  // 8 at once (the in-flight cap): only the 5 left in the hour may pass.
+  const lentas = Array.from({ length: 8 }, () => subidaLenta(env.base));
+  await new Promise((r) => setTimeout(r, 100));
+  lentas.forEach((l) => l.soltar());
+  const estados = await Promise.all(lentas.map((l) => l.estado));
+  assert.equal(estados.filter((x) => x === 201).length, 5, JSON.stringify(estados));
+  assert.equal(estados.filter((x) => x === 429).length, 3);
+  assert.equal(fs.readdirSync(env.raizSubidas).length, 20);
+});
+
+test('recursos: una subida rechazada no gasta cupo de la hora', async (t) => {
+  const env = await entorno(t);
+  for (let i = 0; i < 25; i++) assert.equal((await env.subir(Buffer.from('no es imagen'))).status, 415);
+  assert.equal((await env.subir(JPG)).status, 201);
+});
+
+test('recursos: máximo 8 subidas en curso a la vez; la novena espera su turno con 429', async (t) => {
+  const env = await entorno(t);
+  const lentas = Array.from({ length: 8 }, (_, i) => subidaLenta(env.base, `10.0.0.${i}`));
+  await new Promise((r) => setTimeout(r, 100));
+  const novena = await env.subir(JPG);
+  assert.equal(novena.status, 429);
+  assert.equal((await novena.json()).error.codigo, 'SUBIDAS_OCUPADAS');
+  lentas.forEach((l) => l.soltar());
+  assert.deepEqual(await Promise.all(lentas.map((l) => l.estado)), Array(8).fill(201));
+  assert.equal((await env.subir(JPG)).status, 201);
+});
+
+test('recursos: como máximo 5 imágenes subidas por pedido (las de demo no cuentan)', async (t) => {
+  const env = await entorno(t);
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push((await (await env.subir(JPG)).json()).id);
+  const seis = await env.post({ ...PEDIDO, recursos: ids.map((id) => ({ id })) });
+  assert.equal(seis.status, 400);
+  const { error } = await seis.json();
+  assert.equal(error.campo, 'recursos');
+  assert.match(error.mensaje, /5 imágenes/);
+  const cinco = await env.post({ ...PEDIDO, recursos: [{ id: 'demo-perfume-1' }, ...ids.slice(0, 5).map((id) => ({ id }))] });
+  assert.equal(cinco.status, 201);
+});
+
+test('recursos: con 1000 archivos guardados no acepta más (507)', async (t) => {
+  const env = await entorno(t, { maxArchivosSubidas: 3 });
+  for (let i = 0; i < 3; i++) assert.equal((await env.subir(JPG, 'a.jpg', 'image/jpeg', { 'cf-connecting-ip': `10.1.0.${i}` })).status, 201);
+  const r = await env.subir(JPG, 'a.jpg', 'image/jpeg', { 'cf-connecting-ip': '10.1.0.9' });
+  assert.equal(r.status, 507);
+});
+
+test('recursos: un jpg con HTML adentro se sirve como imagen y sin adivinar el tipo', async (t) => {
+  const env = await entorno(t);
+  const poliglota = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('<html><script>alert(1)</script></html>')]);
+  const { url } = await (await env.subir(poliglota, 'x.html', 'text/html')).json();
+  const r = await fetch(`${env.base}/app/${url}`);
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('recursos: un Content-Length enorme se corta con 413 antes de leer', async (t) => {
+  const env = await entorno(t);
+  const { port } = new URL(env.base);
+  const estado = await new Promise((resolver, rechazar) => {
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/recursos', headers: {
+      'content-type': 'multipart/form-data; boundary=x', 'content-length': '999999999'
+    } }, (res) => { res.resume(); resolver(res.statusCode); });
+    req.on('error', rechazar);
+    req.write('--x\r\n');
+  });
+  assert.equal(estado, 413);
+});
+
