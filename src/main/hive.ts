@@ -211,10 +211,10 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(sab), 0, 0, ms);
 }
 
-/** Filesystem- and sort-safe timestamp, e.g. 2026-05-30T14-03-11-123Z. */
 /** A message id the server may keep: a plain file name, no path. */
 const SAFE_MESSAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
+/** Filesystem- and sort-safe timestamp, e.g. 2026-05-30T14-03-11-123Z. */
 function stamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
@@ -1558,7 +1558,7 @@ export class HiveManager {
       act,
       subject: partial.subject ?? '',
       body: partial.body ?? '',
-      hops: typeof partial.hops === 'number' ? partial.hops : 0,
+      hops: Number.isInteger(partial.hops) && (partial.hops as number) >= 0 ? (partial.hops as number) : 0,
       requires_reply: typeof partial.requires_reply === 'boolean' ? partial.requires_reply : ['request', 'query', 'propose'].includes(act),
       needs_human: partial.needs_human === true,
       created_at: !fromOutbox && typeof partial.created_at === 'string' ? partial.created_at : new Date().toISOString()
@@ -1569,6 +1569,9 @@ export class HiveManager {
    *  Returns false when the recipient has no inbox, so the caller can bounce and
    *  log the drop rather than let the message vanish. */
   private deliver(msg: HiveMessage, toId: string): boolean {
+    // D29: `to` comes from the agent's own JSON. Only a plain id names an
+    // inbox; "../x" or "a/b" would deliver outside agents/<id>/inbox.
+    if (!SAFE_MESSAGE_ID.test(toId)) return false;
     const inbox = join(this.agentDir(toId), 'inbox');
     if (!existsSync(inbox)) return false; // unknown recipient — the caller reports it
     this.atomicWriteJson(join(inbox, `${msg.id}.json`), msg);

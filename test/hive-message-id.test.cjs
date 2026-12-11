@@ -89,3 +89,30 @@ test('a well-formed mail keeps its fields and a system id is still honoured', as
   assert.equal(sent.id, 'sys-fixed-1');
   assert.ok(fs.existsSync(path.join(godInbox, 'sys-fixed-1.json')));
 });
+
+// Independent review of PR #42: `to` became agents/<to>/inbox, so "../../x"
+// delivered outside the agents folder. A recipient must be a plain id.
+test('an outbox "to" with a path bounces to god and writes nothing outside', async (t) => {
+  const { hive, root, outbox, godInbox } = await floor(t);
+  const victim = path.join(path.dirname(root), 'victim', 'inbox');
+  fs.mkdirSync(victim, { recursive: true });
+  mail(outbox, 'f.json', { to: '../../victim', subject: 'escape' });
+  fs.mkdirSync(path.join(root, 'agents', 'worker-1', 'x', 'inbox'), { recursive: true });
+  mail(outbox, 'g.json', { to: 'worker-1/x', subject: 'nested' });
+
+  hive.routeOnce();
+  assert.deepEqual(fs.readdirSync(victim), []);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'agents', 'worker-1', 'x', 'inbox')), []);
+  const subjects = inboxFiles(godInbox).map((f) => JSON.parse(fs.readFileSync(path.join(godInbox, f), 'utf8')).subject);
+  assert.equal(subjects.length, 2);
+  for (const s of subjects) assert.match(s, /^\[undeliverable/);
+  assert.equal(hive.logTail(50).filter((e) => e.kind === 'drop' && e.reason === 'no-inbox').length, 2);
+});
+
+test('a negative or non-integer hops count cannot slip past the loop guard', async (t) => {
+  const { hive, outbox, godInbox } = await floor(t);
+  mail(outbox, 'h.json', { hops: -100 });
+  mail(outbox, 'i.json', { hops: 2.5 });
+  hive.routeOnce();
+  for (const f of inboxFiles(godInbox)) assert.equal(JSON.parse(fs.readFileSync(path.join(godInbox, f), 'utf8')).hops, 0);
+});
