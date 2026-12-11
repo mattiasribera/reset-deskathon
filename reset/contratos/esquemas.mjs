@@ -122,7 +122,7 @@ function rutaDeRecurso(v, campo, err) {
 }
 
 export function esUrlHttps(v) {
-  if (typeof v !== 'string') return false;
+  if (typeof v !== 'string' || /[\s"'<>\p{Cc}]/u.test(v)) return false;
   try {
     const u = new URL(v);
     return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password;
