@@ -1,0 +1,266 @@
+// Pruebas del contrato ejecutable y de las herramientas de Samuel.
+//   node --test "reset/**/*.test.mjs"
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import {
+  validarPedido, validarPlan, validarInvestigacion, validarBrief, validarGuion,
+  validarRevision, validarResultado, validarEvento, textoContienePrecio
+} from './esquemas.mjs';
+import { calcularFinanzas, precioPorRegla, precioMinimoCentavos } from '../herramientas/finanzas.mjs';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const HERR = path.join(RAIZ, 'reset', 'herramientas');
+
+const pedidoDemo = () => ({
+  pedido: 'Prepara una campaña comercial para mi negocio',
+  negocio: { nombre: 'Empresa de demostración', sector: 'Perfumería', pais: 'BO', mercado: 'Santa Cruz', moneda: 'BOB', producto: 'Perfume de 50 ml', descripcion: 'Demo' },
+  finanzas: { costo_unitario: 60, otros_costos_unitarios: 25, presupuesto_marketing: 1000, margen_objetivo: 0.4 },
+  recursos: []
+});
+
+// Fixture de PRUEBA: las URLs son de ejemplo y nunca se presentan como investigación real.
+const investigacionDemo = () => ({
+  consultado_en: '2026-12-11',
+  mercado: 'Santa Cruz, BO',
+  competidores: [
+    { nombre: 'Tienda A (prueba)', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 120, moneda: 'BOB', fuente: 'https://example.com/a', consultado_en: '2026-12-11' },
+    { nombre: 'Tienda B (prueba)', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 150, moneda: 'BOB', fuente: 'https://example.com/b', consultado_en: '2026-12-11' },
+    { nombre: 'Tienda C (prueba)', alcance: 'nacional', pais: 'BO', producto: 'Perfume 50 ml', precio: 189, moneda: 'BOB', fuente: 'https://example.com/c', consultado_en: '2026-12-11' },
+    { nombre: 'Ref. intl (prueba)', alcance: 'internacional', pais: 'MX', producto: 'Perfume 50 ml', precio: 500, moneda: 'MXN', fuente: 'https://example.com/mx', consultado_en: '2026-12-11' }
+  ],
+  oportunidades: ['Envío el mismo día'],
+  limitaciones: ['Datos de prueba']
+});
+
+const briefDemo = (precio = 149) => ({
+  negocio: 'Empresa de demostración', producto: 'Perfume de 50 ml', mercado: 'Santa Cruz', moneda: 'BOB',
+  precio_aprobado: precio, oferta: 'Envío gratis en Santa Cruz', beneficios: ['Fragancia duradera'],
+  mensaje_principal: 'Tu aroma, todo el día', publico: 'Mujeres de 25 a 40 años en Santa Cruz',
+  identidad_visual: { color_principal: '#1f2937', color_secundario: '#f59e0b', tono: 'elegante' },
+  recursos: ['recursos/demo-perfume-1.jpg'],
+  llamada_accion: { texto: 'Pídelo por WhatsApp', url: 'https://wa.me/59170000000' },
+  restricciones: ['No prometer resultados']
+});
+
+function misionTemporal(archivos = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trb_prueba'));
+  for (const [nombre, datos] of Object.entries(archivos)) fs.writeFileSync(path.join(dir, nombre), JSON.stringify(datos));
+  return dir;
+}
+
+function correr(herramienta, args, env = {}) {
+  return spawnSync(process.execPath, [path.join(HERR, herramienta), ...args], { encoding: 'utf8', env: { ...process.env, RESET_MISIONES: '', ...env } });
+}
+
+// ── pedido ──
+test('pedido: el ejemplo del contrato es válido', () => {
+  assert.deepEqual(validarPedido(pedidoDemo()).errores, []);
+});
+
+test('pedido: campo faltante, desconocido y valores fuera de rango', () => {
+  const p = pedidoDemo();
+  delete p.finanzas.otros_costos_unitarios;
+  p.finanzas.margen_objetivo = 40;
+  p.negocio.pais = 'Bolivia';
+  p.extra = 1;
+  const campos = validarPedido(p).errores.map((e) => e.campo);
+  for (const c of ['finanzas.otros_costos_unitarios', 'finanzas.margen_objetivo', 'negocio.pais', 'extra']) assert.ok(campos.includes(c), c);
+});
+
+test('pedido: empresa_id opcional con formato', () => {
+  const p = pedidoDemo();
+  p.empresa_id = 'emp_abc123def4';
+  assert.equal(validarPedido(p).ok, true);
+  p.empresa_id = '../otra';
+  assert.equal(validarPedido(p).ok, false);
+});
+
+test('pedido: recursos solo como ids, nunca rutas', () => {
+  const p = pedidoDemo();
+  p.recursos = [{ id: '../../etc/passwd' }];
+  assert.equal(validarPedido(p).ok, false);
+  p.recursos = [{ id: 'demo-perfume-1' }];
+  assert.equal(validarPedido(p).ok, true);
+});
+
+// ── finanzas ──
+test('finanzas: ejemplo del contrato (85 Bs, 40 %) → mínimo 141,67 y propuesto 149', () => {
+  const r = calcularFinanzas(pedidoDemo(), investigacionDemo());
+  assert.equal(r.costo_variable_unitario, 85);
+  assert.equal(r.precio_minimo, 141.67);
+  assert.equal(r.precio_propuesto, 149);
+  assert.equal(r.origen_precio, 'regla');
+  assert.equal(r.contribucion_unitaria, 64);
+  assert.equal(r.margen_contribucion, 0.4295);
+  assert.equal(r.cpa_maximo, 64);
+  assert.equal(r.ventas_para_cubrir_presupuesto, 16);
+  assert.equal(r.viable, true);
+  assert.deepEqual(r.referencia_competencia, { n: 3, minimo: 120, mediana: 150, maximo: 189 }); // MXN no se mezcla
+  assert.ok(r.supuestos.some((s) => s.includes('comisión')));
+  assert.ok(r.advertencias.some((s) => s.includes('no es el beneficio neto')));
+});
+
+test('finanzas: con comisión, la fórmula usa 1 - margen - comisión', () => {
+  const p = pedidoDemo();
+  p.finanzas.tasa_comision = 0.1;
+  const r = calcularFinanzas(p);
+  assert.equal(r.precio_minimo, 170); // 85 / 0.5
+  assert.equal(r.viable, true);
+  assert.ok(r.margen_contribucion >= 0.4);
+});
+
+test('finanzas: margen + comisión ≥ 100 % → no viable, sin precio', () => {
+  const p = pedidoDemo();
+  p.finanzas.margen_objetivo = 0.7;
+  p.finanzas.tasa_comision = 0.3;
+  const r = calcularFinanzas(p);
+  assert.equal(r.viable, false);
+  assert.equal(r.precio_minimo, null);
+  assert.equal(r.precio_propuesto, null);
+});
+
+test('finanzas: precio del agente debajo del mínimo → no viable con advertencia', () => {
+  const r = calcularFinanzas(pedidoDemo(), undefined, { precio: 130 });
+  assert.equal(r.viable, false);
+  assert.equal(r.origen_precio, 'agente');
+  assert.match(r.advertencias[0], /por debajo del mínimo/);
+});
+
+test('finanzas: regla de redondeo (terminación en 9 solo si sube ≤ 7 %)', () => {
+  assert.equal(precioPorRegla(14167), 14900);
+  assert.equal(precioPorRegla(1300), 1300); // 13 → 19 sería +46 %
+  assert.equal(precioPorRegla(141667), 141900);
+  assert.equal(precioMinimoCentavos(6000, 0.4, 0), 10000); // sin ruido de coma flotante
+});
+
+// ── otros esquemas ──
+test('plan v2: identidades, acciones de GOD, dependencias y ciclos', () => {
+  const bueno = {
+    motivo: 'Plan inicial',
+    acciones: [{ accion: 'DELEGATE_PARALLEL', destino: 'jefe-mercado', tarea: 't1' }],
+    tareas: [
+      { id: 't1', agente: 'investigador-mercado', objetivo: 'x', dependencias: [], herramientas: ['websearch'], entregable: 'investigacion.json' },
+      { id: 't2', agente: 'especialista-precios', objetivo: 'x', dependencias: ['t1'], herramientas: ['finanzas.mjs'], entregable: 'finanzas.json' }
+    ]
+  };
+  assert.deepEqual(validarPlan(bueno).errores, []);
+  const malo = structuredClone(bueno);
+  malo.tareas[0].agente = 'hacker';
+  malo.tareas[1].herramientas = ['bash'];
+  malo.tareas[1].dependencias = ['t9'];
+  assert.equal(validarPlan(malo).ok, false);
+  assert.ok(validarPlan(malo).errores.length >= 3);
+  const ciclo = structuredClone(bueno);
+  ciclo.tareas[0].dependencias = ['t2'];
+  assert.ok(validarPlan(ciclo).errores.some((e) => e.mensaje.includes('ciclo')));
+  const aEspecialista = structuredClone(bueno);
+  aEspecialista.acciones[0].destino = 'investigador-mercado';
+  assert.ok(validarPlan(aEspecialista).errores.some((e) => e.mensaje.includes('solo delega a jefes')));
+  const otroDepto = structuredClone(bueno);
+  otroDepto.acciones[0].destino = 'jefe-finanzas';
+  assert.ok(validarPlan(otroDepto).errores.some((e) => e.mensaje.includes('otro departamento')));
+  // una versión nueva puede depender de tareas de versiones anteriores, pero no repetir ids
+  const v2 = { motivo: 'REPLAN', acciones: [{ accion: 'REPLAN' }], tareas: [{ id: 't3', agente: 'jefe-mercado', objetivo: 'y', dependencias: ['t1'], herramientas: [], entregable: 'investigacion.json' }] };
+  assert.deepEqual(validarPlan(v2, bueno.tareas).errores, []);
+  v2.tareas[0].id = 't1';
+  assert.equal(validarPlan(v2, bueno.tareas).ok, false);
+});
+
+test('investigación: fuente https obligatoria', () => {
+  const inv = investigacionDemo();
+  assert.deepEqual(validarInvestigacion(inv).errores, []);
+  inv.competidores[0].fuente = 'http://example.com';
+  assert.equal(validarInvestigacion(inv).ok, false);
+});
+
+test('brief: el precio tiene que ser el de finanzas y la URL https', () => {
+  const fin = calcularFinanzas(pedidoDemo(), investigacionDemo());
+  assert.deepEqual(validarBrief(briefDemo(149), fin).errores, []);
+  assert.equal(validarBrief(briefDemo(139), fin).ok, false);
+  const b = briefDemo();
+  b.llamada_accion.url = 'javascript:alert(1)';
+  b.recursos = ['../secreto.jpg'];
+  assert.equal(validarBrief(b, fin).errores.length, 2);
+});
+
+test('guion: duración total con cierre y precio del brief', () => {
+  const g = { escenas: [{ texto: 'a', recurso: null, segundos: 3 }, { texto: 'b', recurso: 'recursos/x.jpg', segundos: 3 }, { texto: 'c', recurso: null, segundos: 3 }], cierre: { texto: 'Pídelo ya', precio_texto: 'Bs 149', segundos: 3 } };
+  assert.deepEqual(validarGuion(g, briefDemo()).errores, []);
+  g.cierre.precio_texto = 'Bs 139';
+  assert.equal(validarGuion(g, briefDemo()).ok, false);
+  assert.ok(textoContienePrecio('Bs 1.499,00', 1499));
+  assert.ok(textoContienePrecio('$149.90', 149.9));
+});
+
+test('revisión, resultado y evento', () => {
+  assert.equal(validarRevision({ aprobado: true, intento: 1, comprobaciones: [{ nombre: 'x', ok: false, detalle: '' }], devoluciones: [] }).ok, false);
+  assert.equal(validarResultado({ estado: 'listo', tipo: 'enlace', resumen: 'Campaña lista', advertencias: [] }).ok, true);
+  assert.equal(validarEvento({ agente: 'mercado', estado: 'trabajando', mensaje: 'ok', ts: new Date().toISOString(), artefacto: { tipo: 'x', ruta: '../a' } }).ok, false);
+  const ts = new Date().toISOString();
+  assert.equal(validarEvento({ agente: 'finanzas', identidad: 'especialista-precios', rol: 'especialista', slot: 3, estado: 'trabajando', mensaje: 'ok', ts }).ok, true);
+  assert.equal(validarEvento({ agente: 'mercado', identidad: 'especialista-precios', estado: 'trabajando', mensaje: 'ok', ts }).ok, false); // agente no coincide
+  assert.equal(validarEvento({ agente: 'ceo', identidad: 'god', rol: 'god', slot: 99, estado: 'trabajando', mensaje: 'ok', ts }).ok, false);
+});
+
+// ── herramientas por línea de comandos ──
+test('CLI: finanzas.mjs escribe finanzas.json y validar.mjs detecta una edición a mano', () => {
+  const dir = misionTemporal({ 'pedido.json': pedidoDemo(), 'investigacion.json': investigacionDemo() });
+  const r = correr('finanzas.mjs', [dir]);
+  assert.equal(r.status, 0, r.stderr);
+  const fin = JSON.parse(fs.readFileSync(path.join(dir, 'finanzas.json'), 'utf8'));
+  assert.equal(fin.precio_propuesto, 149);
+  assert.equal(correr('validar.mjs', [dir, 'finanzas.json']).status, 0);
+  fin.precio_propuesto = 99;
+  fs.writeFileSync(path.join(dir, 'finanzas.json'), JSON.stringify(fin));
+  const v = correr('validar.mjs', [dir, 'finanzas.json']);
+  assert.equal(v.status, 1);
+  assert.match(v.stderr, /no coincide con el recálculo/);
+  // eventos.jsonl quedó con el evento de finanzas y es válido
+  assert.equal(correr('validar.mjs', [dir, 'eventos.jsonl']).status, 0);
+});
+
+test('CLI: evento.mjs agrega líneas, recorta mensajes largos y rechaza agentes desconocidos', () => {
+  const dir = misionTemporal();
+  assert.equal(correr('evento.mjs', [dir, 'mercado', 'trabajando', 'Consultando', 'precios']).status, 0);
+  assert.equal(correr('evento.mjs', [dir, 'creativo', 'listo', 'x'.repeat(500)]).status, 0);
+  assert.equal(correr('evento.mjs', [dir, 'intruso', 'listo', 'hola']).status, 1);
+  assert.equal(correr('evento.mjs', [dir, 'creativo', 'listo', 'v', '--artefacto', 'video:anuncio.mp4']).status, 1); // no existe
+  const lineas = fs.readFileSync(path.join(dir, 'eventos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lineas.length, 2);
+  assert.equal(lineas[0].mensaje, 'Consultando precios');
+  assert.equal(lineas[1].mensaje.length, 200);
+});
+
+test('CLI: RESET_MISIONES impide trabajar fuera de la raíz de misiones', () => {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'misiones'));
+  const fuera = misionTemporal({ 'pedido.json': pedidoDemo() });
+  const r = correr('finanzas.mjs', [fuera], { RESET_MISIONES: raiz });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /RESET_MISIONES/);
+});
+
+test('CLI: brief sin finanzas.json no valida', () => {
+  const dir = misionTemporal({ 'brief.json': briefDemo() });
+  assert.equal(correr('validar.mjs', [dir, 'brief.json']).status, 1);
+});
+
+test('identidades: dept_hive coincide con los ids que genera el hive para el sembrado en español', async () => {
+  const { IDENTIDADES } = await import('./esquemas.mjs');
+  // misma regla que saveDepartment en src/main/hive.ts
+  const slugHive = (n) => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const es = JSON.parse(fs.readFileSync(path.join(RAIZ, 'src/renderer/src/i18n/locales/es.json'), 'utf8'));
+  const sembrado = Object.values(es.org.starter).map((d) => slugHive(d.name));
+  for (const [id, i] of Object.entries(IDENTIDADES)) {
+    if (i.rol === 'god') assert.equal(i.dept_hive, null);
+    else assert.ok(sembrado.includes(i.dept_hive), `${id}: ${i.dept_hive} no está en el sembrado`);
+  }
+  // un jefe por departamento
+  const jefes = Object.values(IDENTIDADES).filter((i) => i.rol === 'jefe').map((i) => i.dept_hive);
+  assert.equal(new Set(jefes).size, jefes.length);
+});
