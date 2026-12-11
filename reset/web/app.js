@@ -9,29 +9,6 @@ const RECURSOS_DEMO = [
   { id: 'demo-perfume-3', nombre: 'Perfume 3', url: 'recursos/demo-perfume-3.svg' }
 ];
 
-// 9 identidades v2 (arquitectura §9)
-const IDENTIDADES = [
-  { key: 'god', nombre: 'GOD', depto: 'Dirección', rol: 'god', agente: 'ceo', icono: 'G', orden: 1 },
-  { key: 'jefe-mercado', nombre: 'Jefe Mercado', depto: 'Mercado', rol: 'jefe', agente: 'mercado', icono: 'JM', orden: 2 },
-  { key: 'investigador-mercado', nombre: 'Investigador', depto: 'Mercado', rol: 'especialista', agente: 'mercado', icono: 'IM', orden: 3 },
-  { key: 'jefe-finanzas', nombre: 'Jefe Finanzas', depto: 'Finanzas', rol: 'jefe', agente: 'finanzas', icono: 'JF', orden: 4 },
-  { key: 'especialista-precios', nombre: 'Especialista Precios', depto: 'Finanzas', rol: 'especialista', agente: 'finanzas', icono: 'EP', orden: 5 },
-  { key: 'jefe-creatividad', nombre: 'Jefe Creatividad', depto: 'Creatividad', rol: 'jefe', agente: 'creativo', icono: 'JC', orden: 6 },
-  { key: 'productor-audiovisual', nombre: 'Productor', depto: 'Creatividad', rol: 'especialista', agente: 'creativo', icono: 'PA', orden: 7 },
-  { key: 'jefe-tecnologia', nombre: 'Jefe Tecnología', depto: 'Tecnología', rol: 'jefe', agente: 'tecnologia', icono: 'JT', orden: 8 },
-  { key: 'generador-landing', nombre: 'Generador Landing', depto: 'Tecnología', rol: 'especialista', agente: 'tecnologia', icono: 'GL', orden: 9 }
-];
-
-// Compatibilidad v1: 6 tarjetas por departamento
-const AGENTES_V1 = [
-  { key: 'ceo', nombre: 'Dirección', icono: 'D', orden: 1 },
-  { key: 'mercado', nombre: 'Mercado', icono: 'M', orden: 2 },
-  { key: 'finanzas', nombre: 'Finanzas', icono: 'F', orden: 3 },
-  { key: 'creativo', nombre: 'Creativo', icono: 'C', orden: 4 },
-  { key: 'tecnologia', nombre: 'Tecnología', icono: 'T', orden: 5 },
-  { key: 'revisor', nombre: 'Auditoría', icono: 'R', orden: 6 }
-];
-
 const ESTADOS_TERMINALES = ['listo', 'error', 'cancelado'];
 const RE_EMPRESA = /^emp_[a-z0-9]{10}$/;
 const CAMPOS_PORCENTAJE = ['tasa_comision', 'margen_objetivo'];
@@ -49,7 +26,9 @@ let planVersion = null;
 let ejemploUrlTemporal = '';
 let ejemploEnCurso = false;
 const datosFormulario = {};
-const estadosIdentidades = new Map();
+// The mission was opened by ?trabajo= or the example button: show its history
+// in flujo.js instead of leaving for the results page.
+let trabajoPorUrl = false;
 const eventosRecibidos = [];
 
 function $(id) { return document.getElementById(id); }
@@ -317,7 +296,6 @@ async function enviarFormulario() {
     planVersion = null;
     misionInicioMs = Date.now();
     slotsData = { usados: 0, maximo: 8, ocupantes: [] };
-    estadosIdentidades.clear();
     eventosRecibidos.length = 0;
     $('timeline').innerHTML = '';
     mostrarProgreso();
@@ -333,177 +311,23 @@ async function enviarFormulario() {
 
 function mostrarProgreso() {
   mostrarPaso(4);
-  renderOrganigrama();
-  renderSlotsBar();
-  renderTarjetasAgentesV1();
+  // flujo.js draws the org chart, slots, delegation, milestones, timeline and summary.
+  window.ResetFlujo?.reiniciar(trabajoId);
 }
 
-function renderOrganigrama() {
-  const cont = $('organigrama');
-  if (!cont) return;
-  cont.innerHTML = '';
-
-  const god = IDENTIDADES.find(i => i.key === 'god');
-  cont.appendChild(crearNodoOrganigrama(god, true));
-
-  const departamentos = [
-    { jefe: 'jefe-mercado', especialista: 'investigador-mercado' },
-    { jefe: 'jefe-finanzas', especialista: 'especialista-precios' },
-    { jefe: 'jefe-creatividad', especialista: 'productor-audiovisual' },
-    { jefe: 'jefe-tecnologia', especialista: 'generador-landing' }
-  ];
-
-  const deptosCont = document.createElement('div');
-  deptosCont.className = 'organigrama-deptos';
-  departamentos.forEach(departamento => {
-    const jefe = IDENTIDADES.find(i => i.key === departamento.jefe);
-    const especialista = IDENTIDADES.find(i => i.key === departamento.especialista);
-    const deptoDiv = document.createElement('div');
-    deptoDiv.className = 'organigrama-depto';
-    deptoDiv.appendChild(crearNodoOrganigrama(jefe, false));
-    deptoDiv.appendChild(crearNodoOrganigrama(especialista, false));
-    deptosCont.appendChild(deptoDiv);
-  });
-  cont.appendChild(deptosCont);
-  renderEstadosOrganigrama();
-}
-
-function crearNodoOrganigrama(identidad) {
-  const div = document.createElement('div');
-  div.className = 'nodo-organigrama registrado';
-  div.id = `nodo-${identidad.key}`;
-  div.dataset.key = identidad.key;
-  div.dataset.estado = 'registrado';
-  div.innerHTML = `
-    <div class="icono" aria-hidden="true">${escapeHtml(identidad.icono)}</div>
-    <div class="nombre">${escapeHtml(identidad.nombre)}</div>
-    <div class="depto">${escapeHtml(identidad.depto)}</div>
-    <div class="estado">registrado</div>
-  `;
-  return div;
-}
-
-function estadoDeIdentidad(key) {
-  const ocupante = slotsData.ocupantes.find(o => o.identidad === key);
-  if (ocupante) return { texto: 'trabajando', clase: 'trabajando', slot: ocupante.slot };
-
-  const evento = estadosIdentidades.get(key);
-  if (!evento) return { texto: 'registrado', clase: 'registrado', slot: null };
-  const mensaje = String(evento.mensaje || '').toLowerCase();
-  const esperaSlot = /cola|slot|lugar de trabajo/.test(mensaje) && /espera|pendiente|libre|disponible/.test(mensaje);
-
-  if (evento.estado === 'listo') return { texto: 'terminó', clase: 'termino', slot: null };
-  if (evento.estado === 'error') return { texto: 'terminó', clase: 'error', slot: null };
-  if (esperaSlot) return { texto: 'en cola', clase: 'en-cola', slot: null };
-  if (evento.estado === 'trabajando') {
-    return Number.isInteger(evento.slot)
-      ? { texto: 'esperando', clase: 'esperando', slot: null }
-      : { texto: 'en cola', clase: 'en-cola', slot: null };
-  }
-  return { texto: 'esperando', clase: 'esperando', slot: null };
-}
-
-function renderEstadosOrganigrama() {
-  IDENTIDADES.forEach(identidad => {
-    const nodo = $(`nodo-${identidad.key}`);
-    if (!nodo) return;
-    const estado = estadoDeIdentidad(identidad.key);
-    nodo.classList.remove('registrado', 'en-cola', 'trabajando', 'esperando', 'termino', 'error');
-    nodo.classList.add(estado.clase);
-    nodo.dataset.estado = estado.texto;
-    const estadoEl = nodo.querySelector('.estado');
-    if (estadoEl) estadoEl.textContent = estado.texto;
-    nodo.querySelector('.slot-badge')?.remove();
-    if (estado.slot) {
-      const badge = document.createElement('div');
-      badge.className = 'slot-badge';
-      badge.textContent = `Slot ${estado.slot}`;
-      nodo.appendChild(badge);
-    }
-  });
-}
-
-function renderSlotsBar() {
-  const cont = $('slots-bar');
-  if (!cont) return;
-  cont.innerHTML = '';
-  const maximo = Number.isInteger(slotsData.maximo) ? slotsData.maximo : 8;
-  for (let i = 1; i <= maximo; i++) {
-    const ocupante = slotsData.ocupantes.find(o => o.slot === i);
-    const div = document.createElement('div');
-    div.className = `slot ${ocupante ? 'ocupado' : 'libre'}`;
-    div.dataset.slot = i;
-    if (ocupante) {
-      const identidad = IDENTIDADES.find(item => item.key === ocupante.identidad);
-      div.innerHTML = `
-        <div class="slot-num">${i}</div>
-        <div class="slot-agente">${escapeHtml(identidad ? identidad.nombre : ocupante.identidad)}</div>
-        <div class="slot-rol">${escapeHtml(ocupante.rol || '')}</div>
-      `;
-    } else {
-      div.innerHTML = `<div class="slot-num">${i}</div><div class="slot-vacio">libre</div>`;
-    }
-    cont.appendChild(div);
-  }
-  const info = document.createElement('div');
-  info.className = 'slots-info';
-  info.textContent = `${IDENTIDADES.length} identidades registradas · ${slotsData.usados} de ${maximo} slots en uso`;
-  cont.appendChild(info);
-}
-
-function renderTarjetasAgentesV1() {
-  const cont = $('tarjetas-agentes');
-  if (!cont) return;
-  cont.innerHTML = '';
-  AGENTES_V1.forEach(agente => {
-    const div = document.createElement('div');
-    div.className = 'tarjeta-agente';
-    div.id = `tarjeta-${agente.key}`;
-    div.innerHTML = `
-      <div class="icono" aria-hidden="true">${escapeHtml(agente.icono)}</div>
-      <div class="nombre">${escapeHtml(agente.nombre)}</div>
-      <div class="estado">registrado</div>
-    `;
-    cont.appendChild(div);
-  });
-}
-
-function actualizarTarjeta(agenteKey, estado, mensaje) {
-  const tarjeta = $(`tarjeta-${agenteKey}`);
-  if (!tarjeta) return;
-  tarjeta.classList.remove('trabajando', 'listo', 'error');
-  if (estado === 'trabajando') tarjeta.classList.add('trabajando');
-  else if (estado === 'listo') tarjeta.classList.add('listo');
-  else if (estado === 'error') tarjeta.classList.add('error');
-  const estadoEl = tarjeta.querySelector('.estado');
-  if (estadoEl) estadoEl.textContent = mensaje || estado;
-}
-
-function actualizarOrganigrama(evento) {
-  const key = evento.identidad || evento.agente;
-  if (!IDENTIDADES.some(identidad => identidad.key === key)) return;
-  estadosIdentidades.set(key, evento);
-  renderEstadosOrganigrama();
-}
-
-function actualizarSlotsBar() {
-  renderSlotsBar();
-  renderEstadosOrganigrama();
-}
-
-function agregarEventoTimeline(evento) {
-  const cont = $('timeline');
-  if (!cont) return;
-  const div = document.createElement('div');
-  const fecha = new Date(evento.ts);
-  const hora = Number.isNaN(fecha.getTime()) ? '' : fecha.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  div.className = `evento${String(evento.mensaje || '').startsWith('Plan v') ? ' evento-plan' : ''}`;
-  div.innerHTML = `
-    <span class="hora">${escapeHtml(hora)}</span>
-    <span class="agente">${escapeHtml(evento.identidad || evento.agente)}</span>
-    <span class="mensaje">${escapeHtml(evento.mensaje)}</span>
-  `;
-  cont.insertBefore(div, cont.firstChild);
+// Opens an existing mission by id (?trabajo=<id> or the example button).
+async function abrirTrabajo(id) {
+  const respuesta = await fetch(`${API_BASE}/api/trabajos/${encodeURIComponent(id)}`);
+  if (respuesta.status === 404) throw new Error('No encontramos esa misión.');
+  if (!respuesta.ok) throw new Error('No se pudo abrir esa misión. Intenta de nuevo.');
+  const detalle = await respuesta.json();
+  trabajoId = detalle.id;
+  trabajoPorUrl = true;
+  ultimoSeq = 0;
+  eventosRecibidos.length = 0;
+  mostrarProgreso();
+  window.ResetFlujo?.recibirTrabajo(detalle);
+  iniciarPolling();
 }
 
 function escapeHtml(valor) {
@@ -594,7 +418,6 @@ function aplicarSlots(slots) {
     maximo: Number.isInteger(slots.maximo) ? slots.maximo : 8,
     ocupantes: Array.isArray(slots.ocupantes) ? slots.ocupantes : []
   };
-  actualizarSlotsBar();
 }
 
 function aplicarDetalleTrabajo(detalle, eventosPayload = null) {
@@ -637,19 +460,19 @@ async function pollEventos() {
       eventos.eventos.forEach(evento => {
         ultimoSeq = Math.max(ultimoSeq, Number(evento.seq) || 0);
         eventosRecibidos.push(evento);
-        actualizarTarjeta(evento.agente, evento.estado, evento.mensaje);
-        actualizarOrganigrama(evento);
-        agregarEventoTimeline(evento);
       });
     }
     aplicarDetalleTrabajo(detalle, eventos);
+    // flujo.js runs after the phase text so its replay message is not overwritten.
+    if (eventos) window.ResetFlujo?.recibirEventos(eventos);
+    if (detalle) window.ResetFlujo?.recibirTrabajo(detalle);
 
     const estadoActual = eventos?.estado || detalle?.estado;
     if (ESTADOS_TERMINALES.includes(estadoActual)) {
       clearInterval(pollingInterval);
       pollingInterval = null;
       detenerCronometro();
-      await cargarResultado(detalle);
+      if (!trabajoPorUrl) await cargarResultado(detalle);
     }
   } catch {
     $('mensaje-estado').textContent = 'Se interrumpió la actualización; reintentando sin perder el último evento recibido...';
@@ -708,6 +531,16 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-ejemplo').addEventListener('click', () => cargarEjemplo());
   $('btn-ejemplo-error').addEventListener('click', () => cargarEjemplo(ejemploUrlTemporal));
   window.addEventListener('beforeunload', detenerCronometro);
+
+  window.ResetFlujo?.iniciar({ apiBase: API_BASE, abrir: abrirTrabajo });
+  const trabajoUrl = new URLSearchParams(window.location.search).get('trabajo');
+  if (trabajoUrl) {
+    if (window.ResetFlujo && !window.ResetFlujo.idValido(trabajoUrl)) {
+      window.ResetFlujo.mostrarErrorApertura('El id de la misión en la dirección no es válido.');
+    } else {
+      abrirTrabajo(trabajoUrl).catch(error => window.ResetFlujo?.mostrarErrorApertura(error.message));
+    }
+  }
 });
 
 // Para compatibilidad con Deska: exponer API base

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "reset-oficina",
+  "name": "Reset Enterprise · Oficina",
+  "version": "1.0.0",
+  "description": "Muestra en vivo la oficina de Reset Enterprise: los agentes, sus escritorios y su trabajo.",
+  "author": "Equipo Reset",
+  "contributes": { "panel": { "entry": "index.html" } },
+  "sdk": 2,
+  "embeds": ["deska.stupdsscz.com", "curly-pine-ede2.cloudflareaccess.com"],
+  "signedInEmbeds": true,
+  "permissions": ["open-url"]
+}
