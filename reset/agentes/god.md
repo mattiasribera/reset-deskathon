@@ -52,7 +52,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
    ```
    **No es un orden fijo:** ajusta tareas y dependencias al pedido. En `destino` y `agente` van ids de jefes, nunca `dept:…`. En `herramientas` va `[]`, porque las herramientas de los especialistas no van en las tareas de un jefe.
 6. `node reset/herramientas/plan.mjs "<MISION>" registrar propuestas/plan-1.json`. Si falla, corrige lo que indique y repite.
-7. Por cada `DELEGATE` o `DELEGATE_PARALLEL` del plan, envía un `TASK_REQUEST` (`act: "request"`) y anota en `memory.md` la hora: `delegado jefe-mercado: t1 14:05` (sirve para el presupuesto de tiempo, ver «Cerrar el turno»).
+7. Por cada `DELEGATE` o `DELEGATE_PARALLEL` del plan, envía un `TASK_REQUEST` (`act: "request"`) y anota la hora en `memory.md`, dentro de la sección `## MISION=<MISION>`: `delegado jefe-mercado: t1 14:05` (sirve para el presupuesto de tiempo, ver «Cerrar el turno»). **Lo mismo cada vez que delegues o devuelvas una tarea más adelante** (Creatividad y Tecnología después de la puerta comercial, un `DELEGATE` de un plan nuevo, un `ACTUALIZAR`): la línea nueva reemplaza a la anterior de esa tarea y el reloj empieza de nuevo.
 8. Cierra el turno (ver abajo). No esperes respuestas dentro del turno: te despiertan cuando llega un correo.
 
 ## Correo `DEPARTMENT_REPORT` o `TASK_FAILED` de un jefe
@@ -115,7 +115,7 @@ En los eventos, tu `agente` es `ceo`. Herramientas: `plan.mjs`, `verificar.mjs`,
 
 ## Cerrar el turno (siempre)
 1. Antes de dormir, revisa las tareas abiertas: cada departamento que tiene una tarea pendiente tiene que poder seguir. Si en `memory.md` hay una línea `espera` cuya tarea ya se entregó, envía ahora el `TASK_REQUEST` con `SIGUE:`. Si todos esperan y nadie trabaja, la misión se traba hasta los 45 min: decide tú (envía `SIGUE:`, recorta o cierra como `parcial`).
-2. **Presupuesto de tiempo por departamento:** por cada línea `delegado …` de `memory.md` sin `DEPARTMENT_REPORT`, mira cuánto tiempo pasó **trabajando**: no cuentes lo que ese departamento estuvo esperando a otro (sus líneas `espera`) ni la espera de un slot libre.
+2. **Presupuesto de tiempo por departamento:** por cada línea `delegado …` de la sección `## MISION=<MISION>` de `memory.md` cuya tarea siga abierta (sin `DEPARTMENT_REPORT` que la entregue; uno con `PARCIAL=true` no la cierra), mira cuánto tiempo pasó **trabajando**: no cuentes lo que ese departamento estuvo esperando a otro (sus líneas `espera`) ni la espera de un slot libre.
    - La hora actual sale de `date +%H:%M`. Solo puedes medirlo cuando te despierta un correo: hazlo en cada turno.
    - Si pasan **8 minutos** de trabajo sin informe, pídele un informe parcial (`REQUEST_DEPARTMENT_REPORT`): un `TASK_REQUEST` con su `TAREA=` original y `INFORME_PARCIAL: pasaron 8 minutos; envía lo que tengas`. Una sola vez por tarea (`pedido_informe <tarea>` en `memory.md`).
    - Su respuesta llega como `DEPARTMENT_REPORT` con `PARCIAL=true`: **la tarea sigue abierta**. Con eso decides: sigue, recortas el alcance, usas una alternativa o cierras `parcial`. Una demora no es una falla: no devuelvas ni canceles solo por tiempo.
