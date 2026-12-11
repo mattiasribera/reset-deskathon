@@ -165,11 +165,11 @@
     "reportProblem": "reportar un problema",
     "fullChangelog": "registro de cambios completo →",
     "announcement": "Anuncio",
-    "proLaunch": "v0.5.0 se lanza con Munder Difflin Pro.",
+    "proLaunch": "v0.5.0 se lanza con Reset Enterprise Pro.",
     "proCommunityFree": "Community sigue siendo gratis, sigue siendo abierta y sigue recibiendo actualizaciones.",
     "proParagraph": "Pro incluye nuevas funciones e integraciones, con más publicadas a lo largo del año, y se mantiene por delante de Community, para usuarios avanzados que quieren todo el potencial de los agentes de programación y los arneses de agentes. La hoja de ruta de Pro también incluye una app móvil.",
     "foundersWallTitle": "¿Estás en el Founders' Wall?",
-    "foundersWallBody": "Un mes de Munder Difflin Pro gratis, luego 50% de descuento en el plan anual. Para las primeras 100 personas en el muro.",
+    "foundersWallBody": "Un mes de Reset Enterprise Pro gratis, luego 50% de descuento en el plan anual. Para las primeras 100 personas en el muro.",
     "seeTheWall": "ver el muro",
     "joinDiscord": "unirse a Discord"
   },
@@ -578,8 +578,8 @@
   },
   "onboarding": {
     "titles": {
-      "persona": "BIENVENIDO A MUNDER DIFFLIN",
-      "welcome": "CONOCE TU OFICINA",
+      "persona": "BIENVENIDO A RESET ENTERPRISE",
+      "welcome": "CONOCE TU ESPACIO DE TRABAJO",
       "home": "PASO 1 DE 4 · HOGAR DEL ARNÉS",
       "homePlain": "PASO 1 DE 4 · UN HOGAR PARA LA APP",
       "orchestrator": "PASO 2 DE 4 · EL MOTOR DE TU CLON",
@@ -591,7 +591,7 @@
     },
     "persona": {
       "headline": "UN CLON DE TI, TRABAJANDO 24/7",
-      "body": "Munder Difflin convierte el agente de CLI que ya usas en un clon de ti — uno que dirige una oficina de agentes de larga duración y sigue trabajando mientras no estás. Gestiona todo lo que los rodea: contexto, memoria, tareas, disparadores, entorno, archivos e integraciones.",
+      "body": "Reset Enterprise convierte el agente de CLI que ya usas en un clon de ti — uno que dirige un espacio de trabajo de agentes de larga duración y sigue trabajando mientras no estás. Gestiona todo lo que los rodea: contexto, memoria, tareas, disparadores, entorno, archivos e integraciones.",
       "bodyLocal": " Todo se ejecuta en esta máquina.",
       "ask": "PRIMERO — ¿QUIÉN ERES? (adaptaremos la configuración)",
       "technicalTitle": "SOY TÉCNICO",
@@ -600,14 +600,14 @@
       "nonTechnicalDesc": "Estoy en marketing, ventas, operaciones o acabo de empezar. Explícame las cosas en lenguaje claro."
     },
     "welcome": {
-      "headline": "TU CLON Y LA PLANTA QUE DIRIGE",
-      "descPlain": "Tu clon dirige una pequeña oficina de trabajadores de IA, y tú lo observas todo desde una sola pantalla. Esto es lo que hay dentro:",
+      "headline": "TU CLON Y EL ESPACIO DE TRABAJO QUE DIRIGE",
+      "descPlain": "Tu clon dirige un pequeño espacio de trabajo de trabajadores de IA, y tú lo observas todo desde una sola pantalla. Esto es lo que hay dentro:",
       "desc": "Tu clon coordina una colmena de agentes de programación con IA — persistentes, observables, todo local. Esto es lo que hay dentro:",
       "features": {
         "engines": {
-          "label": "ONCE MOTORES, UNA OFICINA",
+          "label": "ONCE MOTORES, UN ESPACIO DE TRABAJO",
           "desc": "Claude Code, Codex, Grok, Kimi, Antigravity, Qwen, OpenCode, Crush, pi, Copilot y Cursor — agentes en vivo en una sola planta.",
-          "descPlain": "Once asistentes de IA — Claude, Codex, Cursor, Gemini, Grok y más — trabajando codo con codo en una oficina compartida."
+          "descPlain": "Once asistentes de IA — Claude, Codex, Cursor, Gemini, Grok y más — trabajando codo con codo en un espacio de trabajo compartido."
         },
         "clone": {
           "label": "{{godName}} ES TU CLON",
@@ -692,7 +692,7 @@
       "openAtLogin": "ABRIR AL INICIAR SESIÓN",
       "openAtLoginDesc": "Reinicia el arnés tras un reinicio del sistema para que las misiones programadas se reanuden solas. Sin aviso — se aplica de inmediato.",
       "shareStats": "COMPARTIR ESTADÍSTICAS DE USO ANÓNIMAS",
-      "shareStatsDesc": "Un puñado de eventos anónimos (app abierta, agente generado, función usada) que ayudan a mejorar Munder Difflin — nunca prompts, código, rutas de archivos ni salida de los agentes. Lista completa en TELEMETRY.md; cámbialo cuando quieras en Ajustes.",
+      "shareStatsDesc": "Un puñado de eventos anónimos (app abierta, agente generado, función usada) que ayudan a mejorar Reset Enterprise — nunca prompts, código, rutas de archivos ni salida de los agentes. Lista completa en TELEMETRY.md; cámbialo cuando quieras en Ajustes.",
       "stayAwake": "PERMANECER DESPIERTO CON CORRIENTE (MANUAL)",
       "stayAwakeDescMac": "macOS solo te deja configurar esto tú mismo. En Batería → Opciones, activa \"Evitar que el ordenador se suspenda automáticamente cuando la pantalla está apagada\" (con el adaptador de corriente) para que los temporizadores sigan activándose con la pantalla apagada. Sin un ajuste que evite la suspensión, el Mac sigue suspendiéndose de verdad — el trabajo sobrevive y se pone al día al despertar.",
       "stayAwakeDescWindows": "Windows solo te deja configurar esto tú mismo. En Configuración → Sistema → Energía y batería → Pantalla, apagado y suspensión, establece \"Con batería, poner el dispositivo en suspensión\" y \"Cuando esté enchufado\" en Nunca (o auméntalos) para que los temporizadores sigan activándose. Sin un ajuste que evite la suspensión, Windows sigue suspendiéndose de verdad — el trabajo sobrevive y se pone al día al despertar.",
@@ -831,7 +831,7 @@
     "localEndpoint": "ENDPOINT LOCAL · MODELO PREDETERMINADO (POR MOTOR)",
     "defaultModelPlaceholder": "modelo predeterminado (proveedor/modelo)",
     "runningOpenModels": "¿Usas modelos abiertos? Guías paso a paso:",
-    "runOnOpenModels": "ejecutar Munder Difflin en modelos abiertos",
+    "runOnOpenModels": "ejecutar Reset Enterprise en modelos abiertos",
     "setUpMacMini": "configurarlo en un Mac Mini",
     "autoModeCaveat": "⚠ En modo auto estos motores se ejecutan con acceso total al sistema de archivos y al shell (sin sandbox) — como el modo bypass de Claude. Desactiva el modo auto (General) para que pregunten primero. La verificación en vivo de extremo a extremo con llamadas reales a modelos está pendiente de tus claves o de un LLM local."
   },
@@ -881,7 +881,7 @@
     "downloadingHeadline": "Descargando v{{version}}",
     "downloadingDetail": "{{percent}}% completado. Puedes seguir trabajando; el reinicio lo activas tú.",
     "downloadedHeadline": "v{{version}} está lista para instalarse",
-    "downloadedDetail": "Reinicia Munder Difflin para terminar de actualizar desde v{{v}}.",
+    "downloadedDetail": "Reinicia Reset Enterprise para terminar de actualizar desde v{{v}}.",
     "restartBtn": "Reiniciar para actualizar",
     "manualDetail": "Esta instalación no puede actualizarse sola — descárgala desde la página de la versión.",
     "manualDetailReason": "Esta instalación no puede actualizarse sola ({{reason}}) — descárgala desde la página de la versión.",
@@ -908,7 +908,7 @@
     "webhooks": "WEBHOOKS",
     "webhooksBlurb": "Deja que un sistema externo publique trabajo.",
     "organisation": "ORGANIZACIÓN",
-    "organisationBlurb": "Deja que el Munder Difflin de un compañero se comunique con el tuyo."
+    "organisationBlurb": "Deja que el Reset Enterprise de un compañero se comunique con el tuyo."
   },
   "orgSection": {
     "acceptMessages": "Aceptar mensajes de tu organización",
@@ -1448,7 +1448,7 @@
     "autoModeOn": "modo automático activado",
     "autoModeOff": "modo automático desactivado",
     "clockingInTitle": "FICHANDO",
-    "clockingInBody": "{{name}} se está instalando en su oficina y preparando el piso. Un momento…"
+    "clockingInBody": "{{name}} se está instalando en el espacio de trabajo y preparando todo. Un momento…"
   },
   "org": {
     "title": "Organización",
