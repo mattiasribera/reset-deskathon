@@ -429,12 +429,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('volver-1').addEventListener('click', () => mostrarPaso(1));
   $('volver-2').addEventListener('click', () => mostrarPaso(2));
 
-  $('form-paso-3').addEventListener('submit', e => {
-    e.preventDefault();
-    enviarFormulario();
-  });
-
-  // Form paso 3 no existe como form, usamos el botón
+  // Paso 3 is not a <form> in index.html: wrap it in one so the submit button works.
   const form3 = document.createElement('form');
   form3.id = 'form-paso-3';
   const paso3 = $('paso-3');
