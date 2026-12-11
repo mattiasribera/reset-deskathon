@@ -166,3 +166,37 @@ test('landing: un recurso que enlaza fuera de la misión no se copia', () => {
   assert.equal(fs.existsSync(path.join(mision, 'landing', 'img', 'secreto.svg')), false);
   fs.rmSync(afuera, { recursive: true, force: true });
 });
+// ── Motor de plantillas: bloques anidados y una sola pasada ──────────────────
+const { renderizarPlantilla } = await import('./landing.mjs');
+
+test('plantilla: un #if simple antes de un #if con else se empareja bien', () => {
+  const t = '{{#if a}}A{{/if}}|{{#if b}}B{{else}}sin B{{/if}}';
+  assert.equal(renderizarPlantilla(t, { a: 'x', b: '' }), 'A|sin B');
+  assert.equal(renderizarPlantilla(t, { a: '', b: 'x' }), '|B');
+  assert.equal(renderizarPlantilla(t, { a: 'x', b: 'x' }), 'A|B');
+});
+
+test('plantilla: #if anidados, con y sin else, también dentro de #each', () => {
+  const t = '{{#if a}}[{{#if b}}ab{{else}}a{{/if}}]{{else}}{{#if b}}b{{else}}nada{{/if}}{{/if}}';
+  assert.equal(renderizarPlantilla(t, { a: 1, b: 1 }), '[ab]');
+  assert.equal(renderizarPlantilla(t, { a: 1, b: 0 }), '[a]');
+  assert.equal(renderizarPlantilla(t, { a: 0, b: 1 }), 'b');
+  assert.equal(renderizarPlantilla(t, { a: 0, b: 0 }), 'nada');
+  const lista = '{{#if xs}}<ul>{{#each xs}}<li>{{#if marca}}★{{/if}}{{this}}</li>{{/each}}</ul>{{else}}vacía{{/if}}';
+  assert.equal(renderizarPlantilla(lista, { xs: ['a<b', 'c'], marca: 1 }), '<ul><li>★a&lt;b</li><li>★c</li></ul>');
+  assert.equal(renderizarPlantilla(lista, { xs: [] }), 'vacía');
+  assert.equal(renderizarPlantilla('{{#if o.p}}sí{{/if}}', { o: { p: 1 } }), 'sí');
+});
+
+test('plantilla: un valor que trae {{otra}} no se vuelve a expandir', () => {
+  const t = '{{oferta}} · {{precio}}';
+  assert.equal(renderizarPlantilla(t, { oferta: 'Lleva 2 por {{precio}}', precio: 'Bs 149' }), 'Lleva 2 por {{precio}} · Bs 149');
+});
+
+test('plantilla: una variable sin dato queda escrita; un bloque sin cerrar es un error', () => {
+  assert.equal(renderizarPlantilla('a {{nada}} b', {}), 'a {{nada}} b');
+  assert.throws(() => renderizarPlantilla('{{#if a}}sin cierre', { a: 1 }), /plantilla: falta \{\{\/if\}\}/);
+  assert.throws(() => renderizarPlantilla('x{{/if}}', {}), /plantilla: \{\{\/if\}\} sin abrir/);
+  assert.throws(() => renderizarPlantilla('{{#each xs}}{{/if}}', { xs: [] }), /plantilla: \{\{\/if\}\} cierra un \{\{#each\}\}/);
+  assert.throws(() => renderizarPlantilla('{{else}}', {}), /plantilla: \{\{else\}\} fuera de un \{\{#if\}\}/);
+});
