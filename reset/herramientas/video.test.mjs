@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { envolver, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
+import { envolver, ajustarTexto, camara, argumentosFfmpeg, cargarPlantilla, binarios, hayBinario, sondear, comprobarSondeo } from './video.mjs';
 
 const VIDEO = path.join(path.dirname(fileURLToPath(import.meta.url)), 'video.mjs');
 const { ffmpeg, ffprobe } = binarios();
@@ -153,7 +153,8 @@ test('los drawtext no expanden %{...} y el zoom no se anula en escenas largas', 
   const filtro = (a) => a[a.indexOf('-filter_complex') + 1];
   const f = filtro(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
   assert.equal((f.match(/drawtext=/g) ?? []).length, (f.match(/expansion=none/g) ?? []).length);
-  assert.match(f, /z='min\(1\+0\.08\*on\/180,1\.08\)'/);
+  // 180 cuadros de la escena + 12 del cruce con la siguiente
+  assert.match(f, /z='min\(1\+0\.08\*on\/192,1\.08\)'/);
 });
 
 test('texto con %{n} se dibuja sin romper ffmpeg', { skip: !HAY_FFMPEG }, () => {
@@ -185,7 +186,7 @@ test('el fundido no pasa de un tercio de una escena corta', () => {
   };
   const { args } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
   const f = args[args.indexOf('-filter_complex') + 1];
-  assert.match(f, /fade=t=in:st=0:d=0\.1,/);
+  assert.match(f, /fade=t=in:st=0:d=0\.1\[v0\]/);
   assert.ok(args.includes('-nostdin'));
 });
 
@@ -213,4 +214,70 @@ test('si el texto del cierre repite la llamada a la acción, se dibuja una sola 
   assert.ok(Object.keys(repetido).some((k) => k.startsWith('cta-')));
   const distinto = argumentosFfmpeg(plan('Envíos a todo Bolivia'), cargarPlantilla(), 's.mp4').textos;
   assert.ok(Object.keys(distinto).some((k) => k.startsWith('cierre-')));
+});
+
+// ── AG-016: movimiento, capas y ritmo ──────────────────────────────────────────
+const planAg016 = (escenas, cierre = 3) => ({
+  escenas,
+  cierre: { texto: 'Envíos a todo Santa Cruz', precio_texto: 'Bs 189', segundos: cierre, negocio: 'Perfumes Aurora', cta: 'Pide por WhatsApp' },
+  color: '#5B2A86', secundario: '#E8B04B', total: escenas.reduce((s, e) => s + e.segundos, 0) + cierre
+});
+const filtroDe = (args) => args[args.indexOf('-filter_complex') + 1];
+
+test('las partes se encadenan con xfade sin cambiar la duración total', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 3, imagen: 'f.jpg' }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: 'f.jpg' }]);
+  const { args, total } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  const f = filtroDe(args);
+  assert.equal(total, 12);
+  assert.equal((f.match(/xfade=/g) ?? []).length, 3, 'una transición entre cada par de partes');
+  assert.doesNotMatch(f, /concat=/);
+  // cada transición empieza donde termina la parte anterior sin su cruce: 3 s, 6 s y 9 s
+  assert.deepEqual([...f.matchAll(/offset=([\d.]+)/g)].map((m) => Number(m[1])), [3, 6, 9]);
+  assert.match(f, /duration=0\.4/);
+});
+
+test('la transición nunca pasa de un tercio de la parte más corta', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 0.6, imagen: null }, { texto: 'b', segundos: 5.4, imagen: null }, { texto: 'c', segundos: 3, imagen: null }], 3);
+  const f = filtroDe(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
+  // 0,6 s = 18 cuadros → cruce de 6 cuadros = 0,2 s
+  assert.match(f, /duration=0\.2:/);
+});
+
+test('la cámara alterna acercar, alejar y paneo entre las escenas con foto', () => {
+  assert.match(camara(0, 100, 1.08), /^z='min\(1\+0\.08\*on\/100,1\.08\)'/);
+  assert.match(camara(1, 100, 1.08), /^z='max\(1\.08-0\.08\*on\/100,1\)'/);
+  assert.match(camara(2, 100, 1.08), /x='\(iw-iw\/zoom\)\*on\/100'/);
+  assert.equal(camara(3, 100, 1.08), camara(0, 100, 1.08));
+});
+
+test('una escena sin foto usa un degradado de la marca y todas llevan la barra con el negocio', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const { args, textos } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  const entradas = args.filter((a, i) => args[i - 1] === '-i');
+  assert.ok(entradas.slice(0, 3).every((e) => e.startsWith('gradients=') && e.includes('c0=0x5B2A86') && e.includes('c1=0xE8B04B')));
+  assert.ok(!entradas.some((e) => e.startsWith('color=')), 'ya no hay fondos de color plano');
+  assert.equal((filtroDe(args).match(/textfile=marca\.txt/g) ?? []).length, 3);
+  assert.equal(textos['marca.txt'], 'Perfumes Aurora');
+});
+
+test('sin color secundario, el degradado usa un tono más oscuro del principal', () => {
+  const plan = { ...planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]), secundario: '#5B2A86' };
+  const { args } = argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4');
+  assert.ok(args.find((a) => a.startsWith('gradients=')).includes('c1=0x32174a'));
+});
+
+test('el texto de una escena ocupa como máximo 2 líneas: se achica la letra si hace falta', () => {
+  const largo = 'Hecho en Bolivia, ideal para regalo y para el uso diario';
+  const { tam, max } = ajustarTexto(largo, 54, 20);
+  assert.ok(envolver(largo, max).split('\n').length <= 2);
+  assert.ok(tam < 54);
+  assert.deepEqual(ajustarTexto('Corto', 54, 20), { tam: 54, max: 20 });
+});
+
+test('los textos entran con fundido: cada drawtext lleva su alpha y las comas van entre comillas', () => {
+  const plan = planAg016([{ texto: 'a', segundos: 3, imagen: null }, { texto: 'b', segundos: 3, imagen: null }, { texto: 'c', segundos: 3, imagen: null }]);
+  const f = filtroDe(argumentosFfmpeg(plan, cargarPlantilla(), 's.mp4').args);
+  const conTexto = (f.match(/drawtext=fontfile=fuente\.ttf:textfile=(?!marca)/g) ?? []).length;
+  assert.equal((f.match(/:alpha='min\(1,max\(0,/g) ?? []).length, conTexto);
+  assert.doesNotMatch(f, /alpha=min/, 'una expresión con comas sin comillas rompería el grafo');
 });
