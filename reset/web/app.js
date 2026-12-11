@@ -185,6 +185,8 @@ function enviarFormulario() {
     // The gate answers {error: {codigo, mensaje, campo}}; campo is a contract path (finanzas.margen_objetivo).
     if (r.status === 400) return r.json().then(b => { throw { status: 400, ...(b.error || b) }; });
     if (r.status === 429) throw { status: 429 };
+    // 503: the agents or their model are down; the gate says which in mensaje.
+    if (r.status === 503) return r.json().then(b => { throw { status: 503, ...(b.error || b) }; }, () => { throw { status: 503 }; });
     if (!r.ok) throw { status: r.status };
     return r.json();
   })
@@ -203,6 +205,9 @@ function enviarFormulario() {
       if (campoEl) campoEl.classList.add('error');
       if (errEl) errEl.textContent = e.mensaje || 'Valor inválido';
       errDiv.textContent = `Error en ${e.campo}: ${e.mensaje}`;
+      errDiv.style.display = 'block';
+    } else if (e.status === 503) {
+      errDiv.textContent = e.mensaje || 'El equipo de agentes no está disponible; prueba en unos minutos';
       errDiv.style.display = 'block';
     } else if (e.status === 429) {
       errDiv.textContent = 'Hay muchas campañas en curso, intenta en unos minutos';
