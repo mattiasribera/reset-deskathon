@@ -80,3 +80,17 @@ export function agregarEvento(dir, evento) {
   const ruta = rutaEnMision(dir, 'eventos.jsonl');
   fs.appendFileSync(ruta, `${JSON.stringify(evento)}\n`, 'utf8');
 }
+
+/** Lee un archivo de texto (fuera de la misión, p.ej. plantillas). */
+export function leerArchivo(ruta) {
+  try {
+    return fs.readFileSync(ruta, 'utf8');
+  } catch (e) {
+    throw new Error(`no se pudo leer ${ruta}: ${e.message}`);
+  }
+}
+
+/** Escribe un archivo de texto (dentro de la misión). */
+export function escribirArchivo(ruta, contenido) {
+  fs.writeFileSync(ruta, contenido, 'utf8');
+}
