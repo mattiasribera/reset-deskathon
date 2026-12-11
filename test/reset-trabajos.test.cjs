@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const { pathToFileURL } = require('node:url');
 const loadTs = require('./load-ts.cjs');
 
 const REPO = path.resolve(__dirname, '..');
@@ -25,11 +26,11 @@ const PEDIDO = {
 
 let esquemas;
 test.before(async () => {
-  esquemas = await import(path.join(REPO, 'reset/contratos/esquemas.mjs'));
+  esquemas = await import(pathToFileURL(path.join(REPO, 'reset/contratos/esquemas.mjs')).href);
 });
 
 /** Starts a server with the handler on a fresh missions root. */
-async function entorno(t, extra = {}) {
+async function entorno(t, { idEjemplo, ...extra } = {}) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'trabajos-'));
   const raizMisiones = path.join(raiz, 'misiones');
   const raizWeb = path.join(raiz, 'web');
@@ -42,7 +43,7 @@ async function entorno(t, extra = {}) {
   fs.writeFileSync(path.join(raizRecursosDemo, 'demo-perfume-1.svg'), '<svg/>');
   const correos = [];
   const reloj = { t: Date.parse('2026-12-11T14:00:00Z') };
-  const manejar = crearManejadorTrabajos({
+  const opciones = {
     raizMisiones, raizWeb, raizRecursosDemo,
     enviarCorreoAlCeo: (id, ruta, resumen) => { correos.push({ id, ruta, resumen }); },
     ahora: () => reloj.t,
@@ -50,7 +51,17 @@ async function entorno(t, extra = {}) {
     latidoMs: 50,
     sondeoMs: 20,
     ...extra
-  });
+  };
+  const idEjemploAnterior = process.env.RESET_MISION_EJEMPLO;
+  let manejar;
+  try {
+    if (idEjemplo === undefined) delete process.env.RESET_MISION_EJEMPLO;
+    else process.env.RESET_MISION_EJEMPLO = idEjemplo;
+    manejar = crearManejadorTrabajos(opciones);
+  } finally {
+    if (idEjemploAnterior === undefined) delete process.env.RESET_MISION_EJEMPLO;
+    else process.env.RESET_MISION_EJEMPLO = idEjemploAnterior;
+  }
   const server = http.createServer((req, res) => {
     if (!manejar(req, res)) { res.writeHead(418); res.end('not mine'); }
   });
@@ -71,15 +82,27 @@ async function crear(env) {
 }
 
 /** Status of a GET sent with the path exactly as written (no URL normalization). */
-function crudo(base, ruta) {
+function crudo(base, ruta, headers) {
   const { port } = new URL(base);
   return new Promise((resolver, rechazar) => {
-    http.get({ host: '127.0.0.1', port, path: ruta }, (res) => { res.resume(); resolver(res.statusCode); }).on('error', rechazar);
+    http.get({ host: '127.0.0.1', port, path: ruta, headers }, (res) => { res.resume(); resolver(res.statusCode); }).on('error', rechazar);
   });
 }
 
 const linea = (o) => JSON.stringify(o) + '\n';
 const ev = (agente, estado, mensaje) => ({ agente, estado, mensaje, ts: '2026-12-11T14:01:00Z', artefacto: null });
+const ID_EJEMPLO = 'trb_ejemplo001';
+const RESULTADO_LISTO = { estado: 'listo', tipo: 'enlace', resumen: 'Campaña comercial preparada', advertencias: [] };
+
+function sembrarMision(env, id) {
+  const dir = path.join(env.raizMisiones, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'pedido.json'), linea(PEDIDO));
+  fs.writeFileSync(path.join(dir, 'eventos.jsonl'), linea({
+    ...ev('sistema', 'listo', 'Pedido recibido'), ts: new Date(env.reloj.t).toISOString()
+  }));
+  return dir;
+}
 
 test('un POST válido devuelve 201 con id, crea la misión y avisa a GOD', async (t) => {
   const env = await entorno(t);
@@ -305,25 +328,104 @@ test('/resultados: lista blanca, Range en el video, 404 para pedido.json y ../',
   assert.equal((await r('landing/%2E%2E/pedido.json')).status, 404);
 });
 
+test('/resultados sirve el plan actual y su historial con una lista blanca de solo lectura', async (t) => {
+  const env = await entorno(t);
+  const id = await crear(env);
+  const dir = path.join(env.raizMisiones, id);
+  const v1 = { version: 1, motivo: 'Investigar el mercado' };
+  const v2 = { version: 2, motivo: 'Reposicionar la oferta' };
+  const planes = [['plan.json', v2], ['planes/plan-v1.json', v1], ['planes/plan-v2.json', v2]];
+  fs.mkdirSync(path.join(dir, 'planes', 'interno'), { recursive: true });
+  for (const [archivo, plan] of planes) {
+    fs.writeFileSync(path.join(dir, archivo), linea(plan));
+  }
+  for (const archivo of ['planes/propuesta.json', 'planes/plan-vborrador.json', 'planes/interno/plan-v3.json']) {
+    fs.writeFileSync(path.join(dir, archivo), '{}');
+  }
+
+  const base = `${env.base}/resultados/${id}/`;
+  for (const [archivo, plan] of planes) {
+    const r = await fetch(base + archivo);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /application\/json/);
+    assert.deepEqual(await r.json(), plan);
+  }
+  for (const archivo of ['planes/', 'planes/propuesta.json', 'planes/plan-vborrador.json', 'planes/interno/plan-v3.json', 'planes/plan-v3.json']) {
+    assert.equal((await fetch(base + archivo)).status, 404, archivo);
+  }
+  assert.equal((await fetch(`${base}planes/plan-v2.json`, { method: 'POST', body: '{}' })).status, 405);
+});
+
 test('/resultados rechaza un enlace simbólico que sale de la misión', async (t) => {
   const env = await entorno(t);
   const id = await crear(env);
   const afuera = fs.mkdtempSync(path.join(os.tmpdir(), 'trabajos-afuera-'));
   t.after(() => fs.rmSync(afuera, { recursive: true, force: true }));
   fs.writeFileSync(path.join(afuera, 'secreto.txt'), 'secreto');
-  fs.symlinkSync(path.join(afuera, 'secreto.txt'), path.join(env.raizMisiones, id, 'recursos', 'x.svg'));
-  fs.symlinkSync(afuera, path.join(env.raizMisiones, id, 'landing'));
-  assert.equal((await fetch(`${env.base}/resultados/${id}/recursos/x.svg`)).status, 404);
+  fs.symlinkSync(afuera, path.join(env.raizMisiones, id, 'recursos', 'externo'), 'junction');
+  fs.symlinkSync(afuera, path.join(env.raizMisiones, id, 'landing'), 'junction');
+  assert.equal((await fetch(`${env.base}/resultados/${id}/recursos/externo/secreto.txt`)).status, 404);
   assert.equal((await fetch(`${env.base}/resultados/${id}/landing/secreto.txt`)).status, 404);
 });
 
-test('el tercer trabajo activo devuelve 429', async (t) => {
+test('/resultados rechaza un historial enlazado a otra carpeta de la misión', async (t) => {
   const env = await entorno(t);
-  await crear(env);
-  await crear(env);
+  const id = await crear(env);
+  const dir = path.join(env.raizMisiones, id);
+  fs.writeFileSync(path.join(dir, 'recursos', 'plan-v1.json'), '{}');
+  fs.symlinkSync(path.join(dir, 'recursos'), path.join(dir, 'planes'), 'junction');
+  assert.equal((await fetch(`${env.base}/resultados/${id}/planes/plan-v1.json`)).status, 404);
+});
+
+test('/api/ejemplo publica el resultado listo y conserva su URL después del plazo', async (t) => {
+  const env = await entorno(t, { idEjemplo: ID_EJEMPLO, hostPublico: 'reset.example.com' });
+  const pedirEjemplo = () => fetch(`${env.base}/api/ejemplo`, { headers: { origin: 'null' } });
+  assert.equal((await pedirEjemplo()).status, 404);
+  const dir = sembrarMision(env, ID_EJEMPLO);
+  assert.equal((await pedirEjemplo()).status, 404);
+  fs.writeFileSync(path.join(dir, 'resultado.json'), linea({ ...RESULTADO_LISTO, estado: 'error' }));
+  assert.equal((await pedirEjemplo()).status, 404);
+
+  fs.writeFileSync(path.join(dir, 'resultado.json'), linea(RESULTADO_LISTO));
+  const esperado = { id: ID_EJEMPLO, url: `/resultados/${ID_EJEMPLO}/` };
+  assert.deepEqual(await (await pedirEjemplo()).json(), esperado);
+  env.reloj.t += 365 * 24 * 60 * 60 * 1000;
+  const r = await pedirEjemplo();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  assert.deepEqual(await r.json(), esperado);
+  assert.equal(await crudo(env.base, '/api/ejemplo', { host: 'reset.example.com' }), 200);
+  assert.equal(await (await fetch(env.base + esperado.url)).text(), '<h1>paquete</h1>');
+  assert.equal((await (await fetch(`${env.base}/api/trabajos/${ID_EJEMPLO}`)).json()).estado, 'listo');
+  assert.equal(fs.readFileSync(path.join(dir, 'resultado.json'), 'utf8'), linea(RESULTADO_LISTO));
+});
+
+test('/api/ejemplo sin configuración devuelve 404 incluso cuando hay una misión lista', async (t) => {
+  const env = await entorno(t);
+  const dir = sembrarMision(env, ID_EJEMPLO);
+  fs.writeFileSync(path.join(dir, 'resultado.json'), linea(RESULTADO_LISTO));
+  const r = await fetch(`${env.base}/api/ejemplo`);
+  assert.equal(r.status, 404);
+  assert.equal((await r.json()).error.codigo, 'NO_ENCONTRADO');
+});
+
+test('el tercer trabajo activo devuelve 429 con el inicio más antiguo y la URL del ejemplo', async (t) => {
+  const env = await entorno(t, { idEjemplo: ID_EJEMPLO });
+  const ejemplo = sembrarMision(env, ID_EJEMPLO);
+  fs.writeFileSync(path.join(ejemplo, 'resultado.json'), linea(RESULTADO_LISTO));
+  env.reloj.t += 60_000;
+  const inicio = new Date(env.reloj.t).toISOString();
+  sembrarMision(env, 'trb_zzzzzzzzzz');
+  env.reloj.t += 60_000;
+  sembrarMision(env, 'trb_aaaaaaaaaa');
+  env.reloj.t += 60_000;
   const r = await env.post(PEDIDO);
   assert.equal(r.status, 429);
-  assert.equal((await r.json()).error.codigo, 'DEMASIADOS_TRABAJOS');
+  const cuerpo = await r.json();
+  assert.equal(cuerpo.error.codigo, 'DEMASIADOS_TRABAJOS');
+  assert.equal(cuerpo.en_curso_desde, inicio);
+  assert.equal(cuerpo.ejemplo, `/resultados/${ID_EJEMPLO}/`);
+  assert.equal(env.correos.length, 0);
 });
 
 test('un trabajo terminado deja de contar como activo', async (t) => {
@@ -384,7 +486,10 @@ test('D24: con maxActivos 1 el segundo trabajo activo devuelve 429', async (t) =
   await crear(env);
   const r = await env.post(PEDIDO);
   assert.equal(r.status, 429);
-  assert.equal((await r.json()).error.codigo, 'DEMASIADOS_TRABAJOS');
+  const cuerpo = await r.json();
+  assert.equal(cuerpo.error.codigo, 'DEMASIADOS_TRABAJOS');
+  assert.equal(cuerpo.en_curso_desde, new Date(env.reloj.t).toISOString());
+  assert.equal(cuerpo.ejemplo, null);
 });
 
 test('D24: RESET_MISIONES_ACTIVAS fija cuántas misiones corren a la vez; sin ella, 2', () => {
