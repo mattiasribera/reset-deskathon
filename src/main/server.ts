@@ -44,7 +44,7 @@ import { inboxNudgeText } from '../shared/hiveNudge';
 import { correoDeMision, eventosDeMision, listarMisiones, organizacionVisible } from './reset/consola';
 import { redactSecrets } from './hive';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
-import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromInbox, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotEvent, type SlotOptions } from './reset/procesos';
+import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromInbox, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotIdentities, slotEvent, type SlotOptions } from './reset/procesos';
 
 const knowledge = new KnowledgeManager();
 
@@ -411,9 +411,7 @@ function startSlots(core: CoreServices, broadcast: PushEmit, options: SlotOption
   const missionOf = new Map<string, string>();
   const pm = new ProcessManager({
     now: () => Date.now(),
-    identities: () => Object.entries(core.hive.registry().agents)
-      .filter(([, a]) => !a.isAssistant && !a.archived) // a closed or crashed agent stays down
-      .map(([id, a]) => ({ id, role: roleOf({ id, isGod: a.isGod, isDirector: a.isDirector }) })),
+    identities: () => slotIdentities(core.hive.registry().agents),
     mailAt: (id) => newestInboxMail(core, id),
     signaledDone: (id, since) => signaledDoneSince(core, id, since),
     idleMs: (id) => {
