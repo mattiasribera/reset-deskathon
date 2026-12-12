@@ -56,6 +56,10 @@ export interface OpcionesTrabajos {
    *  model the agents run on is down: 503 MODELO_NO_DISPONIBLE, no mission, no
    *  mail. Omitted: not checked. */
   modeloDisponible?: () => Promise<boolean>;
+  /** Called once the mission folder exists, before GOD is told (auth.ts links
+   *  a logged-in owner and flags the landing order form). A throw is logged
+   *  and never blocks the mission. */
+  alCrear?: (trabajoId: string, req: IncomingMessage, dir: string) => void;
   maxPorHora?: number;
   tiempoMaxMs?: number;
   latidoMs?: number;
@@ -628,6 +632,11 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
       for (const x of origenes) copyFileSync(x.origen, join(dir, 'recursos', x.nombre));
       const evento = { agente: 'sistema', estado: 'listo', mensaje: 'Pedido recibido', ts: new Date(t).toISOString(), artefacto: null };
       appendFileSync(join(dir, 'eventos.jsonl'), JSON.stringify(evento) + '\n');
+      if (o.alCrear) {
+        try { o.alCrear(id, req, dir); } catch (e) {
+          console.error('[trabajos] alCrear failed:', e instanceof Error ? e.message : String(e));
+        }
+      }
       const resumen = `${p.negocio.nombre}: ${p.pedido}`.slice(0, 200);
       try {
         await o.enviarCorreoAlCeo(id, dir, resumen);

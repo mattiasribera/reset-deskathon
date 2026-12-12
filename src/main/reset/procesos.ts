@@ -12,6 +12,7 @@
  * fakes (test/reset-procesos.test.cjs). server.ts supplies the real adapters.
  */
 
+import { dirSecretos } from './secretos';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -171,6 +172,8 @@ export function identityEngine(id: string, provider: string, env: NodeJS.Process
  *  repo they run in, at least). The agent then runs under bubblewrap with those
  *  folders bind-mounted read-only, so no tool (edit, bash, sed -i) can change
  *  them; everything else, the mission folder and the hive included, stays as is.
+ *  The server secrets folder (secretos.ts) is covered with an empty tmpfs:
+ *  the agents run as the server's OS user, so file modes cannot keep them out.
  *  Unset: no change. A bad value or a missing bwrap throws: the agent is not
  *  started rather than started unprotected. */
 export function sandboxSpawn(
@@ -184,7 +187,7 @@ export function sandboxSpawn(
   hive?: { root: string; isGod: boolean }
 ): { command: string; args: string[] } {
   const raw = env.RESET_AGENTES_SOLO_LECTURA?.trim();
-  if (!raw || !Object.hasOwn(CONTRACT_IDENTITIES, id)) return { command, args };
+  if (!raw) return { command, args };
   const folders = raw.split(':').map((f) => f.trim()).filter(Boolean).map((f) => f.replace(/\/+$/, ''));
   for (const f of folders) {
     if (!isAbsolute(f) || f === '') {
@@ -194,6 +197,12 @@ export function sandboxSpawn(
   const bwrap = env.RESET_BWRAP?.trim() || '/usr/bin/bwrap';
   if (!exists(bwrap)) {
     throw new Error(`RESET_AGENTES_SOLO_LECTURA is set but bwrap was not found at ${bwrap}; the agent ${id} is not started unprotected`);
+  }
+  if (!Object.hasOwn(CONTRACT_IDENTITIES, id)) {
+    // Other agents keep their write access, but the server secrets (OAuth
+    // clients, session key, user tokens) are hidden from every agent.
+    const [exe0, ...extra0] = command.trim().split(/\s+/);
+    return { command: bwrap, args: ['--dev-bind', '/', '/', '--tmpfs', dirSecretos(env), '--die-with-parent', '--chdir', cwd, '--', exe0, ...extra0, ...args] };
   }
   // D26: Pi has no per-folder permissions. Except for GOD, the hive is
   // read-only and only the agent's own folder (inbox, outbox, memory) is
@@ -212,6 +221,8 @@ export function sandboxSpawn(
       '--dev-bind', '/', '/',
       ...folders.flatMap((f) => ['--ro-bind', f, f]),
       ...hiveBinds,
+      // Last, so no bind of a parent folder can expose the secrets again.
+      '--tmpfs', dirSecretos(env),
       '--die-with-parent', '--chdir', cwd,
       '--', exe, ...extra, ...args
     ]

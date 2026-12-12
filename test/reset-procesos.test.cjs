@@ -504,7 +504,7 @@ test('D19 sandboxSpawn: unset means no change, for every agent', () => {
 });
 
 test('D19 sandboxSpawn: a contract identity runs under bwrap with the listed folders read-only', () => {
-  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos:/srv/otro/' };
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos:/srv/otro/', RESET_SECRETOS: '/home/u/.reset-deska/secretos' };
   const exists = (p) => p === '/usr/bin/bwrap';
   const r = sandboxSpawn('jefe-mercado', 'opencode --pure', ['--model', 'local/m'], '/home/u/Proyectos/repo', env, exists);
   assert.equal(r.command, '/usr/bin/bwrap');
@@ -512,15 +512,36 @@ test('D19 sandboxSpawn: a contract identity runs under bwrap with the listed fol
     '--dev-bind', '/', '/',
     '--ro-bind', '/home/u/Proyectos', '/home/u/Proyectos',
     '--ro-bind', '/srv/otro', '/srv/otro',
+    '--tmpfs', '/home/u/.reset-deska/secretos',
     '--die-with-parent', '--chdir', '/home/u/Proyectos/repo',
     '--', 'opencode', '--pure', '--model', 'local/m'
   ]);
 });
 
-test('D19 sandboxSpawn: other agents are never wrapped', () => {
-  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos' };
-  const r = sandboxSpawn('mi-agente', 'claude', [], '/x', env, () => true);
-  assert.deepEqual(r, { command: 'claude', args: [] });
+// The agents run as the server's OS user with the whole disk mounted, so a
+// file mode cannot keep them from reading OAuth clients and user tokens. The
+// secrets folder is covered with an empty tmpfs, after every bind, so no
+// read-only bind of a parent folder can expose it again.
+test('sandboxSpawn hides the server secrets folder from agents', () => {
+  const exists = (p) => p === '/usr/bin/bwrap';
+  const r = sandboxSpawn('analista-consumidor', 'pi', [], '/x', { RESET_AGENTES_SOLO_LECTURA: '/home/u', RESET_SECRETOS: '/home/u/.reset-deska/secretos' }, exists,
+    { root: '/home/u/hive', isGod: false });
+  const i = r.args.indexOf('--tmpfs');
+  assert.ok(i > 0, 'a tmpfs covers the secrets folder');
+  assert.equal(r.args[i + 1], '/home/u/.reset-deska/secretos');
+  assert.ok(i > r.args.lastIndexOf('--ro-bind') && i > r.args.lastIndexOf('--bind'), 'the tmpfs comes after every bind');
+  const god = sandboxSpawn('god', 'pi', [], '/x', { RESET_AGENTES_SOLO_LECTURA: '/home/u', RESET_SECRETOS: '/s' }, exists, { root: '/home/u/hive', isGod: true });
+  assert.equal(god.args[god.args.indexOf('--tmpfs') + 1], '/s', 'GOD does not see the secrets either');
+});
+
+test('D19 sandboxSpawn: other agents keep write access, but the secrets folder is hidden from them too', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos', RESET_SECRETOS: '/h/secretos' };
+  const r = sandboxSpawn('mi-agente', 'claude --x', ['-p'], '/x', env, () => true);
+  assert.deepEqual(r, {
+    command: '/usr/bin/bwrap',
+    args: ['--dev-bind', '/', '/', '--tmpfs', '/h/secretos', '--die-with-parent', '--chdir', '/x', '--', 'claude', '--x', '-p']
+  });
+  assert.deepEqual(sandboxSpawn('mi-agente', 'claude', [], '/x', {}, () => true), { command: 'claude', args: [] }, 'sandbox off: unchanged');
 });
 
 test('D19 sandboxSpawn: fails closed on a bad setting or a missing bwrap', () => {
@@ -570,13 +591,14 @@ test('identityEngine: an unknown engine or identity is refused', () => {
 // write another agent's mailbox or spawn-requests/ and act as GOD. Inside the
 // sandbox the hive is read-only except the agent's own folder; GOD keeps it all.
 test('D26 sandboxSpawn: a non-GOD identity gets the hive read-only except its own folder', () => {
-  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos' };
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos', RESET_SECRETOS: '/h/secretos' };
   const r = sandboxSpawn('jefe-mercado', 'pi', ['-ns'], '/home/u/Proyectos/repo', env, () => true, { root: '/h/hive/', isGod: false });
   assert.deepEqual(r.args, [
     '--dev-bind', '/', '/',
     '--ro-bind', '/home/u/Proyectos', '/home/u/Proyectos',
     '--ro-bind', '/h/hive', '/h/hive',
     '--bind', '/h/hive/agents/jefe-mercado', '/h/hive/agents/jefe-mercado',
+    '--tmpfs', '/h/secretos',
     '--die-with-parent', '--chdir', '/home/u/Proyectos/repo',
     '--', 'pi', '-ns'
   ]);
