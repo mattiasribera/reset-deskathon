@@ -31,10 +31,9 @@
 - Creating a mission (`POST /api/trabajos`) must keep working without login.
 - Orders: quantity 1–5, the total recomputed server-side from `brief.precio_aprobado`, and no fake social proof.
 - Copy shown to end users is in neutral Spanish. Code, comments and commits are in English.
-- Ownership (AGENTS.md):
-  - PR 1 `reset/contratos/paises.mjs`: review by Samuel.
-  - PR 2 `src/main/reset/**` and `server.ts`: Mattias.
-  - PR 3 `reset/herramientas/landing.mjs`, `reset/plantillas/landing/**` and `reset/web/**`: review by i9b; coordinate with Alexis's restyle.
+- Ownership (AGENTS.md), adjusted 2026-12-12 because Samuel is resting:
+  - The country table (Task 1) ships inside the server PR (`src/main/reset/**`, `server.ts`), which Mattias merges. The PR asks Samuel for a non-blocking review of `reset/contratos/paises.mjs` when he is back.
+  - PR 3 (`reset/herramientas/landing.mjs`, `reset/plantillas/landing/**`, `reset/web/**`) is reviewed by Alexis. It is rebased on his blue restyle before opening.
 
 ## Review Focus
 
@@ -51,7 +50,7 @@
 
 ---
 
-## PR 1: country table (branch `mattias/paises-pedidos`, review: Samuel)
+## Country table (first commit of the server PR)
 
 ### Task 1: `reset/contratos/paises.mjs`
 
@@ -102,11 +101,11 @@ test('generic address maps both countries to the same columns', () => {
 
 - [ ] **Step 4: Run the test.** Expected: PASS. Then run the full suite `bash -O globstar -c 'node --test test/*.test.cjs reset/**/*.test.mjs'`. Expected: 0 fail.
 
-- [ ] **Step 5: Commit** `feat(contratos): add country table for order forms`, then open a PR to `develop` asking Samuel to review.
+- [ ] **Step 5: Commit** `feat(contratos): add country table for order forms`.
 
 ---
 
-## PR 2: server (branch `mattias/login-pedidos-sheets`, stacked on PR 1)
+## Server PR (branch `mattias/login-pedidos-sheets`)
 
 ### Task 2: secrets store and sandbox hiding
 
@@ -253,7 +252,7 @@ test('generic address maps both countries to the same columns', () => {
 **Interfaces:**
 - Consumes:
   - Tasks 2, 3 and 5;
-  - `paisDe`, `validarTelefono`, `direccionGenerica` and `columnasPedido` from PR 1;
+  - `paisDe`, `validarTelefono`, `direccionGenerica` and `columnasPedido` from Task 1;
   - the mission's `pedido.json` (`negocio.pais`, `negocio.whatsapp`, `negocio.nombre`) and `brief.json` (`producto`, `precio_aprobado`, `moneda`).
 - Produces:
   - `crearManejadorPedidos(o: { raizMisiones, almacen, fetch, cliente, ahora? }): (req, res) => boolean` for `POST /api/pedidos/:trabajo_id`, with a form-urlencoded body.
@@ -295,7 +294,7 @@ test('generic address maps both countries to the same columns', () => {
 
 ---
 
-## PR 3: landing form and reset web (branch `mattias/landing-formulario-pedidos`, review: i9b)
+## PR 3: landing form and reset web (branch `mattias/landing-formulario-pedidos`, review: Alexis)
 
 ### Task 8: order form in the landing
 
@@ -305,7 +304,7 @@ test('generic address maps both countries to the same columns', () => {
 
 **Interfaces:**
 - Consumes:
-  - `paisDe` from PR 1;
+  - `paisDe` from Task 1;
   - the mission's `formulario-pedidos.json` and `pedido.json`.
 - Produces template data:
   - `formulario: { accion: '/api/pedidos/<trb_id>', campos: Campo[], prefijo: string, precio: string }`, or absent.
@@ -334,7 +333,7 @@ test('generic address maps both countries to the same columns', () => {
   - With `estado` all false, none of these elements exist.
   - "Mis campañas" lists the ids from `/api/mis-trabajos`.
 - [ ] **Step 2–4:** Run (FAIL), implement, run (PASS).
-- [ ] **Step 5: Commit** `feat(web): add login and Google connection controls`, then open PR 3 asking i9b to review and noting Alexis's restyle.
+- [ ] **Step 5: Commit** `feat(web): add login and Google connection controls`, then rebase on Alexis's restyle and open PR 3 for his review.
 
 ### Task 10: end-to-end check on the demo
 
