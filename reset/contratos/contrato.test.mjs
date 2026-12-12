@@ -465,6 +465,26 @@ test('CLI: finanzas.mjs escribe finanzas.json y validar.mjs detecta una edición
   assert.equal(correr('validar.mjs', [dir, 'eventos.jsonl']).status, 0);
 });
 
+test('CLI: validar.mjs acepta finanzas.json con precio de mercado o de estrategia y rechaza una edición a mano', (t) => {
+  // Regresión de trb_t0dnpyoe8j: validar.mjs solo reconstruía el origen "agente" y rechazaba
+  // todo precio de --mercado o --elegir, aunque lo hubiera escrito finanzas.mjs.
+  const investigacion = investigacionDemo();
+  investigacion.competidores = investigacion.competidores.filter((c) => c.moneda === 'BOB').slice(0, 2)
+    .map((c, i) => ({ ...c, producto: 'Perfume 50 ml', precio: [250, 290][i] }));
+  for (const args of [['--mercado'], ['--mercado', '--estrategias'], ['--estrategias'], ['--elegir', 'competitivo', '--justificacion', 'Queda bajo el piso comparable sin regalar margen.']]) {
+    const dir = misionTemporal({ 'pedido.json': pedidoDemo(), 'investigacion.json': investigacion });
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const r = correr('finanzas.mjs', [dir, ...args]);
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);
+    const v = correr('validar.mjs', [dir, 'finanzas.json']);
+    assert.equal(v.status, 0, `${args.join(' ')}: ${v.stderr}`);
+    const fin = JSON.parse(fs.readFileSync(path.join(dir, 'finanzas.json'), 'utf8'));
+    fin.precio_propuesto += 10;
+    fs.writeFileSync(path.join(dir, 'finanzas.json'), JSON.stringify(fin));
+    assert.equal(correr('validar.mjs', [dir, 'finanzas.json']).status, 1, `${args.join(' ')}: una edición a mano tiene que fallar`);
+  }
+});
+
 test('CLI: evento.mjs agrega líneas, recorta mensajes largos y rechaza agentes desconocidos', () => {
   const dir = misionTemporal();
   assert.equal(correr('evento.mjs', [dir, 'mercado', 'trabajando', 'Consultando', 'precios']).status, 0);
