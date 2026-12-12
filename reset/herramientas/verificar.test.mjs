@@ -347,7 +347,9 @@ test('contrasta ambos extremos de un rango con valores JSON y acepta decimales, 
   const nombre = 'oportunidades_con_numeros_reales';
   const sinRespaldo = comprobacion(revisar(dir), nombre);
   assert.equal(sinRespaldo.ok, false);
-  assert.match(sinRespaldo.detalle, /para 349, 369, 380\.$/);
+  // numbers written only in limitaciones never back an opportunity
+  assert.match(sinRespaldo.detalle, /oportunidades\[1\] \(«Rango Bs 349-369, con un máximo de Bs 380\.»\): 349, 369, 380\./);
+  assert.doesNotMatch(sinRespaldo.detalle, /oportunidades\[0\]/);
 
   investigacion.oportunidades = [oportunidadConRespaldo];
   escribirJson(dir, 'investigacion.json', investigacion);
@@ -368,7 +370,117 @@ test('una medida del producto (50 ml, 100 g, 2 unidades) no es una cifra que nec
   // un monto sin respaldo sigue fallando aunque esté junto a una medida
   investigacion.oportunidades = ['Rango nacional 190–479 Bs para 50 ml; el líder cobra 777 Bs.'];
   escribirJson(dir, 'investigacion.json', investigacion);
-  assert.match(comprobacion(revisar(dir), nombre).detalle, /para 777\.$/);
+  assert.match(comprobacion(revisar(dir), nombre).detalle, /oportunidades\[0\] \(«.*»\): 777\. Cada cifra/);
+});
+
+const REMEDIO_OPORTUNIDADES = 'Cada cifra debe estar como número en competidores o finanzas, o en competidores[].nota. ' +
+  'investigacion.json no admite campos nuevos: quita la cifra o escríbela sin dígitos y deja el dato en el informe del jefe.';
+
+test('oportunidades de trb_katvmsnas2: años e identificadores de evidencia no piden respaldo; 233 % y 4,3 % sí', (t) => {
+  const dir = misionDePrueba(t);
+  const pedido = leerJson(dir, 'pedido.json');
+  pedido.finanzas.tasa_comision = 0.05;
+  escribirJson(dir, 'pedido.json', pedido);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  const [referencia] = investigacion.competidores;
+  // competidores y oportunidades copiados de investigacion.json de trb_katvmsnas2
+  investigacion.competidores = [
+    { ...referencia, nombre: 'Wonder', precio: 180, nota: 'directo: Tubbees Sweet Caramel EDP unisex 50 ml, precio regular Bs 180 (promo -17% a Bs 150); tienda en Cochabamba, envíos a todo Bolivia; segmento económico (marca árabe Tubbees/Grandeur); 0 valoraciones visibles' },
+    { ...referencia, nombre: 'Mishlah', precio: null, nota: 'indirecto: Mishlah (Lattafa) EDP unisex a Bs 250 por 100 ml, otro formato; sede en Cochabamba, envíos a todo Bolivia; garantía de originalidad; calificación agregada 9.4/10' },
+    { ...referencia, nombre: 'CK One', precio: null, nota: 'indirecto: CK One de Calvin Klein, unisex importado, a Bs 610 por 200 ml, otro formato; no se verificó la ciudad de la tienda ni la concentración' }
+  ];
+  investigacion.oportunidades = [
+    'El único precio regular publicado en formato comparable (EDP unisex 50 ml) está fuera de Santa Cruz (Wonder, Cochabamba): el formato de autor 50 ml casi no se publica en línea; los 2 otros catálogos observados son de 100-200 ml.',
+    'Las tiendas nicho de Santa Cruz (Valverde Parfums, Perfumería Rossa, Aromas del Cielo) venden por WhatsApp, Facebook y ferias sin catálogo público con precios: hay espacio para un catálogo en línea con precio visible.',
+    'Las reseñas de clientes son escasas en el e-commerce boliviano de perfumes (0 valoraciones en la única oferta comparable directa): un programa visible de reseñas diferenciaria a Aurora Perfumes.',
+    'Tendencia 2026 con respaldo numérico: interés por vainilla +233 % a fines de 2025 (Scento, E-08, nivel B) y nicho de autor creciendo 4,3 % en LatAm hacia 2026 (GVR/La República, nivel A; sin dato Bolivia). Aurora Noir (vainilla, cuero, pimienta rosa, unisex) entra en esa corriente.'
+  ];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const finanzas = calcularFinanzas(pedido, investigacion);
+  assert.equal(finanzas.tasa_comision, 0.05);
+  escribirJson(dir, 'finanzas.json', finanzas);
+
+  const nombre = 'oportunidades_con_numeros_reales';
+  const fallo = comprobacion(verificarMision(dir, { etapa: 'comercial' }), nombre);
+  assert.equal(fallo.ok, false);
+  assert.equal(fallo.detalle, 'Mercado: Faltan valores de respaldo en investigación o finanzas para ' +
+    'oportunidades[3] («Tendencia 2026 con respaldo numérico: interés por vainilla +…»): 233%, 4.3%. ' + REMEDIO_OPORTUNIDADES);
+
+  investigacion.oportunidades[3] = 'Tendencia 2026: el interés por la vainilla subió con fuerza a fines de 2025 (Scento, E-08, nivel B) y el nicho de autor crece en LatAm hacia 2026 (GVR/La República, nivel A; sin dato Bolivia).';
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const corregida = comprobacion(verificarMision(dir, { etapa: 'comercial' }), nombre);
+  assert.equal(corregida.ok, true, corregida.detalle);
+});
+
+test('conteos "n de m", rangos con unidad, años y cifras de competidores[].nota no piden respaldo; limitaciones no respalda', (t) => {
+  const dir = misionDePrueba(t);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  investigacion.competidores[0].nota = 'indirecto: Bs 613 por 200 ml, otro formato';
+  investigacion.limitaciones = ['Un importado de 100 ml cuesta Bs 727'];
+  investigacion.oportunidades = ['Visto en 37 de 41 tiendas; frascos de 310-420 ml; un importado cuesta Bs 613 desde 1999.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const nombre = 'oportunidades_con_numeros_reales';
+  const aceptada = comprobacion(revisar(dir), nombre);
+  assert.equal(aceptada.ok, true, aceptada.detalle);
+
+  investigacion.oportunidades = ['Un importado de 100 ml cuesta Bs 727.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const rechazada = comprobacion(revisar(dir), nombre);
+  assert.equal(rechazada.ok, false);
+  assert.match(rechazada.detalle, /oportunidades\[0\] \(«Un importado de 100 ml cuesta Bs 727\.»\): 727\. Cada cifra/);
+});
+
+test('un porcentaje solo lo respalda una fracción cercana (±0,5 puntos) o el mismo valor (±1)', (t) => {
+  const dir = misionDePrueba(t);
+  const pedido = leerJson(dir, 'pedido.json');
+  pedido.finanzas.tasa_comision = 0.05;
+  escribirJson(dir, 'pedido.json', pedido);
+  const investigacion = leerJson(dir, 'investigacion.json');
+  escribirJson(dir, 'finanzas.json', calcularFinanzas(pedido, investigacion));
+  const nombre = 'oportunidades_con_numeros_reales';
+
+  investigacion.oportunidades = ['Comisión de 5,2 % y margen del 40 %.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const aceptada = comprobacion(revisar(dir), nombre);
+  assert.equal(aceptada.ok, true, aceptada.detalle);
+
+  investigacion.oportunidades = ['El nicho crece 4,3 % al año.'];
+  escribirJson(dir, 'investigacion.json', investigacion);
+  const rechazada = comprobacion(revisar(dir), nombre);
+  assert.equal(rechazada.ok, false);
+  assert.match(rechazada.detalle, /: 4\.3%\. Cada cifra/);
+});
+
+test('una restricción que prohíbe afirmar la falta de precios no contradice la investigación', (t) => {
+  const dir = misionDePrueba(t);
+  const brief = leerJson(dir, 'brief.json');
+  const nombre = 'brief_coherente_con_investigacion';
+  brief.restricciones = ['No decir "sin precios de competencia"', 'No afirmar que no hay precios en Santa Cruz', 'Evitar decir sin precio publicado'];
+  escribirJson(dir, 'brief.json', brief);
+  const aceptada = comprobacion(revisar(dir), nombre);
+  assert.equal(aceptada.ok, true, aceptada.detalle);
+
+  brief.restricciones = ['No decir "sin precios de competencia"', 'Sin precios de competencia en BOB'];
+  escribirJson(dir, 'brief.json', brief);
+  const rechazada = comprobacion(revisar(dir), nombre);
+  assert.equal(rechazada.ok, false);
+  assert.match(rechazada.detalle, /restricciones «Sin precios de competencia en BOB»\.$/);
+});
+
+test('precio_texto del guion admite una medida del producto, pero no otro importe', (t) => {
+  const dir = misionDePrueba(t);
+  const guion = leerJson(dir, 'guion.json');
+  const nombre = 'precio_guion_igual_brief';
+  guion.cierre.precio_texto = 'Bs 149 · 50 ml';
+  escribirJson(dir, 'guion.json', guion);
+  const aceptada = comprobacion(revisar(dir), nombre);
+  assert.equal(aceptada.ok, true, aceptada.detalle);
+
+  guion.cierre.precio_texto = '2x Bs 380';
+  escribirJson(dir, 'guion.json', guion);
+  const rechazada = comprobacion(revisar(dir), nombre);
+  assert.equal(rechazada.ok, false);
+  assert.match(rechazada.detalle, /muestra 2, 380\. El brief indica 149 BOB\./);
 });
 
 test('un documento inválido queda reflejado en revision.json', (t) => {
