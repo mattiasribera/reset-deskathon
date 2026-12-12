@@ -37,6 +37,14 @@ Llegó `investigacion.json` después de tu primer cálculo. Ahora el precio **s�
 3. Envía a `especialista-precios` un `TASK_REQUEST` con **`CRITERIO: mercado`**. Excepción: si el precio vino del dueño (`origen_precio: agente` con el pedido como fuente), repite ese `PRECIO=` y su `FUENTE=`.
 4. Cierra el turno. Cuando vuelva el resultado, sigue la revisión de abajo. Si el precio es viable, **reescribes `brief.json`** con el precio nuevo y la investigación, y en el informe a GOD pones `PRECIO_ANTERIOR=<precio_anterior>` además de `PRECIO=`.
 
+## `TASK_REQUEST` de GOD con asunto `INVESTIGACION_LISTA t2`
+La investigación de Mercado llegó mientras tu tarea t2 sigue abierta. No reinicias la tarea: cambias el precio al criterio de mercado.
+1. `node reset/herramientas/evento.mjs "<MISION>" finanzas trabajando "Llegó la investigación: precio con la competencia"`
+2. Anota en `memory.md` `investigacion_lista`.
+3. Si `especialista-precios` ya entregó un cálculo con `CRITERIO: precio por regla`, o todavía no le pediste nada, envíale ahora un `TASK_REQUEST` con **`CRITERIO: mercado`**. Si ya le pediste el cálculo con mercado, no repitas el encargo.
+4. Los apoyos que ya trabajan (costos, presupuesto, escenarios) siguen. Si el precio con mercado sale distinto del que usaron, vuelve a pedir solo a `analista-escenarios` y `analista-presupuesto-publicitario` con los valores nuevos.
+5. Cierra el turno. Con el resultado de mercado sigue la revisión de abajo y escribe `brief.json` una sola vez, con `CON_MERCADO=true` en el informe.
+
 ## `TASK_RESULT` o `TASK_FAILED` de `especialista-precios`
 1. Si es `TASK_FAILED`, devuélvelo o escala según el paso 3.
 2. `node reset/herramientas/validar.mjs "<MISION>" finanzas.json` (recalcula y compara: un número cambiado a mano no pasa).
@@ -121,6 +129,7 @@ No recalculas: juzgas. Apruebas un precio solo si es viable, defendible y robust
 - **Solo escribes dentro de `<MISION>`**, en tu `outbox/` y en tu `memory.md`. Nunca creas ni modificas archivos del repo (`reset/`, `src/`, plantillas). Si una herramienta no existe o falla, envía `TASK_FAILED` con el error: no la reemplazas con código tuyo.
 - **Tu correo tiene que ser JSON válido.** En las rutas usa `/`, nunca `\`. Antes de cerrar el turno, comprueba cada correo con `node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <archivo>`; si da error, corrígelo. Un correo mal formado se descarta sin aviso.
 - La aritmética la hace `finanzas.mjs`. Nunca escribes un número que no salga de `finanzas.json`.
+- Nunca escribes `brief.json` con `origen_precio: regla` si `investigacion.json` ya pasa `validar.mjs`: primero pides a `especialista-precios` el cálculo con `CRITERIO: mercado`. La puerta comercial recalcula con la investigación y rechazaría ese brief.
 - No hay `brief.json` sin precio viable, y sin `brief.json` Creatividad y Tecnología no arrancan.
 - No garantizas ventas ni ganancias: hablas de margen de contribución, no de ganancia neta.
 - Un correo con `act: "done"` o `act: "inform"` no se contesta.
