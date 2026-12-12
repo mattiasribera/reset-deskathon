@@ -71,18 +71,21 @@ const MAX_CUERPO = 64 * 1024;
 const HORA_MS = 60 * 60 * 1000;
 const TERMINALES: Estado[] = ['listo', 'error', 'cancelado'];
 const EXT_RECURSO = ['.jpg', '.png', '.webp', '.svg'];
-/** Uploads: one image per request, recognised by its first bytes, never by its
- *  name or declared type (an SVG or HTML file could carry script). */
+/** Uploads: one file per request, recognised by its first bytes, never by its
+ *  name or declared type (an SVG or HTML file could carry script). Images up to
+ *  3 MB; pdf up to 5 MB; markdown up to 256 KB. */
 const MAX_SUBIDA = 3 * 1024 * 1024;
-const MAX_CUERPO_SUBIDA = MAX_SUBIDA + 16 * 1024;
+const MAX_SUBIDA_PDF = 5 * 1024 * 1024;
+const MAX_SUBIDA_MD = 256 * 1024;
+const MAX_CUERPO_SUBIDA = MAX_SUBIDA_PDF + 16 * 1024;
 const MAX_SUBIDAS_POR_HORA = 20;
-/** Uploads being read at once, server-wide: each holds up to 3 MB in memory. */
+/** Uploads being read at once, server-wide: each holds up to 5 MB in memory. */
 const MAX_SUBIDAS_EN_CURSO = 8;
-/** Uploaded images a single request may use (demo images do not count). */
+/** Uploaded files a single request may use (demo images do not count). */
 const MAX_SUBIDAS_POR_PEDIDO = 5;
 const VIDA_SUBIDA_MS = 24 * HORA_MS;
-const RE_SUBIDA = /^rec_[a-z0-9]{10}\.(jpg|png|webp)$/;
-const EXT_SUBIDA = ['.jpg', '.png', '.webp'];
+const RE_SUBIDA = /^rec_[a-z0-9]{10}\.(jpg|png|webp|md|pdf)$/;
+const EXT_SUBIDA = ['.jpg', '.png', '.webp', '.md', '.pdf'];
 /** Public files at the mission root (§2, §9, §11). */
 const ARCHIVOS_PUBLICOS = ['anuncio.mp4', 'investigacion.json', 'finanzas.json', 'brief.json', 'revision.json', 'conocimiento.zip', 'plan.json'];
 const ENTREGABLES: { archivo: string; tipo: string; agente: string; url?: string }[] = [
@@ -109,6 +112,8 @@ const TIPOS: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.zip': 'application/zip',
   '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
+  '.pdf': 'application/pdf',
   '.woff2': 'font/woff2'
 };
 const CORS = {
@@ -299,18 +304,34 @@ function archivoDeFormulario(tipo: string, cuerpo: Buffer, campo: string): { nom
   return null;
 }
 
-/** Image extension from the first bytes (JPEG, PNG, WebP), or null. */
-function extensionDeImagen(b: Buffer): string | null {
+/** Extension from the first bytes (JPEG, PNG, WebP, PDF or plain text), or null.
+ *  Text counts as markdown only when it is not markup: a text starting with '<'
+ *  (HTML, SVG, XML) could carry script even served as text/plain. */
+function extensionDeArchivo(b: Buffer): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return '.jpg';
   if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png';
   if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return '.webp';
-  return null;
+  if (b.length >= 5 && b.subarray(0, 5).toString('latin1') === '%PDF-') return '.pdf';
+  if (b.length === 0) return null;
+  const muestra = Math.min(b.length, 4096);
+  let control = 0;
+  for (let i = 0; i < muestra; i++) {
+    const c = b[i];
+    if (c === 0) return null;
+    if (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d) control++;
+  }
+  if (control / muestra > 0.05) return null;
+  let inicio = 0;
+  if (b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) inicio = 3; // BOM utf-8
+  while (inicio < b.length && (b[inicio] === 0x20 || b[inicio] === 0x09 || b[inicio] === 0x0a || b[inicio] === 0x0d)) inicio++;
+  if (inicio < b.length && b[inicio] === 0x3c) return null; // '<'
+  return '.md';
 }
 
 /** A display name from the browser: no folders, no control characters, ≤ 100 chars. */
 function nombreVisible(nombre: string): string {
   const base = nombre.split(/[\\/]/).pop() ?? '';
-  return base.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100) || 'imagen';
+  return base.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100) || 'archivo';
 }
 
 function generarId(prefijo: string): string {
@@ -398,7 +419,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     const t = ahora();
     if (subidasEnCurso >= MAX_SUBIDAS_EN_CURSO) {
       req.resume();
-      throw new ErrorHttp(429, 'SUBIDAS_OCUPADAS', 'Hay muchas imágenes subiendo ahora; prueba en unos segundos');
+      throw new ErrorHttp(429, 'SUBIDAS_OCUPADAS', 'Hay muchos archivos subiendo ahora; prueba en unos segundos');
     }
     // The hour's slot is taken before the first await and given back on failure:
     // checking first and recording after the body arrives let parallel uploads
@@ -410,7 +431,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     subidasPorIp.set(ip, registro);
     if (registro.length >= MAX_SUBIDAS_POR_HORA) {
       req.resume();
-      throw new ErrorHttp(429, 'LIMITE_DE_SUBIDAS', `Máximo ${MAX_SUBIDAS_POR_HORA} imágenes por hora; prueba más tarde`);
+      throw new ErrorHttp(429, 'LIMITE_DE_SUBIDAS', `Máximo ${MAX_SUBIDAS_POR_HORA} archivos por hora; prueba más tarde`);
     }
     registro.push(t);
     subidasEnCurso++;
@@ -426,23 +447,27 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
   };
 
   const guardarSubida = async (req: IncomingMessage, res: ServerResponse, raiz: string, t: number): Promise<void> => {
-    const cuerpo = await leerBytes(req, MAX_CUERPO_SUBIDA, 'ARCHIVO_DEMASIADO_GRANDE', 'La imagen supera 3 MB');
+    const cuerpo = await leerBytes(req, MAX_CUERPO_SUBIDA, 'ARCHIVO_DEMASIADO_GRANDE', 'El archivo supera 5 MB');
     const archivo = archivoDeFormulario(String(req.headers['content-type'] ?? ''), cuerpo, 'archivo');
-    if (!archivo) throw new ErrorHttp(400, 'ARCHIVO_INVALIDO', 'Envía la imagen como formulario, en el campo "archivo"', 'archivo');
-    if (archivo.datos.length > MAX_SUBIDA) throw new ErrorHttp(413, 'ARCHIVO_DEMASIADO_GRANDE', 'La imagen supera 3 MB');
-    const ext = extensionDeImagen(archivo.datos);
-    if (!ext) throw new ErrorHttp(415, 'TIPO_NO_PERMITIDO', 'Solo se aceptan imágenes jpg, png o webp', 'archivo');
+    if (!archivo) throw new ErrorHttp(400, 'ARCHIVO_INVALIDO', 'Envía el archivo como formulario, en el campo "archivo"', 'archivo');
+    const ext = extensionDeArchivo(archivo.datos);
+    if (!ext) throw new ErrorHttp(415, 'TIPO_NO_PERMITIDO', 'Solo se aceptan imágenes jpg, png, webp o documentos md y pdf', 'archivo');
+    const max = ext === '.pdf' ? MAX_SUBIDA_PDF : ext === '.md' ? MAX_SUBIDA_MD : MAX_SUBIDA;
+    if (archivo.datos.length > max) {
+      throw new ErrorHttp(413, 'ARCHIVO_DEMASIADO_GRANDE', ext === '.pdf' ? 'El pdf supera 5 MB' : ext === '.md' ? 'El markdown supera 256 KB' : 'La imagen supera 3 MB');
+    }
     mkdirSync(raiz, { recursive: true });
     const guardadas = limpiarSubidas(raiz, t);
     if (guardadas.bytes + archivo.datos.length > maxBytesSubidas || guardadas.archivos >= maxArchivosSubidas) {
-      throw new ErrorHttp(507, 'SIN_ESPACIO', 'No hay espacio para más imágenes ahora; usa las fotos de ejemplo');
+      throw new ErrorHttp(507, 'SIN_ESPACIO', 'No hay espacio para más archivos ahora; usa las fotos de ejemplo');
     }
     const id = generarId('rec_');
     const ruta = join(raiz, id + ext);
     writeFileSync(ruta, archivo.datos, { flag: 'wx' });
     // Age is measured with the handler's clock, so tests can move it.
     utimesSync(ruta, new Date(t), new Date(t));
-    enviarJson(res, 201, { id, url: `recursos/${id}${ext}`, nombre: nombreVisible(archivo.nombre), tipo: 'imagen', bytes: archivo.datos.length });
+    const tipo = ext === '.jpg' || ext === '.png' || ext === '.webp' ? 'imagen' : 'documento';
+    enviarJson(res, 201, { id, url: `recursos/${id}${ext}`, nombre: nombreVisible(archivo.nombre), tipo, bytes: archivo.datos.length });
   };
 
   const dirMision = (id: string): string | null => {
@@ -551,7 +576,7 @@ export function crearManejadorTrabajos(o: OpcionesTrabajos): (req: IncomingMessa
     }
     const p = pedido as { pedido: string; negocio: { nombre: string }; recursos: { id: string }[]; empresa_id?: string };
     if (p.recursos.filter((r) => r.id.startsWith('rec_')).length > MAX_SUBIDAS_POR_PEDIDO) {
-      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', `Máximo ${MAX_SUBIDAS_POR_PEDIDO} imágenes subidas por pedido`, 'recursos');
+      throw new ErrorHttp(400, 'PEDIDO_INVALIDO', `Máximo ${MAX_SUBIDAS_POR_PEDIDO} archivos subidos por pedido`, 'recursos');
     }
     const origenes = p.recursos.map((r, i) => {
       const subida = r.id.startsWith('rec_') && o.raizSubidas !== undefined;

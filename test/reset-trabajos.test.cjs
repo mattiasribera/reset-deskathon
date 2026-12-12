@@ -619,19 +619,20 @@ test('recursos: sube jpg, png y webp, los reconoce por sus bytes y los sirve com
   }
 });
 
-test('recursos: rechaza lo que no es jpg, png ni webp aunque diga serlo, y no guarda nada', async (t) => {
+test('recursos: rechaza svg, html y texto que empieza con < aunque digan serlo, y no guarda nada', async (t) => {
   const env = await entorno(t);
   for (const [bytes, nombre, tipo] of [
     [Buffer.from('<svg onload="alert(1)"/>'), 'x.svg', 'image/svg+xml'],
-    [Buffer.from('%PDF-1.7 hola'), 'doc.pdf', 'application/pdf'],
+    [Buffer.from('<html><script>alert(1)</script>'), 'nota.md', 'text/markdown'],
     [Buffer.from('<html><script>alert(1)</script>'), 'foto.jpg', 'image/jpeg'],
+    [Buffer.alloc(200, 7), 'doc.pdf', 'application/pdf'],
     [Buffer.alloc(0), 'vacia.png', 'image/png']
   ]) {
     const r = await env.subir(bytes, nombre, tipo);
     assert.equal(r.status, 415, nombre);
     const { error } = await r.json();
     assert.equal(error.codigo, 'TIPO_NO_PERMITIDO');
-    assert.match(error.mensaje, /jpg, png o webp/);
+    assert.match(error.mensaje, /jpg, png, webp/);
   }
   assert.deepEqual(fs.existsSync(env.raizSubidas) ? fs.readdirSync(env.raizSubidas) : [], []);
 });
@@ -741,7 +742,7 @@ test('recursos: el límite por IP también vale con subidas en paralelo', async 
 
 test('recursos: una subida rechazada no gasta cupo de la hora', async (t) => {
   const env = await entorno(t);
-  for (let i = 0; i < 25; i++) assert.equal((await env.subir(Buffer.from('no es imagen'))).status, 415);
+  for (let i = 0; i < 25; i++) assert.equal((await env.subir(Buffer.from([0x00, 0x01, 0x02, 0x03]))).status, 415);
   assert.equal((await env.subir(JPG)).status, 201);
 });
 
@@ -757,7 +758,7 @@ test('recursos: máximo 8 subidas en curso a la vez; la novena espera su turno c
   assert.equal((await env.subir(JPG)).status, 201);
 });
 
-test('recursos: como máximo 5 imágenes subidas por pedido (las de demo no cuentan)', async (t) => {
+test('recursos: como máximo 5 archivos subidos por pedido (las de demo no cuentan)', async (t) => {
   const env = await entorno(t);
   const ids = [];
   for (let i = 0; i < 6; i++) ids.push((await (await env.subir(JPG)).json()).id);
@@ -765,7 +766,7 @@ test('recursos: como máximo 5 imágenes subidas por pedido (las de demo no cuen
   assert.equal(seis.status, 400);
   const { error } = await seis.json();
   assert.equal(error.campo, 'recursos');
-  assert.match(error.mensaje, /5 imágenes/);
+  assert.match(error.mensaje, /5 archivos/);
   const cinco = await env.post({ ...PEDIDO, recursos: [{ id: 'demo-perfume-1' }, ...ids.slice(0, 5).map((id) => ({ id }))] });
   assert.equal(cinco.status, 201);
 });
@@ -797,5 +798,70 @@ test('recursos: un Content-Length enorme se corta con 413 antes de leer', async 
     req.write('--x\r\n');
   });
   assert.equal(estado, 413);
+});
+
+// ── POST /api/recursos: documentos md y pdf (panel "Material para tu campaña") ──
+
+const MD = Buffer.from('# Notas del cliente\n\n- Precio sugerido: 149 Bs\n- [Sitio](https://ejemplo.com)\n');
+const PDF = Buffer.concat([Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n'), Buffer.alloc(120, 0x20)]);
+
+test('recursos: sube md y pdf, los reconoce por sus bytes y los sirve con su content-type', async (t) => {
+  const env = await entorno(t);
+  for (const [bytes, ext, nombre] of [[MD, '.md', 'notas.md'], [PDF, '.pdf', 'brief.pdf']]) {
+    const r = await env.subir(bytes, nombre, 'application/octet-stream');
+    assert.equal(r.status, 201);
+    const cuerpo = await r.json();
+    assert.match(cuerpo.id, /^rec_[a-z0-9]{10}$/);
+    assert.equal(cuerpo.url, `recursos/${cuerpo.id}${ext}`);
+    assert.equal(cuerpo.tipo, 'documento');
+    assert.equal(cuerpo.bytes, bytes.length);
+    assert.deepEqual(fs.readFileSync(path.join(env.raizSubidas, cuerpo.id + ext)), bytes);
+    const servida = await fetch(`${env.base}/app/${cuerpo.url}`);
+    assert.equal(servida.status, 200);
+    assert.equal(servida.headers.get('content-type'), ext === '.pdf' ? 'application/pdf' : 'text/plain; charset=utf-8');
+    assert.equal(servida.headers.get('x-content-type-options'), 'nosniff');
+    assert.deepEqual(Buffer.from(await servida.arrayBuffer()), bytes);
+  }
+});
+
+test('recursos: el límite por tipo es 3 MB imagen, 5 MB pdf y 256 KB markdown', async (t) => {
+  const env = await entorno(t);
+  const img = await env.subir(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(3 * 1024 * 1024, 1)]));
+  assert.equal(img.status, 413);
+  assert.match((await img.json()).error.mensaje, /imagen supera 3 MB/);
+  const pdf = await env.subir(Buffer.concat([Buffer.from('%PDF-1.4'), Buffer.alloc(5 * 1024 * 1024, 2)]), 'g.pdf', 'application/pdf');
+  assert.equal(pdf.status, 413);
+  assert.match((await pdf.json()).error.mensaje, /pdf supera 5 MB/);
+  const md = await env.subir(Buffer.concat([Buffer.from('# h'), Buffer.alloc(256 * 1024, 0x61)]), 'g.md', 'text/markdown');
+  assert.equal(md.status, 413);
+  assert.match((await md.json()).error.mensaje, /markdown supera 256 KB/);
+  // Justo en el límite se acepta
+  assert.equal((await env.subir(Buffer.concat([Buffer.from('%PDF-1.4'), Buffer.alloc(5 * 1024 * 1024 - 8, 2)]), 'ok.pdf', 'application/pdf')).status, 201);
+});
+
+test('recursos: un pedido con documentos copiados a la misión se sirven desde resultados', async (t) => {
+  const env = await entorno(t);
+  const md = (await (await env.subir(MD, 'notas.md', 'text/markdown')).json());
+  const pdf = (await (await env.subir(PDF, 'brief.pdf', 'application/pdf')).json());
+  const r = await env.post({ ...PEDIDO, recursos: [{ id: 'demo-perfume-1' }, { id: md.id }, { id: pdf.id }] });
+  assert.equal(r.status, 201);
+  const id = (await r.json()).id;
+  const dir = path.join(env.raizMisiones, id, 'recursos');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['demo-perfume-1.svg', `${md.id}.md`, `${pdf.id}.pdf`].sort());
+  const servidoPdf = await fetch(`${env.base}/resultados/${id}/recursos/${pdf.id}.pdf`);
+  assert.equal(servidoPdf.status, 200);
+  assert.equal(servidoPdf.headers.get('content-type'), 'application/pdf');
+  const servidoMd = await fetch(`${env.base}/resultados/${id}/recursos/${md.id}.md`);
+  assert.equal(servidoMd.status, 200);
+  assert.equal(servidoMd.headers.get('content-type'), 'text/plain; charset=utf-8');
+});
+
+test('recursos: 5 subidas mezcladas imagen + documento entran en un pedido', async (t) => {
+  const env = await entorno(t);
+  const ids = [];
+  for (let i = 0; i < 4; i++) ids.push((await (await env.subir(JPG, `f${i}.jpg`, 'image/jpeg')).json()).id);
+  ids.push((await (await env.subir(MD, 'n.md', 'text/markdown')).json()).id);
+  const r = await env.post({ ...PEDIDO, recursos: ids.map((id) => ({ id })) });
+  assert.equal(r.status, 201);
 });
 

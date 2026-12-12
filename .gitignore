@@ -42,3 +42,6 @@ docs/blog-preview-*/
 # Sesiones privadas y configuración local con datos del negocio: nunca subir.
 reset/whatsapp/.sesion-wa/
 reset/whatsapp/config-tienda.json
+
+# editor settings stay local
+.vscode/
