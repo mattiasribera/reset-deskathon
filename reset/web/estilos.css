@@ -1895,3 +1895,17 @@ body.visor-abierto { overflow: hidden; }
   .descarga-memoria .btn,
   #estado-descarga { display: none; }
 }
+
+/* Login and Google connection (cuenta.js). Minimal on purpose: restyled later. */
+.cuenta { display: flex; justify-content: flex-end; gap: .5rem; margin: 0 0 1rem; font-size: .9rem; }
+.cuenta-anonima, .cuenta-usuario { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.cuenta a, .cuenta button, .conexion-google a, .conexion-google button {
+  font: inherit; padding: .4rem .8rem; border-radius: .5rem; border: 1px solid currentColor;
+  background: transparent; color: inherit; text-decoration: none; cursor: pointer;
+}
+.cuenta-trabajos ul { margin: .25rem 0 0; padding-left: 1rem; }
+.conexion-google:empty { display: none; }
+.conexion-google { margin: 1rem 0; padding: .75rem 1rem; border: 1px dashed currentColor; border-radius: .75rem; }
+.conexion-google p, .conexion-activa span { margin: 0 0 .5rem; display: block; }
+.conexion-activa { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.cuenta a:focus-visible, .cuenta button:focus-visible, .conexion-google a:focus-visible, .conexion-google button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
