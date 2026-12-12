@@ -76,7 +76,7 @@ const lightTheme = {
 };
 
 // Dark theme — mirrors the app's dark surface ramp (tokens.css
-// data-cth-theme='dark'). xterm takes literal colours and cannot read CSS
+// data-cth-theme='dark', HRMS navy). xterm takes literal colours and cannot read CSS
 // custom properties, so these values are RE-STATED rather than referenced, and
 // drift the moment the tokens move: this set was still on the pre-readability
 // ramp (background #1D1C21, the old paper-100) after tokens.css dropped to
@@ -84,28 +84,28 @@ const lightTheme = {
 // apart from the panel holding it. Muted-professional ANSI: recognizable hues, no
 // fluorescing on the dark ground; brights are one legible step up, not pastels.
 const darkTheme = {
-  background: '#1A1A1F',        // = --cth-paper-100
-  foreground: '#DEDBD6',        // = --cth-ink-900
-  cursor: '#E08C82',
-  cursorAccent: '#1A1A1F',
-  selectionBackground: '#37363F',
-  selectionForeground: '#DEDBD6',
-  black:        '#222229',
-  red:          '#E08C82',
-  green:        '#74C096',
-  yellow:       '#CFAA57',
-  blue:         '#6FB3C4',
-  magenta:      '#A896E3',
-  cyan:         '#6FB3C4',
-  white:        '#DEDBD6',
-  brightBlack:  '#96919F',
-  brightRed:    '#EBA39C',
-  brightGreen:  '#96CDA9',
-  brightYellow: '#E5C87E',
-  brightBlue:   '#8FC5D1',
-  brightMagenta:'#C0B3EB',
-  brightCyan:   '#8FC5D1',
-  brightWhite:  '#EFEDE9'
+  background: '#0A1330',        // = --cth-paper-100
+  foreground: '#E2E8FF',        // = --cth-ink-900
+  cursor: '#E8909A',
+  cursorAccent: '#0A1330',
+  selectionBackground: '#182A58',
+  selectionForeground: '#E2E8FF',
+  black:        '#0E1A3C',
+  red:          '#E8909A',
+  green:        '#6FC49A',
+  yellow:       '#D6B260',
+  blue:         '#8C9DFF',
+  magenta:      '#A99AF0',
+  cyan:         '#6FC3D4',
+  white:        '#E2E8FF',
+  brightBlack:  '#8E9BCB',
+  brightRed:    '#F0A8B0',
+  brightGreen:  '#93D3B2',
+  brightYellow: '#E8CB86',
+  brightBlue:   '#AAB6FF',
+  brightMagenta:'#C3B8F4',
+  brightCyan:   '#93D5E2',
+  brightWhite:  '#F0F3FF'
 };
 
 const THEMES: Record<PtyTheme, typeof lightTheme> = { light: lightTheme, dark: darkTheme };

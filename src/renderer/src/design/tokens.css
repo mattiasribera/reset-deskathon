@@ -81,6 +81,16 @@
   /* Hard drop shadow — no blur, softer than before */
   --cth-shadow-hard: 3px 3px 0 rgba(26, 19, 32, 0.14);
 
+  /* Interactive accent. Light mode keeps the ink look; dark mode swaps in the
+     HRMS neon (see the dark block). Components read these, never the neon. */
+  --cth-primary-fill:       var(--cth-ink-900);
+  --cth-primary-fill-hover: var(--cth-ink-700);
+  --cth-primary-text:       var(--cth-cream-50);
+  --cth-primary-border:     var(--cth-ink-900);
+  --cth-primary-glow:       0 0 0 0 transparent;
+  --cth-focus-ring:         var(--cth-ink-300);
+  --cth-focus-input:        var(--cth-ink-700);
+
   /* Panel borders — v0.3.4: single hairlines. The old three-layer package
      boxed every surface in thick chrome; structure now comes from surface
      contrast, not outlines. Dialogs keep one slightly stronger line. */
@@ -123,51 +133,62 @@
    to a narrow luminance band (0.36-0.44) so no single hue fluoresces against
    the black and colour never becomes the thing carrying the layout. */
 :root[data-cth-theme='dark'] {
-  /* Base surfaces — a graded elevation ramp, darkest where light mode was
-     lightest. Neutral with a whisper of the brand's violet warmth. */
-  --cth-cream-50:  #17171B;   /* app ground — dark, deliberately NOT black */
-  --cth-cream-100: #1D1D22;
-  --cth-cream-200: #26262C;
-  --cth-cream-300: #313139;
-  --cth-paper-100: #1A1A1F;   /* cards, inputs, terminals */
-  --cth-paper-200: #222229;
+  /* Base surfaces — HRMS navy ramp (hue ~220, the brand blue #0847c4 taken
+     down to a ground). Graded elevation, darkest where light mode was
+     lightest; lifted off black (L 0.010-0.040), never harsh. */
+  --cth-cream-50:  #080F24;   /* app ground — deep navy, deliberately NOT black */
+  --cth-cream-100: #0C1632;
+  --cth-cream-200: #111E42;
+  --cth-cream-300: #182A58;
+  --cth-paper-100: #0A1330;   /* cards, inputs, terminals */
+  --cth-paper-200: #0E1A3C;
 
-  /* Ink → off-white text ramp (never #FFF — glare) */
-  --cth-ink-900: #DEDBD6;   /* 10.9-13.0:1 — primary text, warm off-white */
-  --cth-ink-700: #B3B0AC;   /*  7.0-8.3:1  — secondary text */
-  --cth-ink-500: #96919F;   /*  4.9-5.8:1  — tertiary / hints */
-  --cth-ink-300: #787684;   /*  3.4-4.0:1  — BORDERS. must stay >= 3.0 */
-  --cth-ink-100: #3E3D46;   /*  1.4-1.7:1  — dividers, meant to recede */
+  /* Ink → cool off-white text ramp (never #FFF — glare) */
+  --cth-ink-900: #E2E8FF;   /* 9.2-13.6:1 — primary text */
+  --cth-ink-700: #B4BFE6;   /* 6.0-8.9:1  — secondary text */
+  --cth-ink-500: #8E9BCB;   /* 4.2-6.2:1  — tertiary / hints */
+  --cth-ink-300: #5C6FB8;   /* 3.1-4.6:1  — BORDERS. must stay >= 3.0 */
+  --cth-ink-100: #22336A;   /* 1.1-1.6:1  — dividers, meant to recede */
 
-  /* Accents — one step lighter/softer than the light set so they read on dark
-     without fluorescing */
-  --cth-coral: #E08C82;       --cth-mint:  #74C096;
-  --cth-sky:   #6FB3C4;       --cth-lemon: #CFAA57;
-  --cth-lilac: #A896E3;       --cth-peach: #DFA57F;
+  /* Accents — sky is the HRMS brand blue, lightened to read on navy. */
+  --cth-coral: #E8909A;       --cth-mint:  #6FC49A;
+  --cth-sky:   #8C9DFF;       --cth-lemon: #D6B260;
+  --cth-lilac: #A99AF0;       --cth-peach: #E3A57E;
 
   /* Accent "-light" fills double as chip/selection backgrounds — deep muted
      versions so light text (ink-900) stays readable on top. */
-  --cth-coral-light: #3B2724;
-  --cth-mint-light:  #1E3227;
-  --cth-sky-light:   #1F3238;
-  --cth-lemon-light: #332C1D;
-  --cth-lilac-light: #2B2740;
-  --cth-peach-light: #352822;
+  --cth-coral-light: #3A2530;
+  --cth-mint-light:  #1B3330;
+  --cth-sky-light:   #15246B;
+  --cth-lemon-light: #34301F;
+  --cth-lilac-light: #2B2A55;
+  --cth-peach-light: #35292B;
 
   /* Status — dark-tuned counterparts (same hue language) */
-  --cth-status-idle:     #6F6C77;
-  --cth-status-thinking: #64ACBB;
+  --cth-status-idle:     #7686A6;
+  --cth-status-thinking: #2F3BFF;
   --cth-status-working:  #D8B052;
-  --cth-status-waiting:  #8095DC;
-  --cth-status-blocked:  #DF8078;
-  --cth-status-success:  #6FB88B;
-  /* The quietest status, but still a MARK the user must be able to find — at
-     the old #3D3C44 it measured 1.54:1 on the new ground and simply vanished. */
-  --cth-status-ghost:    #6C6A76;
+  --cth-status-waiting:  #8C9DFF;
+  --cth-status-blocked:  #E58A86;
+  --cth-status-success:  #6DBB93;
+  /* Quietest status, still a findable MARK (>= 3:1 on every surface). */
+  --cth-status-ghost:    #7384A6;
   --cth-status-compacting: #9D8BD2;
   --cth-status-looping:    #D69A55;
   --cth-status-typing:     #CBA24A;
 
+  /* HRMS neon — #0000f2 is a FILL/GLOW colour (1.6:1 on the ground, never text).
+     Readable blue text uses --cth-sky. White on neon measures 12.5:1. */
+  --cth-neon:    #0000F2;
+  --cth-neon-hi: #2F3BFF;
+  --cth-primary-fill:       #0000F2;
+  --cth-primary-fill-hover: #2F3BFF;
+  --cth-primary-text:       #FFFFFF;
+  --cth-primary-border:     #2F3BFF;
+  --cth-primary-glow:       0 0 16px rgba(0, 0, 242, 0.85);
+  --cth-focus-ring:         #2F3BFF;
+  --cth-focus-input:        #2F3BFF;
+
   /* Hard shadow reads as depth, not void */
-  --cth-shadow-hard: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  --cth-shadow-hard: 4px 4px 0 rgba(2, 8, 24, 0.55);
 }
