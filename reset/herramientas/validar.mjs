@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { VALIDADORES, validarPedido, validarEvento, revisarTextosBrief, revisarTextosGuion } from '../contratos/esquemas.mjs';
-import { calcularFinanzas } from './finanzas.mjs';
+import { calcularFinanzas, opcionesFinanzasGuardadas } from './finanzas.mjs';
 import { leerVersiones, tareasAnteriores } from './plan.mjs';
 import { resolverMision, rutaEnMision, leerJson, fallar } from './mision.mjs';
 
@@ -73,8 +73,9 @@ export function validarArchivo(dir, archivo) {
     const pedido = leerJson(dir, 'pedido.json');
     if (!validarPedido(pedido).ok) return { ok: false, errores: [{ campo: 'pedido.json', mensaje: 'no cumple el contrato' }] };
     const investigacion = leerJson(dir, 'investigacion.json', { opcional: true });
-    const opciones = datos.origen_precio === 'agente' ? { precio: datos.precio_propuesto } : {};
-    const esperado = calcularFinanzas(pedido, investigacion, opciones);
+    // Mismo recálculo que usa finanzas.mjs para una propuesta guardada: respeta el origen del
+    // precio (regla, agente, mercado o estrategia) para no rechazar un precio de mercado legítimo.
+    const esperado = calcularFinanzas(pedido, investigacion, opcionesFinanzasGuardadas(datos));
     for (const k of CAMPOS_FINANZAS) {
       if (JSON.stringify(esperado[k]) !== JSON.stringify(datos[k])) {
         r.errores.push({ campo: k, mensaje: `no coincide con el recálculo (${JSON.stringify(esperado[k])}); vuelve a ejecutar finanzas.mjs` });
