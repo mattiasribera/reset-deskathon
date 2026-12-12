@@ -435,6 +435,12 @@
   }
 
   function abrirEnlace(evento, url) {
+    // The Deska panel embeds Reset pages (panel/abrir-en-panel.js).
+    if (typeof global.RESET_ABRIR_ENLACE === 'function') {
+      evento.preventDefault();
+      global.RESET_ABRIR_ENLACE(url);
+      return;
+    }
     // In Deska, links open through the open-url permission (panel.json).
     if (global.deska && typeof global.deska.openUrl === 'function') {
       evento.preventDefault();

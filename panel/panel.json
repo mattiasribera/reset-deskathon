@@ -8,6 +8,8 @@
   "contributes": {
     "panel": { "entry": "web/index.html" }
   },
+  "sdk": 2,
   "network": ["reset.stupdsscz.com"],
+  "embeds": ["reset.stupdsscz.com"],
   "permissions": ["open-url"]
 }
