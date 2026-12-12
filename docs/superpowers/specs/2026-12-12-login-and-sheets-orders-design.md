@@ -144,7 +144,7 @@ The sheet columns are fixed across countries (country-specific address parts map
 Mattias touches all files in separate PRs, so each owner reviews only theirs (decided 2026-12-12):
 
 1. **Server (Mattias):** sandbox secrets fix, auth, sessions, Google connection, `/api/pedidos`.
-2. **Contract (review: Samuel):** the brief and mission fields the landing needs (country, business WhatsApp, order-form flag).
+2. **Contract (review: Samuel):** only the shared country table `reset/contratos/paises.mjs`. The brief needs no change: `pedido.json` already carries `negocio.pais` (any ISO code) and `negocio.whatsapp`, and the order-form flag is a server-written `formulario-pedidos.json` in the mission folder.
 3. **Landing and reset web (review: i9b; coordinate with Alexis's blue restyle):** the order form in the landing template, and the minimal login and connect touch points on reset.stupdsscz.com.
 
 ## Risk
