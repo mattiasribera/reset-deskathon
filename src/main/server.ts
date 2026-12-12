@@ -2,7 +2,7 @@ import './electronStub';
 
 import { pathToFileURL } from 'node:url';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
@@ -20,7 +20,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
-import { isOpencodeCommand, isPiCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, piLocalSetup, piWebAccessExtension, spawnWithLocalModel, withLocalModel } from './localLlm';
+import { isOpencodeCommand, isPiCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, PI_WEB_SEARCH_CONFIG, piLocalSetup, piWebAccessExtension, spawnWithLocalModel, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -139,9 +139,13 @@ function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean; w
     // so the copy of ~/.pi the hive makes for pi agents is never read.
     const home = process.env.HARNESS_HOME || readConfig().harnessHome || process.cwd();
     const configDir = join(home, '.pi-local', (agent?.id || 'default').replace(/[^A-Za-z0-9_-]/g, '_'));
-    const pi = piLocalSetup(command, llm, configDir, piExtensions(agent));
+    const extensions = piExtensions(agent);
+    const pi = piLocalSetup(command, llm, configDir, extensions);
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, 'models.json'), pi.modelsJson, { encoding: 'utf8', mode: 0o600 });
+    const webSearch = join(configDir, 'web-search.json');
+    if (extensions.length) writeFileSync(webSearch, JSON.stringify(PI_WEB_SEARCH_CONFIG, null, 2), { encoding: 'utf8', mode: 0o600 });
+    else rmSync(webSearch, { force: true });
     return { command: pi.command, env: pi.env };
   }
   if (!isOpencodeCommand(command)) return null;

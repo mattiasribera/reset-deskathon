@@ -201,6 +201,19 @@ export function piWebAccessExtension(resolve: (id: string) => string = require.r
   }
 }
 
+/** web-search.json written into an agent's own config dir on every start when
+ *  it has internet access: search only through Exa's keyless service, pages
+ *  read with a direct HTTP fetch, no browser cookies. The agent's terminal
+ *  inherits the server environment, so without this pin the extension would use
+ *  any provider key it found there (OPENAI_API_KEY, BRAVE_API_KEY…). Rewritten
+ *  on each start, so an agent that edits it only changes its current session. */
+export const PI_WEB_SEARCH_CONFIG = {
+  provider: 'exa',
+  webSearch: { enabled: true, allowedProviders: ['exa'] },
+  fetchRouting: { providers: ['http'], allowRemoteHostedProviders: false },
+  allowBrowserCookies: false
+};
+
 export function isOpencodeCommand(command: string): boolean {
   return isOpencode(command);
 }

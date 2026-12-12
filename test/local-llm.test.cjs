@@ -212,3 +212,11 @@ test('piWebAccessExtension: the installed extension entry, or null when the pack
   assert.ok(require('node:fs').existsSync(found));
   assert.equal(piWebAccessExtension(() => { throw new Error('MODULE_NOT_FOUND'); }), null);
 });
+
+test('PI_WEB_SEARCH_CONFIG: search only through keyless Exa, direct HTTP fetch, no browser cookies', () => {
+  const { PI_WEB_SEARCH_CONFIG: c } = loadTs('src/main/localLlm.ts');
+  assert.equal(c.provider, 'exa');
+  assert.deepEqual(c.webSearch.allowedProviders, ['exa'], 'no keyed provider from the server env');
+  assert.deepEqual(c.fetchRouting, { providers: ['http'], allowRemoteHostedProviders: false });
+  assert.equal(c.allowBrowserCookies, false);
+});
