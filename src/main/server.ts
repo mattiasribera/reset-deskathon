@@ -43,6 +43,10 @@ import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { correoDeMision, eventosDeMision, listarMisiones, organizacionVisible } from './reset/consola';
 import { redactSecrets } from './hive';
+import { crearManejadorAuth } from './reset/auth';
+import { Almacen } from './reset/almacen';
+import { asegurarDirSecretos, clave, dirSecretos } from './reset/secretos';
+import { crearHoja, type Fetch } from './reset/sheets';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
 import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromInbox, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotIdentities, slotEvent, type SlotOptions } from './reset/procesos';
 
@@ -283,7 +287,24 @@ async function startJobGate(
     else console.warn(`[trabajos] model ${llm.model} not answering at ${llm.baseUrl}: request refused`);
     return ok;
   };
-  return crearManejadorTrabajos({
+  // Login and the Google Sheets connection (auth.ts). Secrets live outside the
+  // missions and the hive, in a folder the agent sandbox covers with a tmpfs.
+  const dirSecr = dirSecretos();
+  asegurarDirSecretos(dirSecr);
+  const paises = (await importEsm(pathToFileURL(join(repoRoot, 'reset', 'contratos', 'paises.mjs')).href)) as { columnasPedido: string[] };
+  const fetchHttp = globalThis.fetch as unknown as Fetch;
+  const almacen = new Almacen(dirSecr, clave(dirSecr, 'tokens'));
+  const hostPublico = process.env.RESET_HOST_PUBLICO?.trim();
+  const auth = crearManejadorAuth({
+    dirSecretos: dirSecr,
+    almacen,
+    fetch: fetchHttp,
+    sandboxActivo: Boolean(process.env.RESET_AGENTES_SOLO_LECTURA?.trim()),
+    origenPublico: process.env.RESET_ORIGEN_PUBLICO?.trim() || (hostPublico ? `https://${hostPublico}` : 'https://reset.stupdsscz.com'),
+    crearHoja: (token, titulo) => crearHoja(fetchHttp, token, titulo, paises.columnasPedido)
+  });
+  const trabajos = crearManejadorTrabajos({
+    alCrear: auth.alCrear,
     raizMisiones: missionsRoot(),
     tiempoMaxMs,
     maxActivos,
@@ -321,6 +342,7 @@ async function startJobGate(
       };
     }
   });
+  return (req, res) => auth(req, res) || trabajos(req, res);
 }
 
 /** (Re)start a registered identity's terminal on its provider's default command.

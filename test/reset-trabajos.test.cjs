@@ -137,6 +137,29 @@ test('un POST válido devuelve 201 con id, crea la misión y avisa a GOD', async
   assert.equal(env.correos[0].ruta, dir);
 });
 
+test('alCrear se llama con el id, la solicitud y la carpeta antes de avisar a GOD', async (t) => {
+  const vistos = [];
+  let correosAlLlamar = -1;
+  const env = await entorno(t, {
+    alCrear: (id, req, dir) => {
+      vistos.push({ id, dir, conPedido: fs.existsSync(path.join(dir, 'pedido.json')), cookie: req.headers.cookie });
+      correosAlLlamar = env.correos.length;
+    }
+  });
+  const r = await fetch(env.base + '/api/trabajos', { method: 'POST', headers: { 'content-type': 'application/json', cookie: 'reset_sesion=x' }, body: JSON.stringify(PEDIDO) });
+  assert.equal(r.status, 201);
+  const { id } = await r.json();
+  assert.deepEqual(vistos, [{ id, dir: path.join(env.raizMisiones, id), conPedido: true, cookie: 'reset_sesion=x' }]);
+  assert.equal(correosAlLlamar, 0, 'the order-form flag exists before GOD starts');
+});
+
+test('un alCrear que falla no impide crear la misión', async (t) => {
+  const env = await entorno(t, { alCrear: () => { throw new Error('almacén roto'); } });
+  const r = await env.post(PEDIDO);
+  assert.equal(r.status, 201);
+  assert.equal(env.correos.length, 1);
+});
+
 test('un empresa_id existente se conserva', async (t) => {
   const env = await entorno(t);
   const r = await env.post({ ...PEDIDO, empresa_id: 'emp_abcdefghij' });
