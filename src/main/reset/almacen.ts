@@ -32,9 +32,20 @@ export class Almacen {
 
   private leer(): Datos {
     const vacio: Datos = { usuarios: {}, conexiones: {}, hojas: {}, trabajos: {}, contadores: {} };
+    let texto: string;
     try {
-      return { ...vacio, ...(JSON.parse(readFileSync(this.archivo, 'utf8')) as Partial<Datos>) };
+      texto = readFileSync(this.archivo, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return vacio;
+      throw e;
+    }
+    try {
+      return { ...vacio, ...(JSON.parse(texto) as Partial<Datos>) };
     } catch {
+      // Never overwrite a store we cannot read: keep it aside for a person to recover.
+      const apartado = `${this.archivo}.corrupto-${Date.now()}`;
+      renameSync(this.archivo, apartado);
+      console.error(`[almacen] unreadable store moved to ${apartado}; starting empty`);
       return vacio;
     }
   }

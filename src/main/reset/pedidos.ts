@@ -198,7 +198,9 @@ export function crearManejadorPedidos(o: OpcionesPedidos): (req: IncomingMessage
       pagina(res, 405, 'Método no permitido', '<p>Usa el formulario de la página del producto.</p>');
       return true;
     }
-    atender(req, res, decodeURIComponent(m[1])).catch((e: unknown) => {
+    // The id is matched raw against trb_[a-z0-9]{10}: ids never need decoding,
+    // and a malformed escape must not throw inside the server listener.
+    atender(req, res, m[1]).catch((e: unknown) => {
       console.error('[pedidos]', e instanceof Error ? e.message : String(e));
       if (!res.headersSent) pagina(res, 500, 'Error interno', '<p>Inténtalo de nuevo en unos minutos.</p>');
     });

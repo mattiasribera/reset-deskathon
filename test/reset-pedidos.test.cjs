@@ -148,3 +148,9 @@ test('only POST, and HTML is escaped', async (t) => {
   const r = await e.post({ ...MX, nombre: '<script>x</script>' });
   assert.ok(!r.html.includes('<script>x'));
 });
+
+test('a malformed percent-encoding in the mission id gets 404 and the server keeps answering', async (t) => {
+  const e = await entorno(t);
+  assert.equal((await e.post(MX, '%E0')).status, 404);
+  assert.equal((await e.post(MX)).status, 200, 'the server is still up');
+});

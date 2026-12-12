@@ -534,10 +534,14 @@ test('sandboxSpawn hides the server secrets folder from agents', () => {
   assert.equal(god.args[god.args.indexOf('--tmpfs') + 1], '/s', 'GOD does not see the secrets either');
 });
 
-test('D19 sandboxSpawn: other agents are never wrapped', () => {
-  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos' };
-  const r = sandboxSpawn('mi-agente', 'claude', [], '/x', env, () => true);
-  assert.deepEqual(r, { command: 'claude', args: [] });
+test('D19 sandboxSpawn: other agents keep write access, but the secrets folder is hidden from them too', () => {
+  const env = { RESET_AGENTES_SOLO_LECTURA: '/home/u/Proyectos', RESET_SECRETOS: '/h/secretos' };
+  const r = sandboxSpawn('mi-agente', 'claude --x', ['-p'], '/x', env, () => true);
+  assert.deepEqual(r, {
+    command: '/usr/bin/bwrap',
+    args: ['--dev-bind', '/', '/', '--tmpfs', '/h/secretos', '--die-with-parent', '--chdir', '/x', '--', 'claude', '--x', '-p']
+  });
+  assert.deepEqual(sandboxSpawn('mi-agente', 'claude', [], '/x', {}, () => true), { command: 'claude', args: [] }, 'sandbox off: unchanged');
 });
 
 test('D19 sandboxSpawn: fails closed on a bad setting or a missing bwrap', () => {

@@ -41,7 +41,8 @@ const RE_EMPRESA = /^emp_[a-z0-9]{10}$/;
 
 /** A same-site relative path, or /app/. */
 function volverSeguro(v: unknown): string {
-  if (typeof v !== 'string' || !v.startsWith('/') || v.startsWith('//') || v.includes('\\') || /[\u0000-\u001f]/.test(v)) return '/app/';
+  // Printable ASCII only: anything else would also break the Location header.
+  if (typeof v !== 'string' || !v.startsWith('/') || v.startsWith('//') || v.includes('\\') || /[^\x21-\x7e]/.test(v)) return '/app/';
   return v.slice(0, 300);
 }
 

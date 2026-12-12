@@ -238,3 +238,13 @@ test('the redirect URI follows a localhost Host header for local development', a
   assert.equal(new URL(r.location).searchParams.get('redirect_uri'), 'http://localhost:8890/api/auth/google/callback');
   assert.ok(!r.setCookie[0].includes('Secure'));
 });
+
+test('a volver with non-ASCII characters falls back to /app/ instead of a 500', async (t) => {
+  const s = await servidor();
+  t.after(() => s.srv.close());
+  const { state, cookie } = await iniciarYVolver(s, `proposito=login&volver=${encodeURIComponent('/app/€')}`);
+  const cb = await pedir(s.base, `/api/auth/google/callback?code=abc&state=${state}`, { cookie });
+  assert.equal(cb.status, 302);
+  assert.equal(cb.location, '/app/');
+  assert.match(cookiesDe(cb.setCookie), /reset_sesion=/);
+});

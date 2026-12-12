@@ -75,3 +75,13 @@ test('Almacen: sheets per business, mission links and order numbers', () => {
   assert.equal(a.trabajo('trb_cccccccccc'), null);
   assert.deepEqual([a.siguientePedido('trb_aaaaaaaaaa'), a.siguientePedido('trb_aaaaaaaaaa'), a.siguientePedido('trb_bbbbbbbbbb')], [1, 2, 1]);
 });
+
+test('Almacen: a corrupt almacen.json is kept aside, never overwritten', () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'almacen.json'), '{"usuarios": {"usr_x": ');
+  const a = new Almacen(d, K);
+  a.usuario('google', 's', 'e', 'n');
+  const apartados = fs.readdirSync(d).filter((f) => f.startsWith('almacen.json.corrupto-'));
+  assert.equal(apartados.length, 1);
+  assert.equal(fs.readFileSync(path.join(d, apartados[0]), 'utf8'), '{"usuarios": {"usr_x": ');
+});

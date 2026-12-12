@@ -187,7 +187,7 @@ export function sandboxSpawn(
   hive?: { root: string; isGod: boolean }
 ): { command: string; args: string[] } {
   const raw = env.RESET_AGENTES_SOLO_LECTURA?.trim();
-  if (!raw || !Object.hasOwn(CONTRACT_IDENTITIES, id)) return { command, args };
+  if (!raw) return { command, args };
   const folders = raw.split(':').map((f) => f.trim()).filter(Boolean).map((f) => f.replace(/\/+$/, ''));
   for (const f of folders) {
     if (!isAbsolute(f) || f === '') {
@@ -197,6 +197,12 @@ export function sandboxSpawn(
   const bwrap = env.RESET_BWRAP?.trim() || '/usr/bin/bwrap';
   if (!exists(bwrap)) {
     throw new Error(`RESET_AGENTES_SOLO_LECTURA is set but bwrap was not found at ${bwrap}; the agent ${id} is not started unprotected`);
+  }
+  if (!Object.hasOwn(CONTRACT_IDENTITIES, id)) {
+    // Other agents keep their write access, but the server secrets (OAuth
+    // clients, session key, user tokens) are hidden from every agent.
+    const [exe0, ...extra0] = command.trim().split(/\s+/);
+    return { command: bwrap, args: ['--dev-bind', '/', '/', '--tmpfs', dirSecretos(env), '--die-with-parent', '--chdir', cwd, '--', exe0, ...extra0, ...args] };
   }
   // D26: Pi has no per-folder permissions. Except for GOD, the hive is
   // read-only and only the agent's own folder (inbox, outbox, memory) is
