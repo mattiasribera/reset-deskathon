@@ -189,6 +189,19 @@
   --cth-focus-ring:         #2F3BFF;
   --cth-focus-input:        #2F3BFF;
 
+  /* Tokens that components reference but the light block never defines: they
+     fell back to a LIGHT hex baked into the call site (#fff cards on the org
+     board, #6E1423 error text), which is what dark mode inherited. Defined here
+     only, so light mode keeps resolving through its own fallbacks. */
+  --cth-paper-50:     #0A1330;   /* org board cards; selected row uses paper-200 */
+  --cth-danger:       #F08A93;   /* error text, 7.9:1 on the ground */
+  --cth-warn:         #D8B052;
+  --cth-amber-light:  #33290F;
+  --cth-mint-700:     #6FC49A;   /* success text/borders */
+  --cth-paprika-700:  #E8956F;
+  --cth-paprika-light:#3A2630;
+  --cth-sky-700:      #8C9DFF;
+
   /* Hard shadow reads as depth, not void */
   --cth-shadow-hard: 4px 4px 0 rgba(2, 8, 24, 0.55);
 }
