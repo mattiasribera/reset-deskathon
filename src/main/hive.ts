@@ -3071,7 +3071,10 @@ The harness fills in \`id\`, \`from\`, \`hops\`, and timestamps.
 There are two shared surfaces, both in the hive root:
 - \`board.md\` — the freeform narrative plan. The god agent is its sole scribe; others \`propose\` edits.
 - \`tasks.json\` — the structured task ledger (a kanban: \`todo / doing / blocked / done\`, with title,
-  assignee, priority, deps). Keep the task you're working reflected in its status.
+  assignee, priority, deps). The god agent is its sole scribe and keeps it accurate. With the
+  sandbox active the hive root is read-only for everyone except god, so other agents must NOT
+  write it: report your task status by mail (\`done\`, \`request\`, \`query\` to god) and god updates
+  the card for you.
 
 ## Asking the human (the ASK ME card)
 When a card can only move with the human — a question to answer, or an action only they can do
