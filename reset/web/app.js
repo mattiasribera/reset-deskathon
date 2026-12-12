@@ -150,13 +150,15 @@ function recopilarDatos() {
 }
 
 function abrirEnlace(url) {
-  if (window.deska?.openUrl) window.deska.openUrl(url);
+  // The Deska panel embeds Reset pages instead of leaving (panel/abrir-en-panel.js).
+  if (typeof window.RESET_ABRIR_ENLACE === 'function') window.RESET_ABRIR_ENLACE(url);
+  else if (window.deska?.openUrl) window.deska.openUrl(url);
   else window.open(url, '_blank', 'noopener');
 }
 
 function abrirEnlaceMarkdown(evento) {
   const enlace = evento.target.closest?.('.md-cuerpo a[href]');
-  if (!enlace || !window.deska?.openUrl) return;
+  if (!enlace || !(window.RESET_ABRIR_ENLACE || window.deska?.openUrl)) return;
   evento.preventDefault();
   abrirEnlace(enlace.href);
 }

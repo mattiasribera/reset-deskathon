@@ -24,13 +24,30 @@ function reemplazar(texto, original, reemplazo, nombre) {
 const indexConSdk = reemplazar(
   readFileSync(join(origen, 'index.html'), 'utf8'),
   '</title>',
-  '</title>\n  <script src="/__deska/sdk.js"></script>',
+  '</title>\n  <script src="/__deska/sdk.js"></script>\n  <script src="abrir-en-panel.js"></script>',
   'index.html',
 );
 
-// El iframe de Deska requiere un clic para abrir la página pública de resultados.
-const index = reemplazar(
+// Las páginas de reset.stupdsscz.com se muestran embebidas en esta sección.
+const indexConEmbed = reemplazar(
   indexConSdk,
+  '    <footer class="footer">',
+  `    <section id="resultado-panel" class="seccion-progreso" aria-label="Resultados" hidden>
+      <header class="titulo-editorial">
+        <h2>Resultados</h2>
+        <button id="resultado-navegador" class="btn btn-secondary" type="button">Abrir en el navegador</button>
+        <button id="resultado-cerrar" class="btn btn-secondary" type="button">Cerrar</button>
+      </header>
+      <div id="resultado-embebido" style="width:100%;min-height:75vh;"></div>
+    </section>
+
+    <footer class="footer">`,
+  'index.html',
+);
+
+// Al terminar, el resultado se abre embebido; el botón lo vuelve a abrir.
+const index = reemplazar(
+  indexConEmbed,
   '<p id="mensaje-estado" aria-live="polite">Pedido recibido; asignando el equipo</p>',
   `<p id="mensaje-estado" aria-live="polite">Pedido recibido; asignando el equipo</p>
           <button id="abrir-resultados" class="btn btn-primary" type="button" hidden>Ver resultados</button>`,
@@ -52,9 +69,12 @@ const app = reemplazar(
     if (detalle.resultado?.url) {
       boton.onclick = () => abrirEnlace(urlPaqueteActual());
       boton.hidden = false;
+      abrirEnlace(urlPaqueteActual());
     }`,
   'app.js',
 );
+// El ejemplo tampoco saca al panel de Deska: se abre embebido.
+const appFinal = reemplazar(app, 'window.location.assign(`${API_BASE}${url}`);', 'abrirEnlace(`${API_BASE}${url}`);', 'app.js');
 
 cpSync(origen, destino, {
   recursive: true,
@@ -62,10 +82,11 @@ cpSync(origen, destino, {
 });
 cpSync(join(origen, '..', 'recursos-demo'), join(destino, 'recursos'), { recursive: true });
 cpSync(rutaOrganizacion, join(destino, 'organizacion.json'));
+cpSync(join(carpetaPanel, 'abrir-en-panel.js'), join(destino, 'abrir-en-panel.js'));
 writeFileSync(join(destino, 'index.html'), index);
 writeFileSync(
   join(destino, 'app.js'),
-  `window.RESET_API_BASE = ${JSON.stringify(apiBase)};\nwindow.RESET_ORGANIZACION = ${JSON.stringify(organizacion)};\n\n${app}\nwindow.deska?.ready?.();\n`,
+  `window.RESET_API_BASE = ${JSON.stringify(apiBase)};\nwindow.RESET_ORGANIZACION = ${JSON.stringify(organizacion)};\n\n${appFinal}\nwindow.deska?.ready?.();\n`,
 );
 
 console.log(`Panel preparado en ${carpetaPanel}`);
