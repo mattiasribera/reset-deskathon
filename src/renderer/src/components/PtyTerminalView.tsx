@@ -84,28 +84,28 @@ const lightTheme = {
 // apart from the panel holding it. Muted-professional ANSI: recognizable hues, no
 // fluorescing on the dark ground; brights are one legible step up, not pastels.
 const darkTheme = {
-  background: '#121E35',        // = --cth-paper-100
-  foreground: '#DCE4F5',        // = --cth-ink-900
+  background: '#0A1330',        // = --cth-paper-100
+  foreground: '#E2E8FF',        // = --cth-ink-900
   cursor: '#E8909A',
-  cursorAccent: '#121E35',
-  selectionBackground: '#243760',
-  selectionForeground: '#DCE4F5',
-  black:        '#182744',
+  cursorAccent: '#0A1330',
+  selectionBackground: '#182A58',
+  selectionForeground: '#E2E8FF',
+  black:        '#0E1A3C',
   red:          '#E8909A',
   green:        '#6FC49A',
   yellow:       '#D6B260',
-  blue:         '#6B9BF2',
+  blue:         '#8C9DFF',
   magenta:      '#A99AF0',
   cyan:         '#6FC3D4',
-  white:        '#DCE4F5',
-  brightBlack:  '#8D9BBA',
+  white:        '#E2E8FF',
+  brightBlack:  '#8E9BCB',
   brightRed:    '#F0A8B0',
   brightGreen:  '#93D3B2',
   brightYellow: '#E8CB86',
-  brightBlue:   '#92B5F6',
+  brightBlue:   '#AAB6FF',
   brightMagenta:'#C3B8F4',
   brightCyan:   '#93D5E2',
-  brightWhite:  '#EEF2FB'
+  brightWhite:  '#F0F3FF'
 };
 
 const THEMES: Record<PtyTheme, typeof lightTheme> = { light: lightTheme, dark: darkTheme };

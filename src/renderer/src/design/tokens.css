@@ -81,6 +81,16 @@
   /* Hard drop shadow — no blur, softer than before */
   --cth-shadow-hard: 3px 3px 0 rgba(26, 19, 32, 0.14);
 
+  /* Interactive accent. Light mode keeps the ink look; dark mode swaps in the
+     HRMS neon (see the dark block). Components read these, never the neon. */
+  --cth-primary-fill:       var(--cth-ink-900);
+  --cth-primary-fill-hover: var(--cth-ink-700);
+  --cth-primary-text:       var(--cth-cream-50);
+  --cth-primary-border:     var(--cth-ink-900);
+  --cth-primary-glow:       0 0 0 0 transparent;
+  --cth-focus-ring:         var(--cth-ink-300);
+  --cth-focus-input:        var(--cth-ink-700);
+
   /* Panel borders — v0.3.4: single hairlines. The old three-layer package
      boxed every surface in thick chrome; structure now comes from surface
      contrast, not outlines. Dialogs keep one slightly stronger line. */
@@ -126,39 +136,39 @@
   /* Base surfaces — HRMS navy ramp (hue ~220, the brand blue #0847c4 taken
      down to a ground). Graded elevation, darkest where light mode was
      lightest; lifted off black (L 0.010-0.040), never harsh. */
-  --cth-cream-50:  #0F1A2E;   /* app ground — deep navy, deliberately NOT black */
-  --cth-cream-100: #14213A;
-  --cth-cream-200: #1B2B4A;
-  --cth-cream-300: #243760;
-  --cth-paper-100: #121E35;   /* cards, inputs, terminals */
-  --cth-paper-200: #182744;
+  --cth-cream-50:  #080F24;   /* app ground — deep navy, deliberately NOT black */
+  --cth-cream-100: #0C1632;
+  --cth-cream-200: #111E42;
+  --cth-cream-300: #182A58;
+  --cth-paper-100: #0A1330;   /* cards, inputs, terminals */
+  --cth-paper-200: #0E1A3C;
 
   /* Ink → cool off-white text ramp (never #FFF — glare) */
-  --cth-ink-900: #DCE4F5;   /* 9.2-13.6:1 — primary text */
-  --cth-ink-700: #AEBAD3;   /* 6.0-8.9:1  — secondary text */
-  --cth-ink-500: #8D9BBA;   /* 4.2-6.2:1  — tertiary / hints */
-  --cth-ink-300: #6F83AD;   /* 3.1-4.6:1  — BORDERS. must stay >= 3.0 */
-  --cth-ink-100: #2C3D63;   /* 1.1-1.6:1  — dividers, meant to recede */
+  --cth-ink-900: #E2E8FF;   /* 9.2-13.6:1 — primary text */
+  --cth-ink-700: #B4BFE6;   /* 6.0-8.9:1  — secondary text */
+  --cth-ink-500: #8E9BCB;   /* 4.2-6.2:1  — tertiary / hints */
+  --cth-ink-300: #5C6FB8;   /* 3.1-4.6:1  — BORDERS. must stay >= 3.0 */
+  --cth-ink-100: #22336A;   /* 1.1-1.6:1  — dividers, meant to recede */
 
   /* Accents — sky is the HRMS brand blue, lightened to read on navy. */
   --cth-coral: #E8909A;       --cth-mint:  #6FC49A;
-  --cth-sky:   #6B9BF2;       --cth-lemon: #D6B260;
+  --cth-sky:   #8C9DFF;       --cth-lemon: #D6B260;
   --cth-lilac: #A99AF0;       --cth-peach: #E3A57E;
 
   /* Accent "-light" fills double as chip/selection backgrounds — deep muted
      versions so light text (ink-900) stays readable on top. */
   --cth-coral-light: #3A2530;
   --cth-mint-light:  #1B3330;
-  --cth-sky-light:   #1C3566;
+  --cth-sky-light:   #15246B;
   --cth-lemon-light: #34301F;
   --cth-lilac-light: #2B2A55;
   --cth-peach-light: #35292B;
 
   /* Status — dark-tuned counterparts (same hue language) */
   --cth-status-idle:     #7686A6;
-  --cth-status-thinking: #6B9BF2;
+  --cth-status-thinking: #2F3BFF;
   --cth-status-working:  #D8B052;
-  --cth-status-waiting:  #8FA2F0;
+  --cth-status-waiting:  #8C9DFF;
   --cth-status-blocked:  #E58A86;
   --cth-status-success:  #6DBB93;
   /* Quietest status, still a findable MARK (>= 3:1 on every surface). */
@@ -166,6 +176,18 @@
   --cth-status-compacting: #9D8BD2;
   --cth-status-looping:    #D69A55;
   --cth-status-typing:     #CBA24A;
+
+  /* HRMS neon — #0000f2 is a FILL/GLOW colour (1.6:1 on the ground, never text).
+     Readable blue text uses --cth-sky. White on neon measures 12.5:1. */
+  --cth-neon:    #0000F2;
+  --cth-neon-hi: #2F3BFF;
+  --cth-primary-fill:       #0000F2;
+  --cth-primary-fill-hover: #2F3BFF;
+  --cth-primary-text:       #FFFFFF;
+  --cth-primary-border:     #2F3BFF;
+  --cth-primary-glow:       0 0 16px rgba(0, 0, 242, 0.85);
+  --cth-focus-ring:         #2F3BFF;
+  --cth-focus-input:        #2F3BFF;
 
   /* Hard shadow reads as depth, not void */
   --cth-shadow-hard: 4px 4px 0 rgba(2, 8, 24, 0.55);
