@@ -577,7 +577,9 @@
     "errFolder": "Pick a folder first",
     "errCommand": "Command is required",
     "hireProgress": "hire {{current}} of {{total}}",
-    "skipHire": "skip hire"
+    "skipHire": "skip hire",
+    "webAccess": "Internet access",
+    "webAccessHint": "Can search the web and read pages (web_search and fetch_content, on pi agents). Applies when the agent starts."
   },
   "onboarding": {
     "titles": {
@@ -1518,7 +1520,9 @@
         "name": "Audit & Risk",
         "mission": "Check every decision, source and number before it ships."
       }
-    }
+    },
+    "webAccess": "Internet",
+    "webAccessHint": "Internet access: applies the next time the agent starts."
   },
   "mission": {
     "button": "Live mission",

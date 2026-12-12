@@ -88,6 +88,7 @@ type Member = {
   status: string;
   isDirector: boolean;
   departmentId?: string;
+  webAccess: boolean;
 };
 
 const NONE = '__none__';
@@ -130,7 +131,8 @@ export function OrgBoard(): JSX.Element {
       role: a.description,
       status: a.status,
       isDirector: registry[a.id]?.isDirector === true,
-      departmentId: registry[a.id]?.departmentId
+      departmentId: registry[a.id]?.departmentId,
+      webAccess: registry[a.id]?.webAccess === true
     })), [agents, registry]);
   const ceo = agents.find((a) => a.isGod);
 
@@ -318,6 +320,15 @@ export function OrgBoard(): JSX.Element {
                           onClick={() => void run(window.cth.hiveSetAgentDepartment(m.id, dept.id, !m.isDirector))}
                         >{m.isDirector ? t('org.removeDirector') : t('org.makeDirector')}</button>
                       )}
+                      <label title={t('org.webAccessHint')} style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                        <input
+                          type="checkbox"
+                          checked={m.webAccess}
+                          onChange={(e) => void run(window.cth.hiveSetAgentWebAccess(m.id, e.target.checked))}
+                          style={{ width: 13, height: 13, margin: 0, cursor: 'pointer' }}
+                        />
+                        {t('org.webAccess')}
+                      </label>
                     </div>
                   </div>
                 </li>

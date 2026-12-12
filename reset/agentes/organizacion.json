@@ -36,6 +36,7 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/jefe-mercado.md",
       "rol_hive": "Jefe de Mercado. Antes de cada turno lee y sigue reset/agentes/jefe-mercado.md del repo (tu carpeta de trabajo)."
     },
@@ -55,6 +56,7 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/investigador-mercado.md",
       "rol_hive": "Investigador de Mercado. Antes de cada turno lee y sigue reset/agentes/investigador-mercado.md del repo (tu carpeta de trabajo)."
     },
@@ -70,6 +72,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/analista-consumidor.md",
       "rol_hive": "Analista de Consumidor. Antes de cada turno lee y sigue reset/agentes/analista-consumidor.md del repo (tu carpeta de trabajo)."
     },
@@ -85,6 +88,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/analista-tendencias.md",
       "rol_hive": "Analista de Tendencias. Antes de cada turno lee y sigue reset/agentes/analista-tendencias.md del repo (tu carpeta de trabajo)."
     },
@@ -100,6 +104,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/analista-resenas.md",
       "rol_hive": "Analista de Reseñas. Antes de cada turno lee y sigue reset/agentes/analista-resenas.md del repo (tu carpeta de trabajo)."
     },
@@ -198,6 +203,7 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/jefe-creatividad.md",
       "rol_hive": "Jefe de Creatividad. Antes de cada turno lee y sigue reset/agentes/jefe-creatividad.md del repo (tu carpeta de trabajo)."
     },
@@ -216,6 +222,7 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/productor-audiovisual.md",
       "rol_hive": "Productor Audiovisual. Antes de cada turno lee y sigue reset/agentes/productor-audiovisual.md del repo (tu carpeta de trabajo)."
     },
@@ -232,6 +239,7 @@
         "conocimiento.mjs",
         "validar.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/guionista.md",
       "rol_hive": "Guionista. Antes de cada turno lee y sigue reset/agentes/guionista.md del repo (tu carpeta de trabajo)."
     },
@@ -247,6 +255,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/copywriter.md",
       "rol_hive": "Copywriter. Antes de cada turno lee y sigue reset/agentes/copywriter.md del repo (tu carpeta de trabajo)."
     },
@@ -262,6 +271,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/director-arte.md",
       "rol_hive": "Director de Arte. Antes de cada turno lee y sigue reset/agentes/director-arte.md del repo (tu carpeta de trabajo)."
     },
@@ -279,6 +289,7 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/jefe-tecnologia.md",
       "rol_hive": "Jefe de Tecnología. Antes de cada turno lee y sigue reset/agentes/jefe-tecnologia.md del repo (tu carpeta de trabajo)."
     },
@@ -297,6 +308,7 @@
         "evento.mjs",
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/generador-landing.md",
       "rol_hive": "Generador de Landing. Antes de cada turno lee y sigue reset/agentes/generador-landing.md del repo (tu carpeta de trabajo)."
     },
@@ -312,6 +324,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/arquitecto-web.md",
       "rol_hive": "Arquitecto Web. Antes de cada turno lee y sigue reset/agentes/arquitecto-web.md del repo (tu carpeta de trabajo)."
     },
@@ -327,6 +340,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/redactor-web-seo.md",
       "rol_hive": "Redactor Web SEO. Antes de cada turno lee y sigue reset/agentes/redactor-web-seo.md del repo (tu carpeta de trabajo)."
     },
@@ -342,6 +356,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/especialista-integraciones.md",
       "rol_hive": "Especialista en Integraciones. Antes de cada turno lee y sigue reset/agentes/especialista-integraciones.md del repo (tu carpeta de trabajo)."
     },
@@ -357,6 +372,7 @@
       "herramientas": [
         "conocimiento.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/revisor-codigo.md",
       "rol_hive": "Revisor de Código. Antes de cada turno lee y sigue reset/agentes/revisor-codigo.md del repo (tu carpeta de trabajo)."
     },
@@ -373,6 +389,7 @@
         "conocimiento.mjs",
         "verificar.mjs"
       ],
+      "acceso_web": true,
       "instrucciones": "reset/agentes/qa-web.md",
       "rol_hive": "QA Web. Antes de cada turno lee y sigue reset/agentes/qa-web.md del repo (tu carpeta de trabajo)."
     }

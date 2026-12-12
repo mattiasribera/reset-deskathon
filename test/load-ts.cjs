@@ -58,6 +58,8 @@ function loadFile(filename) {
     }
     return require(request);
   };
+  // Packages resolve from the repo's node_modules, as in the compiled server.
+  localRequire.resolve = require.resolve;
   const run = new Function('module', 'exports', 'require', '__filename', '__dirname', output.outputText);
   run(mod, mod.exports, localRequire, filename, path.dirname(filename));
   return mod.exports;

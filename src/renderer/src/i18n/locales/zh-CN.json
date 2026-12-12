@@ -577,7 +577,9 @@
     "errFolder": "请先选择文件夹",
     "errCommand": "必须填写命令",
     "hireProgress": "hire 第 {{current}} / {{total}} 项",
-    "skipHire": "跳过 hire"
+    "skipHire": "跳过 hire",
+    "webAccess": "互联网访问",
+    "webAccessHint": "可以搜索网页并读取页面（pi 代理上的 web_search 和 fetch_content）。在代理启动时生效。"
   },
   "onboarding": {
     "titles": {
@@ -1518,7 +1520,9 @@
         "name": "审计与风险",
         "mission": "在发布前检查每个决策、来源和数字。"
       }
-    }
+    },
+    "webAccess": "互联网",
+    "webAccessHint": "互联网访问：在代理下次启动时生效。"
   },
   "mission": {
     "button": "实时任务",
