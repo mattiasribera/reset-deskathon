@@ -183,3 +183,46 @@ If a saved campaign is shown as fallback, do NOT claim it was generated live.
 - Visual inspection of PR #66 JPGs (extracted without checkout): confirmed Dove Men+Care.
 - Not executed: Deska (desktop app not on this machine), full web server (`npm ci`
   not run in this stage), checklist inside Obsidian (P4).
+
+## 8. Panel "Material para tu campaña" — rama `feat/panel-recursos` (2026-12-11)
+
+Cambios (sin commit ni push, sin autorización):
+- `reset/web/validacion-archivos.js` (nuevo): librería clásica sin dependencias,
+  usada por el navegador y por las pruebas de Node. Detección por firma de bytes
+  (JPEG/PNG/WebP, `%PDF-`, texto sin `<` inicial como markdown), límites por tipo
+  (imagen 3 MB, pdf 5 MB, md 256 KB), saneo de nombres y renderizador markdown
+  "escape-first" (solo genera sus propias etiquetas; enlaza solo http/https).
+- `reset/web/validacion-archivos.test.mjs` (nuevo): 12 pruebas.
+- `reset/web/index.html`: paso 3 renombrado "Material para tu campaña"; dropzone,
+  dos listas (imágenes / documentos), visor modal, `aria-live`, script nuevo.
+- `reset/web/app.js`: subida por archivo a `POST /api/recursos` (FormData, campo
+  `archivo`), estados revisando/subiendo/listo/error, previews locales (object URL
+  para imagen y pdf; markdown sanitizado en línea), quitar/quitar-todos con
+  `revokeObjectURL`, selección compartida con el input oculto que ya existía.
+- `reset/web/estilos.css`: bloque "Grabado: tramado 1 bit" (1 px, radios 2–4 px,
+  monoespaciada solo para metadatos), responsive ≤680 px.
+- `src/main/reset/trabajos.ts`: `POST /api/recursos` acepta `.md` y `.pdf` además
+  de las imágenes (misma ruta, sin duplicados); `RE_SUBIDA`/`EXT_SUBIDA`/`TIPOS`
+  ampliados; md se sirve como `text/plain; charset=utf-8` + nosniff, pdf como
+  `application/pdf`; límites y mensajes por tipo; copia a `misiones/<id>/recursos/`
+  sin cambio (mismo mecanismo que las imágenes).
+- `test/reset-trabajos.test.cjs`: el test que rechazaba `%PDF-` se actualizó (cambio
+  intencional del contrato); +4 pruebas nuevas (subida md/pdf, límites, copia a
+  misión, mezcla imagen+documento).
+
+Pruebas ejecutadas (registro real):
+- `node --test reset/web/validacion-archivos.test.mjs`: 12/12 pass.
+- `node --test test/reset-trabajos.test.cjs`: 56/56 pass.
+- `node --test "reset/**/*.test.mjs"`: 124 pass, 1 fail (EPERM symlink de
+  `landing.test.mjs`, limitación de Windows ya registrada), 2 skip.
+- `npm run typecheck:web-server`: limpio.
+- E2E contra el servidor compilado real (`node out/web/main/server.js`, puerto
+  3999, misiones en temp): 20/20 — página y scripts sirven; jpg/md/pdf suben con
+  `tipo` correcto; content-types verificados; binario renombrado, html renombrado,
+  pdf >5 MB y svg rechazados (415/413); demo SVG sigue 200.
+
+Pendiente de verificación visual: render en navegador/Deska (la GUI no es operable
+con seguridad desde esta sesión) y flujo completo de pedido con documentos (necesita
+hive; el E2E no crea pedidos). Los documentos siguen el mismo camino que las
+imágenes: se copian a `misiones/<id>/recursos/` y los agentes que lean la carpeta
+de la misión los ven; no se afirma más que eso.

@@ -32,7 +32,7 @@
         </li>
         <li class="paso-indicador" data-paso-indicador="3">
           <span class="paso-numero">03</span>
-          <span class="paso-texto"><strong>Fotos para tu campaña</strong><small>Elige tus recursos</small></span>
+          <span class="paso-texto"><strong>Material para tu campaña</strong><small>Fotos y documentos</small></span>
         </li>
         <li class="paso-indicador" data-paso-indicador="4">
           <span class="paso-numero">04</span>
@@ -176,18 +176,41 @@
           </div>
           <div class="acciones">
             <button type="button" class="btn btn-secondary" id="volver-1" data-efecto="spark">Volver</button>
-            <button type="submit" class="btn btn-primary" data-efecto="spark">Siguiente: Fotos</button>
+            <button type="submit" class="btn btn-primary" data-efecto="spark">Siguiente: Material</button>
           </div>
         </form>
       </section>
 
       <section id="paso-3" class="paso" aria-labelledby="titulo-paso-3" data-efecto="spotlight">
         <header class="titulo-editorial">
-          <h2 id="titulo-paso-3" data-efecto="blur-text">Paso 3: Fotos para tu campaña</h2>
-          <p>Elige las imágenes que quieres usar. Se mostrarán en tu landing y anuncio.</p>
+          <h2 id="titulo-paso-3" data-efecto="blur-text">Paso 3: Material para tu campaña</h2>
+          <p>Agrega fotos y documentos de tu negocio. Se guardan junto a tu pedido y el equipo puede leerlos.</p>
         </header>
         <form id="form-paso-3">
-          <div id="galeria-recursos" class="galeria"></div>
+          <div id="zona-soltar" class="dropzone" role="group" aria-labelledby="dropzone-titulo" aria-describedby="dropzone-ayuda">
+            <p class="dropzone-titulo" id="dropzone-titulo">Arrastra tus archivos aquí</p>
+            <p class="dropzone-ayuda" id="dropzone-ayuda">JPG, PNG, WebP, Markdown (.md) o PDF · hasta 5 archivos y 6 recursos en total, contando la galería · imagen 3 MB, PDF 5 MB, MD 256 KB</p>
+            <button type="button" class="btn btn-secondary" id="btn-elegir" data-efecto="spark">Elegir archivos</button>
+            <input type="file" id="entrada-archivos" class="visually-hidden" accept=".jpg,.jpeg,.png,.webp,.md,.pdf" multiple>
+          </div>
+          <p id="anuncio-archivos" class="anuncio" aria-live="polite"></p>
+
+          <div class="bloque-material">
+            <h3 class="titulo-material">Imágenes de la campaña</h3>
+            <p class="nota-material">Las imágenes de ejemplo son ilustrativas: sube aquí las fotos reales de tu producto.</p>
+            <div id="galeria-recursos" class="galeria"></div>
+            <div id="galeria-subidas" class="galeria galeria-subidas" hidden></div>
+          </div>
+
+          <div class="bloque-material">
+            <h3 class="titulo-material">Documentos de referencia</h3>
+            <div id="lista-documentos" class="lista-documentos"></div>
+            <p id="docs-vacio" class="docs-vacio">Aún no agregaste documentos. Puedes subir la ficha del producto, una lista de precios o notas para el equipo.</p>
+            <div class="acciones-material" hidden id="acciones-archivos">
+              <button type="button" class="btn btn-secondary" id="btn-quitar-todos">Quitar todos los archivos subidos</button>
+            </div>
+          </div>
+
           <input type="hidden" id="recursos-seleccionados" name="recursos" value="[]">
           <div class="acciones">
             <button type="button" class="btn btn-secondary" id="volver-2" data-efecto="spark">Volver</button>
@@ -236,13 +259,26 @@
       </section>
     </main>
 
+    <div id="visor-material" class="visor" role="dialog" aria-modal="true" aria-labelledby="visor-titulo" hidden>
+      <div class="visor-dialogo">
+        <header class="visor-cabecera">
+          <h2 id="visor-titulo" class="visor-titulo"></h2>
+          <button type="button" class="visor-cerrar" id="visor-cerrar" aria-label="Cerrar vista previa">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </header>
+        <div id="visor-cuerpo" class="visor-cuerpo"></div>
+      </div>
+    </div>
+
     <footer class="footer">
       <p>Reset Enterprise — Trabajo real, presentado con claridad.</p>
     </footer>
   </div>
 
   <script src="flujo.js?v=1"></script>
-  <script src="app.js?v=15"></script>
+  <script src="validacion-archivos.js?v=2"></script>
+  <script src="app.js?v=17"></script>
   <script src="efectos.js" defer></script>
 </body>
 </html>
