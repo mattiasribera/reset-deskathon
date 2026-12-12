@@ -11,7 +11,7 @@ const { spawn } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
 const {
-  ProcessManager, readSlotOptions, parseSpawnRequest, missionFromMail, missionFromInbox, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, enterCompanyMemory, identityEngine
+  ProcessManager, slotIdentities, readSlotOptions, parseSpawnRequest, missionFromMail, missionFromInbox, slotEvent, roleOf, identityCwd, sandboxSpawn, mailWakes, activateCompanyMemory, saveCompanyMemory, companyOfMission, enterCompanyMemory, identityEngine
 } = loadTs('src/main/reset/procesos.ts');
 
 /** A fake hive + PTY layer. `mail` = ids with unread inbox; `procs` = live
@@ -749,4 +749,28 @@ test('BE-009 review: a forged tag cannot overwrite the set-aside file', (t) => {
   const aside = fsx.readFileSync(p.join(dir, 'memorias', '_sin-empresa.md'), 'utf8');
   assert.match(aside, /guardado antes/);
   assert.match(aside, /falso/);
+});
+
+// A mission identity marked archived (its console was closed, or a stale roster
+// sync flipped it) was never launched again: investigador-mercado got mail in
+// trb_6yrkcpy68z and the mission waited 45 minutes. Archived only parks loose
+// consoles; the 23 contract identities always stay launchable.
+test('slotIdentities: archived contract identities stay launchable; archived loose consoles do not', () => {
+  const ids = slotIdentities({
+    god: { isGod: true, archived: false },
+    'investigador-mercado': { archived: true },
+    guionista: { archived: true },
+    'jefe-mercado': { archived: false },
+    'mkt-director': { isDirector: true, archived: true },
+    'mi-consola': { archived: true },
+    'otra-consola': { archived: false },
+    asistente: { isAssistant: true, archived: false }
+  });
+  assert.deepEqual(ids, [
+    { id: 'god', role: 'god' },
+    { id: 'investigador-mercado', role: 'especialista' },
+    { id: 'guionista', role: 'especialista' },
+    { id: 'jefe-mercado', role: 'jefe' },
+    { id: 'otra-consola', role: 'especialista' }
+  ]);
 });

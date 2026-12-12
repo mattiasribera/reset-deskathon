@@ -413,6 +413,21 @@ export class ProcessManager {
  *  only gets archived, so it waits in the inbox until the agent wakes for real
  *  work. GOD wakes for everything: system notices reach it as `inform`.
  *  Unreadable mail still wakes, as before. */
+/**
+ * The identities the slot manager may launch, from the hive registry's agents.
+ * The send-only assistant never runs. An archived agent stays down, except the
+ * 23 contract identities: for them "archived" only means a console was closed or
+ * a stale roster sync flipped the flag, and skipping them stalls every mission
+ * that delegates to them (trb_6yrkcpy68z waited 45 minutes on investigador-mercado).
+ */
+export function slotIdentities(
+  agents: Record<string, { isAssistant?: boolean; archived?: boolean; isGod?: boolean; isDirector?: boolean }>
+): Identity[] {
+  return Object.entries(agents)
+    .filter(([id, a]) => !a.isAssistant && (!a.archived || Object.hasOwn(CONTRACT_IDENTITIES, id)))
+    .map(([id, a]) => ({ id, role: roleOf({ id, isGod: a.isGod, isDirector: a.isDirector }) }));
+}
+
 export function mailWakes(mail: { act?: unknown; requires_reply?: unknown } | null | undefined, isGod: boolean): boolean {
   if (isGod || !mail) return true;
   return !(mail.act === 'inform' && mail.requires_reply !== true);
