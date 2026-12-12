@@ -214,6 +214,28 @@ test('departments over WS: create, assign, push hive:departments, delete', async
   ws.close();
 });
 
+test('internet access: register can grant it, setAgentWebAccess toggles it, a bad value is refused', async () => {
+  const ws = wsConnect(`?token=${TOKEN}`);
+  await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });
+  const agent = { id: 'investigador-web', name: 'Investigador', cwd: harnessHome, provider: 'pi', role: 'Investigador.' };
+
+  const reg = await wsInvoke(ws, 'hive.register', { agent: { ...agent, webAccess: true } });
+  assert.equal(reg.ok, true, JSON.stringify(reg.error));
+  assert.equal(reg.data.webAccess, true);
+  const again = await wsInvoke(ws, 'hive.register', { agent });
+  assert.equal(again.data.webAccess, true, 'a register without the field keeps it');
+
+  const off = await wsInvoke(ws, 'hive.setAgentWebAccess', { agentId: 'investigador-web', webAccess: false });
+  assert.deepEqual(off.data, { ok: true });
+  assert.equal((await wsInvoke(ws, 'hive.registry')).data.agents['investigador-web'].webAccess, false);
+
+  const bad = await wsInvoke(ws, 'hive.setAgentWebAccess', { agentId: 'investigador-web', webAccess: 'yes' });
+  assert.equal(bad.ok, false);
+  const ghost = await wsInvoke(ws, 'hive.setAgentWebAccess', { agentId: 'nadie', webAccess: true });
+  assert.deepEqual(ghost.data, { ok: false, error: 'Agent not found' });
+  ws.close();
+});
+
 test('hive.register: registers without a terminal, pins memory.md once, unarchives', async () => {
   const ws = wsConnect(`?token=${TOKEN}`);
   await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });

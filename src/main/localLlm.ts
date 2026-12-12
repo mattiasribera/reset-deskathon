@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
 /**
  * Self-hosted model for every agent (web mode).
  *
@@ -153,10 +156,12 @@ export function isPiCommand(command: string): boolean {
  *  discovery; PI_CODING_AGENT_DIR points at a folder of its own holding only a
  *  models.json for the local model. The key stays in the agent's env: models.json
  *  reads it with `!printenv`, so it is never written to disk. */
-export function piLocalSetup(command: string, llm: LocalLlm, configDir: string): { command: string; env: Record<string, string>; modelsJson: string } {
+export function piLocalSetup(command: string, llm: LocalLlm, configDir: string, extensions: string[] = []): { command: string; env: Record<string, string>; modelsJson: string } {
   const CLEAN = ['-ns', '-ne', '--no-mcp', '-np'];
   const [bin, ...rest] = command.trim().split(/\s+/);
-  const flags = [...CLEAN, ...rest.filter((a) => !CLEAN.includes(a))];
+  // -ne turns off extension discovery only: an explicit -e still loads. That is
+  // how an agent with internet access (webAccess) gets pi-web-access and no other.
+  const flags = [...CLEAN, ...extensions.flatMap((e) => ['-e', e]), ...rest.filter((a) => !CLEAN.includes(a))];
   if (!MODEL_FLAG.test(command)) flags.push('--model', `local/${llm.model}`);
   const models = {
     providers: {
@@ -181,6 +186,33 @@ export function piLocalSetup(command: string, llm: LocalLlm, configDir: string):
   if (llm.apiKey) env.LOCAL_LLM_API_KEY = llm.apiKey;
   return { command: [bin, ...flags].join(' '), env, modelsJson: JSON.stringify(models, null, 2) };
 }
+
+/** Entry file of the pi-web-access extension (web_search, fetch_content), or
+ *  null when the package is not installed. Its config and cache follow
+ *  PI_CODING_AGENT_DIR, so each agent reads its own empty folder, never the
+ *  user's ~/.pi: no API keys, no browser cookies; search goes through Exa's
+ *  keyless service. */
+export function piWebAccessExtension(resolve: (id: string) => string = require.resolve): string | null {
+  try {
+    const entry = join(dirname(resolve('pi-web-access/package.json')), 'dist', 'index.js');
+    return existsSync(entry) ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+/** web-search.json written into an agent's own config dir on every start when
+ *  it has internet access: search only through Exa's keyless service, pages
+ *  read with a direct HTTP fetch, no browser cookies. The agent's terminal
+ *  inherits the server environment, so without this pin the extension would use
+ *  any provider key it found there (OPENAI_API_KEY, BRAVE_API_KEY…). Rewritten
+ *  on each start, so an agent that edits it only changes its current session. */
+export const PI_WEB_SEARCH_CONFIG = {
+  provider: 'exa',
+  webSearch: { enabled: true, allowedProviders: ['exa'] },
+  fetchRouting: { providers: ['http'], allowRemoteHostedProviders: false },
+  allowBrowserCookies: false
+};
 
 export function isOpencodeCommand(command: string): boolean {
   return isOpencode(command);

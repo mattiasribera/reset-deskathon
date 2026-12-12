@@ -146,6 +146,11 @@ export interface AgentMeta {
   departmentId?: string;
   /** Director of its department; at most one per department. */
   isDirector?: boolean;
+  /** Internet access: on pi, the agent starts with the pi-web-access extension
+   *  (web_search, fetch_content). Granted only on purpose (the "Acceso a
+   *  internet" checkbox or the organization seed), never from `capabilities`
+   *  tags or an imported hire manifest. Applies from the agent's next start. */
+  webAccess?: boolean;
 }
 
 /** A group of agents inside the organization (stored in hive/departments.json). */
@@ -1918,6 +1923,21 @@ export class HiveManager {
     for (const a of touched) this.rewriteIdentity(a);
     this.appendLog({ kind: 'department-member', agentId, departmentId, isDirector });
     this.commit(`hive: ${agentId} → ${departmentId ?? 'no department'}`);
+    return { ok: true };
+  }
+
+  /** Grant or remove internet access (webAccess). It takes effect the next time
+   *  the agent's process starts; a running process keeps its tools. */
+  setAgentWebAccess(agentId: string, webAccess: boolean): { ok: boolean; error?: string } {
+    const root = this.root();
+    if (!root) return { ok: false, error: 'hive disabled (no harnessHome)' };
+    const reg = this.registry();
+    const agent = reg.agents[agentId];
+    if (!agent) return { ok: false, error: 'Agent not found' };
+    agent.webAccess = webAccess;
+    this.writeJson(join(root, 'registry.json'), reg);
+    this.appendLog({ kind: 'agent-web-access', agentId, webAccess });
+    this.commit(`hive: ${agentId} internet access ${webAccess ? 'on' : 'off'}`);
     return { ok: true };
   }
 

@@ -248,6 +248,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const preset = providerPreset(provider);
   const [goal, setGoal] = useState(pendingHire?.goal ?? '');
   const [isolate, setIsolate] = useState(pendingHire?.isolate ?? false);
+  // Internet access is never taken from a hire manifest: only this checkbox grants it.
+  const [webAccess, setWebAccess] = useState(false);
   // #2 — optional Claude session id to continue. When set, the spawn seeds that
   // session's transcript into the cwd's project dir and launches `--resume`.
   const [resumeSessionId, setResumeSessionId] = useState('');
@@ -438,7 +440,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
         role: description.trim() || undefined,
         // A hire manifest may carry validated capability tags (routing hints).
         capabilities: hireMeta?.capabilities,
-        ...(deptPreset ? { departmentId: deptPreset.departmentId, isDirector: deptPreset.isDirector } : {})
+        ...(deptPreset ? { departmentId: deptPreset.departmentId, isDirector: deptPreset.isDirector } : {}),
+        ...(webAccess ? { webAccess: true } : {})
       }
     });
     if (!spawnRes.ok) {
@@ -860,6 +863,18 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                       />
                       <span style={{ fontFamily: 'var(--cth-font-ui)', fontSize: 13, color: 'var(--cth-ink-900)' }}>
                         {tr('addAgent.gitIsolation')}
+                      </span>
+                    </label>
+
+                    <label title={tr('addAgent.webAccessHint')} style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={webAccess}
+                        onChange={(e) => setWebAccess(e.target.checked)}
+                        style={{ width: 16, height: 16, cursor: 'pointer' }}
+                      />
+                      <span style={{ fontFamily: 'var(--cth-font-ui)', fontSize: 13, color: 'var(--cth-ink-900)' }}>
+                        {tr('addAgent.webAccess')}
                       </span>
                     </label>
 

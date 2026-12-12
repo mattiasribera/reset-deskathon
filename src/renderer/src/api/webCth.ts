@@ -80,6 +80,7 @@ export const webCth: CthApi = {
   hiveDeleteDepartment: (id) => req('hive.deleteDepartment', { id }),
   hiveSetAgentDepartment: (agentId, departmentId, isDirector) =>
     req('hive.setAgentDepartment', { agentId, departmentId, isDirector: isDirector === true }),
+  hiveSetAgentWebAccess: (agentId, webAccess) => req('hive.setAgentWebAccess', { agentId, webAccess: webAccess === true }),
   onHiveDepartments: (cb) => sub('hive:departments', cb),
   hiveSetAgentHold: (id, hold) => req('hive.setAgentHold', { id, hold }),
   hiveBoard: () => req('hive.board'),

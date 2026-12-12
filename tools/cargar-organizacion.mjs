@@ -100,7 +100,8 @@ async function main() {
 
     for (const i of org.identidades) {
       await llamar('hive.register', {
-        agent: { id: i.id, name: i.nombre, cwd: o.cwd, provider: i.proveedor ?? 'opencode', role: i.rol_hive, isGod: i.rol === 'god' },
+        // acceso_web grants internet access; an absent value leaves whatever the registry has.
+        agent: { id: i.id, name: i.nombre, cwd: o.cwd, provider: i.proveedor ?? 'opencode', role: i.rol_hive, isGod: i.rol === 'god', ...(i.acceso_web === true ? { webAccess: true } : {}) },
         memoryFirstLine: `Mis instrucciones: ${i.instrucciones}. Léelas antes de cada turno.`
       });
       const rol = await llamar('hive.patchAgentRole', { id: i.id, role: i.rol_hive });

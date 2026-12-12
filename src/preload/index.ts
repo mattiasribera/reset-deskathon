@@ -60,6 +60,8 @@ export interface HiveAgentMeta {
   departmentId?: string;
   /** Director of its department (one per department). */
   isDirector?: boolean;
+  /** Internet access (pi-web-access on pi); only from the "Acceso a internet" checkbox. */
+  webAccess?: boolean;
 }
 
 /** A department of the organization. Mirror of `Department` in src/main/hive.ts. */
@@ -785,6 +787,9 @@ const api = {
   hiveSetAgentDepartment: (agentId: string, departmentId: string | null, isDirector?: boolean):
     Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('hive:setAgentDepartment', agentId, departmentId, isDirector === true),
+  /** Grant or remove an agent's internet access; applies from its next start. */
+  hiveSetAgentWebAccess: (agentId: string, webAccess: boolean): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('hive:setAgentWebAccess', agentId, webAccess === true),
   /** Departments or memberships changed; payload is the full department list. */
   onHiveDepartments: (cb: (departments: HiveDepartment[]) => void): (() => void) => {
     const listener = (_e: IpcRendererEvent, payload: HiveDepartment[]) => cb(payload);

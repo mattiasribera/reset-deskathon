@@ -2,7 +2,7 @@ import './electronStub';
 
 import { pathToFileURL } from 'node:url';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
@@ -20,7 +20,7 @@ import {
 import { checkAuth, err, expectedToken, writeJsonError } from './webAuth';
 import { createCore, saveMissions, startCore, type CoreServices, type PushEmit } from './bootstrap';
 import { readConfig, writeConfig, ensureHarnessHome, type HarnessConfig } from './config';
-import { isOpencodeCommand, isPiCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, piLocalSetup, spawnWithLocalModel, withLocalModel } from './localLlm';
+import { isOpencodeCommand, isPiCommand, localLlmFromEnv, modeloLocalResponde, opencodeLocalEnv, PI_WEB_SEARCH_CONFIG, piLocalSetup, piWebAccessExtension, spawnWithLocalModel, withLocalModel } from './localLlm';
 import { expandTilde, listDir, readFileBinary, readFileText, statAbs, writeFileText } from './fs';
 import {
   checkoutRef, compareRefs, getAheadBehind, getBranch, getBranches, getCommitFiles, getDiff,
@@ -98,6 +98,12 @@ function departmentFields(src: { departmentId?: unknown; isDirector?: unknown })
   return { departmentId: src.departmentId, isDirector: src.isDirector === true };
 }
 
+/** Internet access of a spawn or register request, only when it is a boolean,
+ *  so a respawn that does not mention it keeps the registry's value. */
+function webAccessField(src: { webAccess?: unknown }): { webAccess?: boolean } {
+  return typeof src.webAccess === 'boolean' ? { webAccess: src.webAccess } : {};
+}
+
 function needStr(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
@@ -111,10 +117,20 @@ function hiveForSandbox(core: CoreServices, isGod: boolean): { root: string; isG
   return root ? { root, isGod } : undefined;
 }
 
+/** pi extensions an agent starts with: pi-web-access only when the agent has
+ *  internet access. A missing package is logged and the agent starts without
+ *  internet rather than not at all. */
+function piExtensions(agent?: { id: string; webAccess?: boolean }): string[] {
+  if (agent?.webAccess !== true) return [];
+  const ext = piWebAccessExtension();
+  if (!ext) console.error(`[web] ${agent.id} has internet access but pi-web-access is not installed; starting without it`);
+  return ext ? [ext] : [];
+}
+
 /** OpenCode agents run on the self-hosted model when LOCAL_LLM_BASE_URL is set
  *  (see localLlm.ts). The key is read per spawn, so rotating the key file needs
  *  no restart; it only ever travels in the agent's own env. */
-function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean }): { command: string; env: Record<string, string> } | null {
+function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean; webAccess?: boolean }): { command: string; env: Record<string, string> } | null {
   const llm = localLlmFromEnv(process.env, (p) => readFileSync(expandTilde(p), 'utf8'));
   if (!llm) return null;
   if (isPiCommand(command)) {
@@ -123,9 +139,13 @@ function localLlmSpawn(command: string, agent?: { id: string; isGod?: boolean })
     // so the copy of ~/.pi the hive makes for pi agents is never read.
     const home = process.env.HARNESS_HOME || readConfig().harnessHome || process.cwd();
     const configDir = join(home, '.pi-local', (agent?.id || 'default').replace(/[^A-Za-z0-9_-]/g, '_'));
-    const pi = piLocalSetup(command, llm, configDir);
+    const extensions = piExtensions(agent);
+    const pi = piLocalSetup(command, llm, configDir, extensions);
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, 'models.json'), pi.modelsJson, { encoding: 'utf8', mode: 0o600 });
+    const webSearch = join(configDir, 'web-search.json');
+    if (extensions.length) writeFileSync(webSearch, JSON.stringify(PI_WEB_SEARCH_CONFIG, null, 2), { encoding: 'utf8', mode: 0o600 });
+    else rmSync(webSearch, { force: true });
     return { command: pi.command, env: pi.env };
   }
   if (!isOpencodeCommand(command)) return null;
@@ -328,7 +348,7 @@ async function launchIdentity(core: CoreServices, broadcast: PushEmit, id: strin
     return { ok: false, error: (e as Error).message };
   }
   const requested = providerPreset(provider).defaultCommand;
-  const local = localLlmSpawn(requested, { id, isGod: agent.isGod === true });
+  const local = localLlmSpawn(requested, { id, isGod: agent.isGod === true, webAccess: agent.webAccess === true });
   const [bin, ...extraArgs] = (local?.command ?? requested).split(/\s+/);
   if (!core.pty.isCommandAvailable(bin)) return { ok: false, error: `engine CLI not installed: ${bin}` };
   const inj = await core.hive.ensureAgent(
@@ -578,7 +598,7 @@ function buildHandlers(): Map<string, Handler> {
     let seedPrompt: string | null = null;
     let agentId = id;
     let tookSlot = false;
-    const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown; departmentId?: unknown; isDirector?: unknown } | null;
+    const meta = (full.hive ?? null) as { id?: unknown; name?: unknown; provider?: unknown; role?: unknown; isGod?: unknown; isAssistant?: unknown; departmentId?: unknown; isDirector?: unknown; webAccess?: unknown } | null;
     if (meta && typeof meta === 'object' && core.hive.enabled()) {
       if (typeof meta.id === 'string' && meta.id && meta.id !== id) agentId = meta.id;
       // RESET_AGENTES_MOTOR: a contract identity runs on its configured engine,
@@ -604,7 +624,8 @@ function buildHandlers(): Map<string, Handler> {
           role: typeof meta.role === 'string' && meta.role ? meta.role : 'agent',
           isGod: meta.isGod === true,
           isAssistant: meta.isAssistant === true,
-          ...departmentFields(meta)
+          ...departmentFields(meta),
+          ...webAccessField(meta)
         },
         { semanticMemory: core.memory.active(), theme: 'dark' }
       );
@@ -612,7 +633,9 @@ function buildHandlers(): Map<string, Handler> {
       full.env = { ...((full.env as Record<string, string> | undefined) ?? {}), ...inj.env };
       seedPrompt = inj.seedPrompt ?? null;
     }
-    const local = localLlmSpawn(full.command as string, meta && typeof meta === 'object' ? { id: agentId, isGod: meta.isGod === true } : undefined);
+    const local = localLlmSpawn(full.command as string, meta && typeof meta === 'object'
+      ? { id: agentId, isGod: meta.isGod === true, webAccess: core.hive.registry().agents[agentId]?.webAccess === true }
+      : undefined);
     if (local) {
       // One executable for the PTY; the model flag in args, once (the UI may already pass --model).
       const split = spawnWithLocalModel(local.command, full.args as string[] | undefined);
@@ -751,7 +774,8 @@ function buildHandlers(): Map<string, Handler> {
       cwd: identityCwd(id, cwd),
       provider: needStr(a.provider) ?? 'opencode',
       role: needStr(a.role) ?? undefined,
-      isGod: a.isGod === true
+      isGod: a.isGod === true,
+      ...webAccessField(a)
     } as never);
     const line = needStr(p.memoryFirstLine);
     const dir = agentDirOf(core, id);
@@ -778,7 +802,8 @@ function buildHandlers(): Map<string, Handler> {
     const provider = normalizeAgentProvider(a.provider) ?? 'claude';
     const preset = providerPreset(provider);
     const requested = typeof a.command === 'string' && a.command.trim() ? a.command.trim() : preset.defaultCommand;
-    const local = localLlmSpawn(requested, { id });
+    const webAccess = typeof a.webAccess === 'boolean' ? a.webAccess : core.hive.registry().agents[id]?.webAccess === true;
+    const local = localLlmSpawn(requested, { id, webAccess });
     const cmdLine = local?.command ?? requested;
     const [bin, ...extraArgs] = cmdLine.split(/\s+/);
     if (!core.pty.isCommandAvailable(bin)) {
@@ -786,7 +811,7 @@ function buildHandlers(): Map<string, Handler> {
     }
     const cwd = identityCwd(id, expandTilde(cwdIn));
     const inj = await core.hive.ensureAgent(
-      { id, name, provider, cwd, role: typeof a.role === 'string' && a.role ? a.role : 'agent', ...departmentFields(a) },
+      { id, name, provider, cwd, role: typeof a.role === 'string' && a.role ? a.role : 'agent', ...departmentFields(a), ...webAccessField(a) },
       { semanticMemory: core.memory.active(), theme: 'dark' }
     );
     const role = roleOf({ id, isDirector: a.isDirector === true });
@@ -933,6 +958,12 @@ function buildHandlers(): Map<string, Handler> {
     const dept = p.departmentId === null ? null : needStr(p.departmentId);
     if (p.departmentId !== null && dept === null) throw httpErr('ERR-W03', 'hive.setAgentDepartment needs departmentId (string or null)', 400);
     return departmentsChanged(core.hive.setAgentDepartment(needStr(p.agentId) ?? '', dept, p.isDirector === true), core, broadcast);
+  });
+  // Internet access applies from the agent's next start. The departments event
+  // is reused because it is what makes the organization board reload the registry.
+  h.set('hive.setAgentWebAccess', (p, core, broadcast) => {
+    if (typeof p.webAccess !== 'boolean') throw httpErr('ERR-W03', 'hive.setAgentWebAccess needs webAccess (boolean)', 400);
+    return departmentsChanged(core.hive.setAgentWebAccess(needStr(p.agentId) ?? '', p.webAccess), core, broadcast);
   });
   h.set('hive.setArchived', (_p, core) => core.hive.setArchived(needStr(_p.id) ?? '', _p.archived === true));
   h.set('hive.log', (_p, core) => core.hive.logTail(typeof _p.n === 'number' ? _p.n : 200));

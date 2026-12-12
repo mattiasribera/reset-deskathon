@@ -138,3 +138,30 @@ test('mail to dept:<id> reaches the director, or the CEO when there is none', as
   hive.send({ to: 'dept:creative', act: 'request', subject: 'make a video' }, 'leo');
   assert.equal(hive.inbox('god').length, 1);
 });
+
+// Internet access (webAccess) is its own permission: set only on purpose,
+// kept across respawns that do not mention it, and never taken from tags.
+test('webAccess: a spawn can grant it, a respawn without it keeps it', async (t) => {
+  const { hive, home } = await org(t);
+  await hive.ensureAgent({ id: 'inv', name: 'Inv', provider: 'pi', cwd: home, webAccess: true });
+  assert.equal(hive.registry().agents.inv.webAccess, true);
+  await hive.ensureAgent({ id: 'inv', name: 'Inv', provider: 'pi', cwd: home });
+  assert.equal(hive.registry().agents.inv.webAccess, true);
+});
+
+test('webAccess: setAgentWebAccess turns it on and off and persists it', async (t) => {
+  const { hive, home } = await org(t);
+  await hive.ensureAgent({ id: 'ana', name: 'Ana', provider: 'pi', cwd: home });
+  assert.equal(hive.registry().agents.ana.webAccess, undefined, 'off by default');
+  assert.deepEqual(hive.setAgentWebAccess('ana', true), { ok: true });
+  assert.equal(new HiveManager(() => home).registry().agents.ana.webAccess, true);
+  assert.deepEqual(hive.setAgentWebAccess('ana', false), { ok: true });
+  assert.equal(hive.registry().agents.ana.webAccess, false);
+  assert.deepEqual(hive.setAgentWebAccess('nadie', true), { ok: false, error: 'Agent not found' });
+});
+
+test('webAccess: a "web" capability tag does not grant internet access', async (t) => {
+  const { hive, home } = await org(t);
+  await hive.ensureAgent({ id: 'tag', name: 'Tag', provider: 'pi', cwd: home, capabilities: ['web'] });
+  assert.notEqual(hive.registry().agents.tag.webAccess, true);
+});

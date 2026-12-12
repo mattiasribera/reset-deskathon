@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadTs = require('./load-ts.cjs');
 
-const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel, modeloLocalResponde, isPiCommand, piLocalSetup } = loadTs('src/main/localLlm.ts');
+const { localLlmFromEnv, withLocalModel, opencodeLocalEnv, spawnWithLocalModel, modeloLocalResponde, isPiCommand, piLocalSetup, piWebAccessExtension } = loadTs('src/main/localLlm.ts');
 
 const files = { '/secrets/llm-key': 'sk-test-123\n' };
 const readFile = (p) => {
@@ -190,4 +190,33 @@ test('piLocalSetup: the local model accepts text and images', () => {
   const r = piLocalSetup('pi', { baseUrl: 'http://x/api', model: 'qwen4-35b' }, '/h/.pi-local/god');
   const [m] = JSON.parse(r.modelsJson).providers.local.models;
   assert.deepEqual(m.input, ['text', 'image']);
+});
+
+// Internet access is a per-agent permission (webAccess): only an agent that has
+// it starts with the pi-web-access extension, loaded by an explicit -e that the
+// clean flags (-ne turns off discovery only) still honour.
+test('piLocalSetup: an extension path is loaded with -e after the clean flags', () => {
+  const r = piLocalSetup('pi', { baseUrl: 'http://x/api', model: 'q' }, '/h/.pi-local/investigador', ['/app/node_modules/pi-web-access/dist/index.js']);
+  assert.equal(r.command, 'pi -ns -ne --no-mcp -np -e /app/node_modules/pi-web-access/dist/index.js --model local/q');
+});
+
+test('piLocalSetup: without extensions the command is exactly as before', () => {
+  const llm = { baseUrl: 'http://x/api', model: 'q' };
+  assert.equal(piLocalSetup('pi', llm, '/d', []).command, piLocalSetup('pi', llm, '/d').command);
+  assert.equal(piLocalSetup('pi', llm, '/d').command, 'pi -ns -ne --no-mcp -np --model local/q');
+});
+
+test('piWebAccessExtension: the installed extension entry, or null when the package is missing', () => {
+  const found = piWebAccessExtension();
+  assert.ok(found && found.endsWith(require('node:path').join('pi-web-access', 'dist', 'index.js')), String(found));
+  assert.ok(require('node:fs').existsSync(found));
+  assert.equal(piWebAccessExtension(() => { throw new Error('MODULE_NOT_FOUND'); }), null);
+});
+
+test('PI_WEB_SEARCH_CONFIG: search only through keyless Exa, direct HTTP fetch, no browser cookies', () => {
+  const { PI_WEB_SEARCH_CONFIG: c } = loadTs('src/main/localLlm.ts');
+  assert.equal(c.provider, 'exa');
+  assert.deepEqual(c.webSearch.allowedProviders, ['exa'], 'no keyed provider from the server env');
+  assert.deepEqual(c.fetchRouting, { providers: ['http'], allowRemoteHostedProviders: false });
+  assert.equal(c.allowBrowserCookies, false);
 });

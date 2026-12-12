@@ -577,7 +577,9 @@
     "errFolder": "Elige una carpeta primero",
     "errCommand": "El comando es obligatorio",
     "hireProgress": "contratación {{current}} de {{total}}",
-    "skipHire": "omitir contratación"
+    "skipHire": "omitir contratación",
+    "webAccess": "Acceso a internet",
+    "webAccessHint": "Puede buscar en la web y leer páginas (web_search y fetch_content, en agentes pi). Se aplica cuando el agente arranca."
   },
   "onboarding": {
     "titles": {
@@ -1518,7 +1520,9 @@
         "name": "Auditoría y Riesgo",
         "mission": "Revisar cada decisión, fuente y número antes de publicarlo."
       }
-    }
+    },
+    "webAccess": "Internet",
+    "webAccessHint": "Acceso a internet: se aplica la próxima vez que el agente arranque."
   },
   "mission": {
     "button": "Misión en vivo",

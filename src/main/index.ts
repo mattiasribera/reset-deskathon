@@ -3470,6 +3470,10 @@ ipcMain.handle('hive:setAgentDepartment', (_evt, agentId: unknown, departmentId:
   }
   return departmentsChanged(hive.setAgentDepartment(agentId, departmentId, isDirector === true));
 });
+ipcMain.handle('hive:setAgentWebAccess', (_evt, agentId: unknown, webAccess: unknown) => {
+  if (typeof agentId !== 'string' || typeof webAccess !== 'boolean') return { ok: false, error: 'Invalid internet access request' };
+  return departmentsChanged(hive.setAgentWebAccess(agentId, webAccess));
+});
 ipcMain.handle('hive:renameAgent', (_evt, id: unknown, name: unknown) => {
   if (typeof id !== 'string' || typeof name !== 'string') {
     return { ok: false, error: 'Invalid rename request' };

@@ -105,6 +105,7 @@ export const WEB_V1_INVOKE: WebMethodDef[] = [
   { method: 'hive.saveDepartment', channel: 'hive:saveDepartment', args: ['input'] },
   { method: 'hive.deleteDepartment', channel: 'hive:deleteDepartment', args: ['id'] },
   { method: 'hive.setAgentDepartment', channel: 'hive:setAgentDepartment', args: ['agentId', 'departmentId', 'isDirector'] },
+  { method: 'hive.setAgentWebAccess', channel: 'hive:setAgentWebAccess', args: ['agentId', 'webAccess'] },
   { method: 'hive.setArchived', channel: 'hive:setArchived', args: ['id', 'archived'] },
   { method: 'hive.log', channel: 'hive:log', args: ['n'] },
   { method: 'hive.messages', channel: 'hive:messages', args: ['opts'] },
