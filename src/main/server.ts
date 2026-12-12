@@ -45,7 +45,8 @@ import { correoDeMision, eventosDeMision, listarMisiones, organizacionVisible } 
 import { redactSecrets } from './hive';
 import { crearManejadorAuth } from './reset/auth';
 import { Almacen } from './reset/almacen';
-import { asegurarDirSecretos, clave, dirSecretos } from './reset/secretos';
+import { asegurarDirSecretos, clave, dirSecretos, leerClienteOAuth } from './reset/secretos';
+import { crearManejadorPedidos, type ModuloPaises } from './reset/pedidos';
 import { crearHoja, type Fetch } from './reset/sheets';
 import { crearManejadorTrabajos, leerMaxActivos, leerTiempoMaxMs, pideHostPublico } from './reset/trabajos';
 import { ProcessManager, enterCompanyMemory, saveCompanyMemory, identityCwd, identityEngine, mailWakes, missionFromInbox, sandboxSpawn, parseSpawnRequest, readSlotOptions, roleOf, slotIdentities, slotEvent, type SlotOptions } from './reset/procesos';
@@ -291,7 +292,7 @@ async function startJobGate(
   // missions and the hive, in a folder the agent sandbox covers with a tmpfs.
   const dirSecr = dirSecretos();
   asegurarDirSecretos(dirSecr);
-  const paises = (await importEsm(pathToFileURL(join(repoRoot, 'reset', 'contratos', 'paises.mjs')).href)) as { columnasPedido: string[] };
+  const paises = (await importEsm(pathToFileURL(join(repoRoot, 'reset', 'contratos', 'paises.mjs')).href)) as ModuloPaises & { columnasPedido: string[] };
   const fetchHttp = globalThis.fetch as unknown as Fetch;
   const almacen = new Almacen(dirSecr, clave(dirSecr, 'tokens'));
   const hostPublico = process.env.RESET_HOST_PUBLICO?.trim();
@@ -302,6 +303,15 @@ async function startJobGate(
     sandboxActivo: Boolean(process.env.RESET_AGENTES_SOLO_LECTURA?.trim()),
     origenPublico: process.env.RESET_ORIGEN_PUBLICO?.trim() || (hostPublico ? `https://${hostPublico}` : 'https://reset.stupdsscz.com'),
     crearHoja: (token, titulo) => crearHoja(fetchHttp, token, titulo, paises.columnasPedido)
+  });
+  const sandboxActivo = Boolean(process.env.RESET_AGENTES_SOLO_LECTURA?.trim());
+  const pedidos = crearManejadorPedidos({
+    raizMisiones: missionsRoot(),
+    almacen,
+    fetch: fetchHttp,
+    paises,
+    cliente: () => (sandboxActivo ? leerClienteOAuth(dirSecr, 'google') : null),
+    origenPublico: process.env.RESET_ORIGEN_PUBLICO?.trim() || (hostPublico ? `https://${hostPublico}` : 'https://reset.stupdsscz.com')
   });
   const trabajos = crearManejadorTrabajos({
     alCrear: auth.alCrear,
@@ -342,7 +352,7 @@ async function startJobGate(
       };
     }
   });
-  return (req, res) => auth(req, res) || trabajos(req, res);
+  return (req, res) => auth(req, res) || pedidos(req, res) || trabajos(req, res);
 }
 
 /** (Re)start a registered identity's terminal on its provider's default command.
