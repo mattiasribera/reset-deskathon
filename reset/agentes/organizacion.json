@@ -12,6 +12,7 @@
       "agente": "ceo",
       "director": false,
       "proveedor": "opencode",
+      "acceso_web": true,
       "herramientas": [
         "plan.mjs",
         "verificar.mjs",

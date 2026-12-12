@@ -34,13 +34,13 @@ test('las herramientas del contrato son las que autoriza el archivo de cada agen
   }
 });
 
-test('Mercado, Tecnología y Creatividad tienen internet; Finanzas y GOD no', () => {
+test('GOD, Mercado, Tecnología y Creatividad tienen internet; Finanzas no', () => {
   const { identidades } = JSON.parse(readFileSync(new URL('./organizacion.json', import.meta.url), 'utf8'));
   const conWeb = new Set(['inteligencia-de-mercado', 'tecnologia', 'produccion-creativa']);
   for (const i of identidades) {
     // Finance computes with finanzas.mjs from the market evidence, so its numbers
-    // keep one traceable source; GOD only orchestrates.
-    assert.equal(i.acceso_web === true, conWeb.has(i.dept_hive), `${i.id}: acceso_web`);
+    // keep one traceable source. GOD reads the web only to understand the business.
+    assert.equal(i.acceso_web === true, i.rol === 'god' || conWeb.has(i.dept_hive), `${i.id}: acceso_web`);
   }
   assert.equal(identidades.find((i) => i.id === 'investigador-mercado').acceso_web, true);
 });
