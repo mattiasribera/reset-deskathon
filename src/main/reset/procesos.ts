@@ -12,6 +12,7 @@
  * fakes (test/reset-procesos.test.cjs). server.ts supplies the real adapters.
  */
 
+import { dirSecretos } from './secretos';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -171,6 +172,8 @@ export function identityEngine(id: string, provider: string, env: NodeJS.Process
  *  repo they run in, at least). The agent then runs under bubblewrap with those
  *  folders bind-mounted read-only, so no tool (edit, bash, sed -i) can change
  *  them; everything else, the mission folder and the hive included, stays as is.
+ *  The server secrets folder (secretos.ts) is covered with an empty tmpfs:
+ *  the agents run as the server's OS user, so file modes cannot keep them out.
  *  Unset: no change. A bad value or a missing bwrap throws: the agent is not
  *  started rather than started unprotected. */
 export function sandboxSpawn(
@@ -212,6 +215,8 @@ export function sandboxSpawn(
       '--dev-bind', '/', '/',
       ...folders.flatMap((f) => ['--ro-bind', f, f]),
       ...hiveBinds,
+      // Last, so no bind of a parent folder can expose the secrets again.
+      '--tmpfs', dirSecretos(env),
       '--die-with-parent', '--chdir', cwd,
       '--', exe, ...extra, ...args
     ]
