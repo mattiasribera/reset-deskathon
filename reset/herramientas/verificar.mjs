@@ -18,7 +18,17 @@ const MONTOS = new RegExp(MONTO, 'g');
 const NUMEROS_OPORTUNIDADES = new RegExp(String.raw`(?:(?<![\d%])[-−])?${CIFRAS}(?: *%)?`, 'g');
 // Medidas del producto o cantidades ("50 ml", "250 g", "12 unidades"): describen
 // el formato, no son cifras de mercado que haya que respaldar.
-const UNIDAD_DE_MEDIDA = /^ *(?:ml|cl|l|lt|litros?|mg|g|gr|gramos?|kg|oz|cm|mm|unidades|unidad|uds?|piezas?)(?![\p{L}\d])/iu;
+const UNIDADES = String.raw`(?:ml|cl|l|lt|litros?|mg|g|gr|gramos?|kg|oz|cm|mm|unidades|unidad|uds?|piezas?)(?![\p{L}\d])`;
+const UNIDAD_DE_MEDIDA = new RegExp(String.raw`^ *${UNIDADES}`, 'iu');
+// First end of a range whose unit follows the second end ("100-200 ml").
+const RANGO_CON_UNIDAD = new RegExp(String.raw`^ *[-–—−] *${CIFRAS} *${UNIDADES}`, 'iu');
+// Evidence IDs ("E-08") and source counts ("en 2 de 3") are references, not market figures.
+const ID_EVIDENCIA = /\bE-\d+\b/g;
+const CONTEO = /(?<![\d.,])\d+ de \d+(?![\d%]|[.,]\d)/giu;
+const MONEDA_PREVIA = /(?:\bBs\.?|\bBOB|\bUSD|\$) *$/i;
+const PROHIBE_AFIRMAR = /\b(?:no|nunca|evitar?|prohibido)\s+(?:decir|afirmar|escribir|usar|mencionar|indicar|sugerir|poner|publicar|declarar|prometer)\b/;
+const REMEDIO_OPORTUNIDADES = 'Cada cifra debe estar como número en competidores o finanzas, o en competidores[].nota. ' +
+  'investigacion.json no admite campos nuevos: quita la cifra o escríbela sin dígitos y deja el dato en el informe del jefe.';
 const ETIQUETAS_VACIAS = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 const BLOQUES = new Set('address article blockquote br dd div dl dt footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p section table td th tr ul'.split(' '));
 const TEXTO_LITERAL = new Set(['script', 'style', 'title', 'textarea', 'noscript']);
@@ -268,8 +278,13 @@ function verificarCoherenciaBrief(dir) {
   const restricciones = leerJson(dir, 'brief.json')?.restricciones;
   if (!Array.isArray(restricciones)) return '';
 
-  const contradicciones = restricciones.filter((texto) => typeof texto === 'string' && /\b(?:no\s+hay|sin)\s+precios?\b/
-    .test(texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()));
+  // A restriction that forbids the claim ("No decir 'sin precios…'") agrees with the research.
+  const contradicciones = restricciones.filter((texto) => {
+    if (typeof texto !== 'string') return false;
+    const normal = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    return Array.from(normal.matchAll(/\b(?:no\s+hay|sin)\s+precios?\b/g))
+      .some(({ index }) => !PROHIBE_AFIRMAR.test(normal.slice(0, index)));
+  });
   return contradicciones.length
     ? `La investigación registra precios de competencia y contradice las restricciones ${contradicciones.map((texto) => `«${texto}»`).join(', ')}.`
     : '';
@@ -285,25 +300,49 @@ function verificarNumerosOportunidades(dir) {
   const oportunidades = investigacion?.oportunidades;
   if (!Array.isArray(oportunidades) || !oportunidades.length) return '';
   const finanzas = leerJson(dir, 'finanzas.json');
-  const valores = [...valoresNumericos(investigacion), ...valoresNumericos(finanzas)];
-  const sinRespaldo = new Set();
-  for (const texto of oportunidades) {
+  // Indirect prices are written as text in competidores[].nota (investigador-mercado.md); limitaciones never back.
+  const valoresNota = (Array.isArray(investigacion.competidores) ? investigacion.competidores : [])
+    .filter((c) => typeof c?.nota === 'string')
+    .flatMap(({ nota }) => cifrasDeTexto(nota).flatMap(({ numero }) => [numero, Math.abs(numero)]));
+  const valores = [...valoresNumericos(investigacion), ...valoresNumericos(finanzas), ...valoresNota];
+  const fallas = [];
+  for (const [i, texto] of oportunidades.entries()) {
     if (typeof texto !== 'string') continue;
-    const normal = normalizarEspacios(texto);
-    for (const m of normal.matchAll(NUMEROS_OPORTUNIDADES)) {
-      const [literal] = m;
-      const porcentaje = literal.endsWith('%');
-      if (!porcentaje && UNIDAD_DE_MEDIDA.test(normal.slice(m.index + literal.length))) continue;
-      const monto = literal.replace(/ *%$/, '').replace(/^−/, '-');
-      if (monto.replace(/\D/g, '').length < 2) continue;
-      const numero = valorMonto(monto, Infinity);
-      if (numero === null) continue;
+    const sinRespaldo = new Set();
+    for (const { numero, porcentaje } of cifrasDeTexto(texto, { omitirReferencias: true })) {
       const respaldado = valores.some((valor) => Math.abs(valor - numero) <= 1 ||
-        (porcentaje && Math.abs(valor) <= 1 && Math.abs(valor * 100 - numero) <= 1));
+        (porcentaje && Math.abs(valor) <= 1 && Math.abs(valor * 100 - numero) <= 0.5));
       if (!respaldado) sinRespaldo.add(`${numero}${porcentaje ? '%' : ''}`);
     }
+    if (!sinRespaldo.size) continue;
+    const resumen = normalizarEspacios(texto).trim();
+    const vista = resumen.length > 60 ? `${resumen.slice(0, 60).trimEnd()}…` : resumen;
+    fallas.push(`oportunidades[${i}] («${vista}»): ${[...sinRespaldo].join(', ')}`);
   }
-  return sinRespaldo.size ? `Faltan valores de respaldo en investigación o finanzas para ${[...sinRespaldo].join(', ')}.` : '';
+  return fallas.length
+    ? `Faltan valores de respaldo en investigación o finanzas para ${fallas.join('; ')}. ${REMEDIO_OPORTUNIDADES}`
+    : '';
+}
+
+// Market figures of a text with two or more digits. Product measures ("50 ml", "100-200 ml") are skipped;
+// with omitirReferencias, evidence IDs, "n de m" counts and bare years are skipped too.
+function cifrasDeTexto(texto, { omitirReferencias = false } = {}) {
+  let normal = normalizarEspacios(texto);
+  if (omitirReferencias) normal = normal.replace(ID_EVIDENCIA, ' ').replace(CONTEO, ' ');
+  const cifras = [];
+  for (const m of normal.matchAll(NUMEROS_OPORTUNIDADES)) {
+    const [literal] = m;
+    const porcentaje = literal.endsWith('%');
+    const resto = normal.slice(m.index + literal.length);
+    if (!porcentaje && (UNIDAD_DE_MEDIDA.test(resto) || RANGO_CON_UNIDAD.test(resto))) continue;
+    const monto = literal.replace(/ *%$/, '').replace(/^−/, '-');
+    if (monto.replace(/\D/g, '').length < 2) continue;
+    if (omitirReferencias && !porcentaje && /^(?:19|20)\d\d$/.test(monto) &&
+      !MONEDA_PREVIA.test(normal.slice(0, m.index))) continue;
+    const numero = valorMonto(monto, Infinity);
+    if (numero !== null) cifras.push({ numero, porcentaje });
+  }
+  return cifras;
 }
 
 function verificarPrecioBrief(dir) {
@@ -399,7 +438,12 @@ export function verificarMision(dir, {
   }
   comprobar('precio_guion_igual_brief', () => comprobarPrecio('El cierre de guion.json', () => {
     const precio = leerJson(dir, 'guion.json')?.cierre?.precio_texto;
-    return typeof precio === 'string' ? normalizarEspacios(precio).match(MONTOS) ?? [] : [];
+    if (typeof precio !== 'string') return [];
+    // A product measure next to the price ("Bs 209 · 50 ml") is not another amount.
+    const texto = normalizarEspacios(precio);
+    return Array.from(texto.matchAll(MONTOS))
+      .filter((m) => !UNIDAD_DE_MEDIDA.test(texto.slice(m.index + m[0].length)))
+      .map(([monto]) => monto);
   }));
 
   let landing;

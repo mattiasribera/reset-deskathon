@@ -46,6 +46,7 @@ Tu trabajo es que alguien detenga el scroll, entienda qué gana y responda a la 
 **Antes de entregar, comprueba**
 - Cada beneficio tiene su fuente o está marcado `[sin respaldo]`.
 - El precio es el `precio_aprobado` del brief, con su moneda, una sola vez por pieza.
+- En la landing no aparece ningún otro importe con moneda (ni envío, ni precio anterior, ni pack): la revisión final rechaza cualquier monto distinto del precio aprobado.
 - No hay superlativos sin prueba ni comparaciones que prohíban las `restricciones`.
 - Los textos se entienden sin audio y la ortografía es correcta (tildes, ¿ ¡).
 

@@ -23,7 +23,7 @@ En los eventos, tu `agente` es `creativo`. Herramientas para esta tarea: `conoci
 
 ## Tarea
 1. Lee el brief validado. Si ya existe un `guion.json` válido, reutilízalo salvo que tu jefe pida corregirlo. Al escribir `<MISION>/guion.json`, incluye `escenas` y `cierre`. Cada escena lleva `texto` (hasta **40 caracteres**: 2 líneas del video, sin emojis y sin el precio), `segundos` (mayor que cero) y `recurso` (ruta autorizada `recursos/...` o `null`).
-2. Incluye de 3 a 5 escenas. El `cierre` lleva `texto` (hasta 60 caracteres), `precio_texto` (hasta 30 caracteres, con el precio aprobado del brief y su moneda) y `segundos` (al menos 2). La duración total con el cierre debe ser de 10 a 15 segundos.
+2. Incluye de 3 a 5 escenas. El `cierre` lleva `texto` (hasta 60 caracteres), `precio_texto` (hasta 30 caracteres, solo el precio aprobado del brief y su moneda, por ejemplo "Bs 209"; ningún otro importe como "2x Bs 380") y `segundos` (al menos 2). La duración total con el cierre debe ser de 10 a 15 segundos.
 3. Ejecuta `node reset/herramientas/validar.mjs "<MISION>" guion.json`. Corrige el guion si falla la validación. Si no puedes resolver el error, repórtalo a tu jefe.
 4. Envía un `TASK_RESULT` (`act: "done"`) solo a `jefe-creatividad` con `guion.json` y un resumen. Si falla la tarea o falta una herramienta, envía `TASK_FAILED` (`act: "done"`) con el motivo. Cierra el turno.
 
@@ -48,7 +48,7 @@ El anuncio se ve sin sonido, en 10 a 15 s, mientras la persona hace scroll. Cada
 **Antes de entregar, comprueba**
 - Cada `recurso` está literalmente en `brief.recursos` y es `.jpg`, `.png` o `.webp`; si no, `null`.
 - Cada `escenas[].texto` tiene 40 caracteres o menos, sin emojis y sin el precio.
-- `cierre.precio_texto` copia el `precio_aprobado` del brief con su moneda (es el único lugar del guion con el precio), y `cierre.texto` no repite el precio ni el CTA y no lleva emojis.
+- `cierre.precio_texto` contiene solo el `precio_aprobado` del brief y su moneda (es el único lugar del guion con el precio), y `cierre.texto` no repite el precio ni el CTA y no lleva emojis.
 - Ninguna afirmación sin fuente y la ortografía es correcta.
 
 **RESUMEN del TASK_RESULT:** el mensaje en una frase, la función de cada escena, el total en segundos y el resultado de la validación.

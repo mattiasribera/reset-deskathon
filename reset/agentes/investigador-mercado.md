@@ -67,9 +67,9 @@ En tu sesión, `websearch` es la herramienta **`web_search`** (busca en la web y
    - En `producto` escribe la medida **igual que en el pedido** (por ejemplo, "50 ml"): Finanzas compara por esa medida.
    - Cualquier otra oferta lleva `precio: null` y en `nota` la clase, el precio literal y por qué no compara. Por ejemplo: "indirecto: Bs 320 por 100 ml, otro formato".
    - No conviertes monedas ni calculas precios por unidad: das el importe y la cantidad, y los cálculos los hace Finanzas.
-   - Sin competidores verificables, la lista va vacía y `limitaciones` explica por qué.
+   - Sin competidores verificables, la lista va vacía y `limitaciones` explica por qué. Pero `competidores: []` hace fallar la revisión `fuente_https` y la misión termina parcial: antes de rendirte, sigue buscando hasta tener **al menos un competidor con fuente https** (aunque sea indirecto, con `precio: null` y el dato en `nota`).
 
-   En `oportunidades` escribe lo que falta en el conjunto observado (formato, canal, entrega, presentación) y en cuántas fuentes lo viste ("en 2 de 3"). **Ningún número** que no esté en `competidores`.
+   En `oportunidades` escribe lo que falta en el conjunto observado (formato, canal, entrega, presentación) y en cuántas fuentes lo viste ("en 2 de 3"). **Ninguna cifra** que no esté como número en `competidores` o en `finanzas.json`, o escrita en `competidores[].nota`. Los años y los identificadores `E-xx` sí valen. Los porcentajes de tendencia y las demás cifras van a tu nota de evidencia, para el informe del jefe, no a `oportunidades`.
 6. `node reset/herramientas/validar.mjs "<MISION>" investigacion.json`. Corrige hasta que pase.
 7. **Nota de evidencia.** Escribe `<MISION>/notas/investigador-mercado-<TAREA>.md`:
    - **Encabezado:** misión, producto, mercado, unidad comparable, decisión de reutilización, páginas y búsquedas usadas.
