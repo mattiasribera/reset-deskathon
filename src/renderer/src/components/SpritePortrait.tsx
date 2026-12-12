@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react';
-import { paintCastPortrait, type OfficeCharacterName } from '@/scene/office/cast';
+import { paintCastPortrait } from '@/scene/office/cast';
+import type { SkinKey } from '@/scene/office/agentSkins';
+import { useAgentSkin } from '@/store/agentSkins';
 import { PORTRAIT_W, PORTRAIT_H } from '@/scene/office/portraitArt';
 
 const FRAME_W = PORTRAIT_W;
 const FRAME_H = PORTRAIT_H;
 
 export interface SpritePortraitProps {
-  character: OfficeCharacterName;
+  /** Cast character or skin key (`'pam'`, `'pam~2'`). */
+  character: SkinKey;
+  /** When given, draw this agent's assigned skin (unique per agent) instead. */
+  agentId?: string;
   /** Pixels per source pixel. Whole numbers are exact; half-steps (1.5, 2.5)
    *  double every other row, which pixel art survives. The blit runs with
    *  smoothing off, so nothing here is ever interpolated. */
@@ -14,12 +19,14 @@ export interface SpritePortraitProps {
   background?: string;
 }
 
-/** Static standing portrait of an Office cast member (recolored LimeZu sprite). */
+/** Static standing portrait of an Office cast member or one of its recolored skins. */
 export function SpritePortrait({
-  character,
+  character: requested,
+  agentId,
   scale = 2,
   background = 'transparent'
 }: SpritePortraitProps) {
+  const character = useAgentSkin(agentId, requested);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {

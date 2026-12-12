@@ -11,7 +11,9 @@ import { Camera } from './Camera';
 import { Character, paintCup } from './Character';
 import { DeskScreen } from './DeskScreen';
 import { MessageEnvelope, type MessageAct } from './MessageEnvelope';
-import { hexToNumber, DEFAULT_CHARACTER } from './cast';
+import { hexToNumber } from './cast';
+import { parseSkin } from './agentSkins';
+import { skinForAgent } from '@/store/agentSkins';
 import { pickSoloLine, pickExchange, type BreakSpot } from './cafeteriaLines';
 import { colors } from '@/design/tokens';
 import { loadTheme, resolveThemeMap, themeTilesetUrls } from './themeLoader';
@@ -612,7 +614,8 @@ export function OfficeFloor() {
 
       const emitQuip = (id: string, rt: Runtime, spotIdx: number): void => {
         const spot = cafeSpots[spotIdx];
-        const character = agentById(id)?.character ?? DEFAULT_CHARACTER;
+        const who = agentById(id);
+        const character = parseSkin(who ? skinForAgent(who) : undefined).base;
         const seed = Math.floor(Math.random() * 1e6);
         // Out of the boss's earshot, café talk turns to… the boss. In his
         // presence it's the usual harmless quips (the sucking up happens via
@@ -637,7 +640,8 @@ export function OfficeFloor() {
         const prt = runtimes.get(partnerId);
         if (!prt?.brk || prt.brk.phase !== 'lingering') return false;
         if (rt.brk.chat || rt.brk.chattingWith || prt.brk.chat || prt.brk.chattingWith) return false;
-        const character = agentById(id)?.character ?? DEFAULT_CHARACTER;
+        const who = agentById(id);
+        const character = parseSkin(who ? skinForAgent(who) : undefined).base;
         const lines = pickExchange(character, Math.floor(Math.random() * 1e6));
         rt.brk.chat = { lines, partnerId, idx: 0, beat: 0 };
         prt.brk.chattingWith = id;
@@ -1385,9 +1389,15 @@ export function OfficeFloor() {
         return useStore.getState().agents.filter((a) => visibleOnFloor(a, floorDepartment?.id ?? null, membership));
       };
 
+      // Each agent wears its own skin (a cast character or a recolor of one).
+      const skinOnFloor = (agent: Agent): string => {
+        const skin = skinForAgent(agent);
+        return theme.cast.byName[parseSkin(skin).base] ? skin : theme.cast.defaultCharacter;
+      };
+
       const addCharacter = async (agent: Agent) => {
-        const charName = theme.cast.byName[agent.character] ? agent.character : theme.cast.defaultCharacter;
-        const member = theme.cast.byName[charName];
+        const charName = skinOnFloor(agent);
+        const member = theme.cast.byName[parseSkin(charName).base] ?? theme.cast.byName[theme.cast.defaultCharacter];
         const seatIndex = claimSeat(agent);
         const seatTile: Tile = (seatIndex != null ? seatTiles[seatIndex] : undefined)
           ?? mapRenderer.getSpawnPoint('entrance')
@@ -1586,7 +1596,10 @@ export function OfficeFloor() {
           if (!present.has(id)) removeCharacter(id);
         }
         for (const agent of agents) {
-          const rt = runtimes.get(agent.id);
+          let rt = runtimes.get(agent.id);
+          // Skins are assigned over the whole roster, so a hire or departure can
+          // re-dress someone already on the floor: swap the sprite when it does.
+          if (rt && rt.charName !== skinOnFloor(agent)) { removeCharacter(agent.id); rt = undefined; }
           if (!rt) void addCharacter(agent);
           else applyState(agent, rt);
         }

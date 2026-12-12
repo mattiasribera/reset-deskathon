@@ -179,6 +179,7 @@ export function AgentStrip({ config }: AgentStripProps) {
             draggable
             name={a.name}
             character={a.character}
+            agentId={a.id}
             accent={a.accent}
             status={hasSlots && !a.isGod && !groups.working.includes(a) ? 'idle' : a.status}
             ptyId={a.ptyId}

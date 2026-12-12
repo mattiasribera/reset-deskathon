@@ -7,7 +7,8 @@
 // the specific show character. The in-scene walking sprites still use the LimeZu
 // recolor in cast.ts; this module only powers the static portraits in the UI.
 
-import type { OfficeCharacterName } from './cast';
+import type { OfficeCharacterName } from './castRoster';
+import { parseSkin, type SkinKey } from './agentSkins';
 
 export const PORTRAIT_W = 18;
 export const PORTRAIT_H = 28;
@@ -546,15 +547,60 @@ function composeScene(r: Recipe, phase: number, back: boolean): Buf {
   return buf;
 }
 
-// ─── public render ───────────────────────────────────────────────────────────
-const bufCache = new Map<OfficeCharacterName, Buf>();
-const sceneCache = new Map<OfficeCharacterName, SceneFrames>();
+// ─── skin variants ───────────────────────────────────────────────────────────
+// Variant n of a character keeps its face and hair and recolors the clothes:
+// hue rotated by n golden-angle steps, saturation floored and lightness clamped
+// so even a grey suit turns into a clearly different color.
+function rgbToHsl([r, g, b]: RGB): [number, number, number] {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0) : max === gn ? (bn - rn) / d + 2 : (rn - gn) / d + 4;
+  return [h / 6, sat, l];
+}
+function hslToRgb(h: number, sat: number, l: number): RGB {
+  const hue = (t: number) => {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat;
+  const p = 2 * l - q;
+  return [clamp(hue(h + 1 / 3) * 255), clamp(hue(h) * 255), clamp(hue(h - 1 / 3) * 255)];
+}
+const GOLDEN_TURN = 0.381966;
+function shiftHue(c: RGB, variant: number): RGB {
+  const [h, sat, l] = rgbToHsl(c);
+  const nh = (h + variant * GOLDEN_TURN) % 1;
+  return hslToRgb(nh, Math.max(sat, 0.45), Math.min(0.68, Math.max(0.3, l)));
+}
+function recipeFor(key: SkinKey): Recipe {
+  const { base, variant } = parseSkin(key);
+  const r = RECIPES[base] ?? RECIPES.jim;
+  if (variant === 0) return r;
+  return {
+    ...r,
+    c1: shiftHue(r.c1, variant),
+    c2: r.c2 && shiftHue(r.c2, variant),
+    tie: r.tie && shiftHue(r.tie, variant + 2),
+  };
+}
 
-function getBuf(name: OfficeCharacterName): Buf {
-  let buf = bufCache.get(name);
+// ─── public render ───────────────────────────────────────────────────────────
+const bufCache = new Map<SkinKey, Buf>();
+const sceneCache = new Map<SkinKey, SceneFrames>();
+
+function getBuf(key: SkinKey): Buf {
+  let buf = bufCache.get(key);
   if (!buf) {
-    buf = compose(RECIPES[name] ?? RECIPES.jim);
-    bufCache.set(name, buf);
+    buf = compose(recipeFor(key));
+    bufCache.set(key, buf);
   }
   return buf;
 }
@@ -562,22 +608,22 @@ function getBuf(name: OfficeCharacterName): Buf {
 export interface SceneFrames { front: Buf[]; back: Buf[]; }
 
 /** Walk-phase frames (stand, step-L, step-R) for the in-scene sprite, front + back. */
-export function sceneFrameBufs(name: OfficeCharacterName): SceneFrames {
-  let frames = sceneCache.get(name);
+export function sceneFrameBufs(key: SkinKey): SceneFrames {
+  let frames = sceneCache.get(key);
   if (!frames) {
-    const r = RECIPES[name] ?? RECIPES.jim;
+    const r = recipeFor(key);
     frames = {
       front: [composeScene(r, 0, false), composeScene(r, 1, false), composeScene(r, 2, false)],
       back: [composeScene(r, 0, true), composeScene(r, 1, true), composeScene(r, 2, true)],
     };
-    sceneCache.set(name, frames);
+    sceneCache.set(key, frames);
   }
   return frames;
 }
 
 /** Paint a character's procedural portrait onto `ctx`, nearest-neighbor at `scale`. */
-export function paintPortrait(ctx: CanvasRenderingContext2D, name: OfficeCharacterName, scale = 2): void {
-  const buf = getBuf(name);
+export function paintPortrait(ctx: CanvasRenderingContext2D, key: SkinKey, scale = 2): void {
+  const buf = getBuf(key);
   // Stage at 1× on an offscreen canvas, then blit scaled with smoothing off.
   const stage = document.createElement('canvas');
   stage.width = PORTRAIT_W; stage.height = PORTRAIT_H;
